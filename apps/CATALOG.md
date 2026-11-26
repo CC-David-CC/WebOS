@@ -201,7 +201,7 @@ Priority P0 covers platform foundations, P1 essential desktop workflows, P2 prod
 | P2 | [apps/projectcraft](https://github.com/CC-David-CC/projectcraft/tree/251f396e341b370068efad5e723ed6f2f38a545f) | Project planning and editable project files. | `Cargo.toml` | Live · projectcraft · [Galaxy S10+ evidence](https://github.com/CC-David-CC/desktop/blob/webos/projectcraft-phone-files/active-system/webos-app-bridges/projectcraft/docs/webos-qa/PHONE.md) |
 | P2 | [apps/scriobh](https://github.com/CC-David-CC/scriobh/tree/de8f6247c3dcee379ab2ac8cac5209633e230924) | Ordered Markdown writing projects with browser SQLite. | `Makefile` | Live · scriobh |
 | P2 | [apps/spreadsheet](https://github.com/CC-David-CC/spreadsheet/tree/10f7c5b7ea2863fe4b4bdbafd8b9c60fcf6aab80) | Account files · XLSX worker · CSV import/export · existing browser host | `index.mjs` · js | Source. No separate launcher in this manifest. |
-| P2 | [apps/textcraft](https://github.com/CC-David-CC/textcraft/tree/d84bf0a4cab44704fc3d607a23f000d7ad790389) | Plain-text editing and encoding-preserving saves. | `Cargo.toml` | Live · textcraft |
+| P2 | [apps/textcraft](https://github.com/CC-David-CC/textcraft/tree/aee7b371daa2320d7026d1216c7c50a06ddaf1b9) | Plain-text and Markdown editing and encoding-preserving saves. | `Cargo.toml` | Live · textcraft · [Galaxy S10+ evidence](https://github.com/CC-David-CC/textcraft/blob/webos/phone-files-evidence/docs/webos-qa/PHONE.md) |
 | P2 | [apps/wordcraft](https://github.com/CC-David-CC/wordcraft/tree/ddbef623161c88e1e6aa575d8684f9643fbef39d) | Browser WASM app · shared Craft crates/fonts · WebOS file/operation integration on our branch | `webos/build.py` · craft-web | Live · wordcraft |
 
 ## Optional execution environments
