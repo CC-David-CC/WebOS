@@ -1,5 +1,16 @@
 # Active ksu.codes release
 
+## PdfCraft filenames and status footer
+
+| Deployment | Release digest | Source assembly |
+| --- | --- | --- |
+| Viewer | `66dcd85df4ada4b3a50394167475c474ac29f00bf3e9f4646d0b1ca0d3912ccd` | `e2eb2722bbff20ddce374b7d3a2a12593302804f` |
+| Backend | `ad91cba3b6b4c2e14a63e76fcf2ddbf9d7ae1b67b7338286c362744695586d14` | `ccda1a3f893e2bfd941a89ebe1fc9f05c5ec93da` |
+
+PdfCraft `c3f655e9` adds `.pdf` to bare save names and removes the margins around the dark file status footer. The Galaxy S10+ and Chromium at 820 and 1300 CSS pixels opened the DeckCraft PDF from My files, zoomed, added text, saved a copy, and reopened it. The exact text appears in each saved PDF. The phone also canceled Save As and confirmed the edit remained. Eleven wrapper checks passed.
+
+Six changed assets matched over HTTPS. Hosted Chromium opened the edited PDF from guest My files. On box-webhost, `sudo python3 -I -B /var/backups/webos-pdfcraft-phone-files-66dcd85df4ad/deploy-viewer.py rollback` restores viewer `1899c82ed7a8`. The native tool search palette still clips at phone width. [PdfCraft phone evidence](https://github.com/CC-David-CC/pdfcraft/blob/webos/phone-pdf-files/docs/webos-qa/PHONE.md)
+
 ## NoteCraft resize warning and notebook save
 
 | Deployment | Release digest | Source assembly |
