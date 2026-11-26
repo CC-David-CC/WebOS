@@ -153,8 +153,9 @@ def compute_gateway_type(directory, monitor, chat=None, mail=None, management=No
                 return self.jobs.status(principal.sub,request['job'])
             if resource=='image-studio' and self.jobs and op=='image-render':
                 payload={k:v for k,v in request.items() if k not in ('operation','resource')}
+                request_id = payload.pop('requestId', None)
                 validate(payload)
-                return self.jobs.submit(principal.sub,payload)
+                return self.jobs.submit(principal.sub,payload,request_id=request_id)
             raise Denied('Compute operation unavailable')
 
     return ComputeGateway
