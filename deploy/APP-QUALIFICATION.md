@@ -34,6 +34,8 @@ Check the full menu and toolbar in portrait. Tap the controls at the edges, open
 
 If an app cannot deliver the useful 20% workflow within a phone window after testing a compact layout, have its launcher open a readable explanation of the minimum tested window size. Offer landscape, tablet or desktop only where the workflow passed there. Keep the app closable and preserve any work when a supported window becomes smaller. Verify the explanation and recovery path on the S10+ and record the app as phone-limited. Count a phone pass only after a useful workflow passes.
 
+When a workflow requires a physical keyboard, mouse, or supported agent controls, record the required input and test the workflow with it. Record input-dependent results alongside the touch-only results. Count a touch-only pass when the chosen workflow succeeds with the phone's touchscreen and software keyboard.
+
 On a phone, the open app should use the available screen and the WebOS app bar should return when the app is minimized or closed. In a tablet-sized view, verify the app bar and normal navigation. In desktop Chromium, replay the main workflow with mouse and keyboard. Check any behavior that the same fix could affect, such as file recovery, app startup or a second open window.
 
 ## 5. Record evidence in the owning app silo
