@@ -1,5 +1,18 @@
 # Active ksu.codes release
 
+CodiCoin staged on ksu.codes on November 26, 2026 Eastern. Ledger and the Account Management timing view are live. New accounts receive 10,000 CC once. GPU admission is paused and the four-hour timer is disabled. Neither scheduled renewal nor scheduled account cleanup runs during staging.
+
+| Deployment | Release digest | Source assembly |
+| --- | --- | --- |
+| Viewer | `f84568d3724d89480005fea2c0540e6e751458cae94e88b6b31fbea7663eaf93` | `a991bf3ca3d9f8328eae5d311c9c7099f04f1531` |
+| Backend | `d10e50c14bd6ea18193becb3d88d47fe3fab980d5a6b6b1e095b5ddc8a19de93` | `a991bf3ca3d9f8328eae5d311c9c7099f04f1531` |
+
+Hosted Chromium verified signup, the 10,000 CC balance, paid-through and cleanup timing, and a second sign-in without another grant. Both GPU quotes show 1 CC and report paused admission. A real hosted submission was refused without a hold or charge. All 89 changed hosted assets matched the packaged hashes. The existing issuer and backend instance ID were preserved. The read-only cleanup preview completed.
+
+To restore the previous viewer while retaining the compatible paused backend and ledger, use `sudo python3 -I -B /var/backups/webos-codicoin-f84568d3724d/stage-codicoin.py rollback-viewer` on box-webhost. The backup directory contains the pre-release database snapshots and a paired Caddy record. Keep the timer disabled until renewal is approved. The [operator steps](test-maintenance/managed-accounts.md#codicoin-renewal-release) describe renewal activation and pausing new charges.
+
+## Previous viewer and backend
+
 The November 25, 2026 viewer release fixes WordCraft's browser Copy Image path and includes site-wide zoom shortcut handling. Fresh WordCraft web preferences start with the Mini Toolbar off.
 
 | Deployment | Release digest | Source assembly |
