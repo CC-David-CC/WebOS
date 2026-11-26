@@ -1,5 +1,18 @@
 # Active ksu.codes release
 
+## WordCraft Android spacing and fallback
+
+| Deployment | Release digest | Source assembly |
+| --- | --- | --- |
+| Viewer | `baadc037b6c63446f14e7a4e79537c82e12d8874d97ede66a4e964d299557eb1` | `08767d2e851dc17ef33a4fc39554e912acf7c1d2` |
+| Backend | `ad91cba3b6b4c2e14a63e76fcf2ddbf9d7ae1b67b7338286c362744695586d14` | `ccda1a3f893e2bfd941a89ebe1fc9f05c5ec93da` |
+
+WordCraft wrapper source `4124e3f3` removes unused spacing and collapses the save-status area when empty. The renderer from `84522b41` requests a texture dimension supported by the adapter. It opened an editable document in Chromium under a simulated 4,096-pixel WebGL2 limit. Hosted Chromium verified the footer on phone-width and desktop-width views. The owner confirmed the update after reloading on Android. The root page loads the scoped stylesheet alongside the existing LaTeX-enabled bundle.
+
+The rollout verified nine changed files over HTTPS and preserved the backend process and account issuer. The rollback on box-webhost is `sudo python3 -I -B /var/backups/webos-wordcraft-android-baadc037b6c6/deploy-viewer.py rollback`.
+
+## Previous renewal timing rollout
+
 Ledger and Account Management now show **Paused** when scheduled renewals and cleanup are disabled. Both still show the confirmed paid-through date. The rollout used the existing CodiCoin Treasury, account issuer and state. GPU requests and the four-hour renewal timer remain paused.
 
 | Deployment | Release digest | Source assembly |
