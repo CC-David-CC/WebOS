@@ -553,3 +553,6 @@
 [submodule "ledger-service"]
 	path = platform/ledger
 	url = ../ledger-service.git
+[submodule "ledger"]
+	path = apps/ledger
+	url = ../ledger.git

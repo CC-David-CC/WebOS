@@ -51,6 +51,8 @@ def main():
             name = record['path']
             if not (name.startswith('packages/') or name == 'serve-viewer-wire.py'):
                 continue
+            if name.startswith('packages/webos_ledger/'):
+                continue
             relative = Path(name)
             if relative.is_absolute() or '..' in relative.parts or relative.as_posix() != name:
                 raise ValueError(f'Invalid retained package path: {name}')
@@ -111,6 +113,13 @@ def main():
     management_pin = git('.', 'rev-parse', 'HEAD:' + owner).decode().strip()
     module = 'src/webos_accounts/management.py'
     (out / 'packages/webos_accounts/management.py').write_bytes(git(owner, 'show', management_pin + ':' + module))
+    owner = 'platform/ledger'
+    ledger_pin = git('.', 'rev-parse', 'HEAD:' + owner).decode().strip()
+    versions[owner] = ledger_pin
+    for name in ('__init__.py', '__main__.py', 'gateway.py', 'ledger.py'):
+        target = out / 'packages/webos_ledger' / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(git(owner, 'show', ledger_pin + ':src/webos_ledger/' + name))
     (out / 'account_management_http.py').write_bytes(git('.', 'show', 'HEAD:scripts/account_management_http.py'))
     # The reset timer imports the same operator as the detached mail lifecycle test.
     for name in ("policy", "subject_mailboxes"):

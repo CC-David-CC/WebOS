@@ -11,7 +11,9 @@ import re
 import signal
 import socket
 import stat
+import sqlite3
 import sys
+from contextlib import closing
 from importlib.util import module_from_spec, spec_from_file_location
 import uuid
 from urllib.parse import urlsplit
@@ -51,10 +53,28 @@ def monitor_for(origin, accounts):
     return PATH, monitor
 
 
-def compute_gateway_type(directory, monitor, chat=None, mail=None, management=None, mail_control=None):
+def ledger_for(directory, accounts):
+    if os.environ.get('WEBOS_LEDGER') != '1':
+        return None
+    from webos_ledger import Ledger
+    from webos_ledger.gateway import LedgerGateway
+
+    def enabled_account(field, value):
+        # The field is selected by the two internal callbacks below.
+        with closing(sqlite3.connect(Path(accounts.db).as_uri() + '?mode=ro', uri=True)) as db:
+            row = db.execute(f'''SELECT subject FROM accounts JOIN account_policy USING(subject)
+                                WHERE {field}=? AND disabled=0''', (value,)).fetchone()
+        return row[0] if row is not None else None
+
+    return LedgerGateway(Ledger(directory / 'ledger'),
+                         lambda subject: enabled_account('subject', subject) == subject,
+                         find_recipient=lambda username: enabled_account('username', username))
+
+
+def compute_gateway_type(directory, monitor, chat=None, mail=None, management=None, mail_control=None, ledger=None):
     render_enabled = bool(os.environ.get('WEBOS_IMAGE_RENDER_COMMAND'))
     monitor_enabled = os.environ.get('WEBOS_GPU_MONITOR') == '1'
-    if not (monitor_enabled or render_enabled or monitor or chat or mail or management):
+    if not (monitor_enabled or render_enabled or monitor or chat or mail or management or ledger):
         return FileGateway
     from webos_compute.jobs import Jobs
     from webos_storage.policy import Denied
@@ -81,6 +101,12 @@ def compute_gateway_type(directory, monitor, chat=None, mail=None, management=No
 
         def _dispatch(self,principal,request):
             resource = request.get('resource')
+            if resource == 'ledger' and ledger is not None:
+                from webos_ledger import LedgerError
+                try:
+                    return ledger.dispatch(principal, request)
+                except LedgerError as exc:
+                    raise web.HTTPForbidden(text=str(exc)) from None
             if resource == 'account-management' and management is not None:
                 from webos_accounts.management import ManagementError
                 try:
@@ -253,7 +279,8 @@ async def create_application(public_root, private_root, origin, *, account_trans
         if os.environ.get('WEBOS_ACCOUNT_MANAGEMENT') == '1':
             from webos_accounts.management import AccountManagement
             management = AccountManagement(accounts, chat.store if chat else None, mail_control)
-        gateway_type = compute_gateway_type(private_root, monitor, chat, mail, management, mail_control)
+        ledger = ledger_for(private_root, accounts)
+        gateway_type = compute_gateway_type(private_root, monitor, chat, mail, management, mail_control, ledger)
         gateway = gateway_type(store, accounts.config()['identity'], quotas=quotas, max_requests_per_minute=4096)
         app = web.Application(client_max_size=192 * 1024 * 1024)
         install_weather(app)
