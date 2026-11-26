@@ -258,6 +258,9 @@ async def create_application(public_root, private_root, origin, *, account_trans
                     network.configure(value)
                 if agent_operations:
                     value['agentOperations'] = {'version': 'webos-agent-operations/1'}
+                if credit_lifetime is not None:
+                    from webos_ledger.ledger import SIGNUP_AMOUNT
+                    value['codiCoin'] = {'signupAmount': str(SIGNUP_AMOUNT)}
                 return value
         accounts = DevelopmentAccounts(Config(private_root / 'identity', public_root, origin=origin, rate_per_minute=1000))
         ledger = ledger_for(private_root, accounts)
