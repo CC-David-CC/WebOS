@@ -25,7 +25,7 @@ if (( ${#args[@]} )) && [[ -n "$packages" ]]; then
         exit 78
     fi
     exec "$base/environment/bin/python" -I -B -c \
-        'import runpy, sys; sys.path.insert(0, sys.argv[1]); sys.argv = sys.argv[2:]; runpy.run_path(sys.argv[0], run_name="__main__")' \
+        'import runpy, sys; from pathlib import Path; sys.path[:0] = [sys.argv[1], str(Path(sys.argv[1]).parent)]; sys.argv = sys.argv[2:]; runpy.run_path(sys.argv[0], run_name="__main__")' \
         "$packages" "$driver" "$operation" "$database" "${args[@]}"
 fi
 exec "$base/environment/bin/python" -I -B "$driver" "$operation" "$database" "${args[@]}"

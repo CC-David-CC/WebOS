@@ -73,7 +73,7 @@ def seed_test(db):
     return "verified" if unchanged else "updated"
 
 
-def managed_reset(db, operation, homes, retire_mailbox, mail_control):
+def managed_reset(db, operation, homes, retire_mailbox, mail_control, credit_lifetime=None, retire_chat=None):
     from webos_accounts.management import revoke_sessions
     if operation == "seed":
         raise ValueError("Use the subject-based account operator after migration")
@@ -88,16 +88,39 @@ def managed_reset(db, operation, homes, retire_mailbox, mail_control):
         "LEFT JOIN am_mail_binding m USING(subject) WHERE NOT EXISTS "
         "(SELECT 1 FROM am_retained r WHERE r.subject=a.subject) ORDER BY a.subject"
     ).fetchall()
+    now = int(credit_lifetime.clock()) if credit_lifetime else None
+    due = credit_lifetime.due(db, now) if credit_lifetime else []
     retained, = db.execute("SELECT count(*) FROM am_retained").fetchone()
     pending = []
     if db.execute("SELECT 1 FROM sqlite_schema WHERE name='files_cleanup_pending'").fetchone():
         pending = [sub for sub, in db.execute("SELECT subject FROM files_cleanup_pending")]
     if operation == "preview":
+        counts = {}
+        if credit_lifetime:
+            from webos_accounts.credit_lifetime import RENEWAL_PRICE, TABLE
+            eligible = {subject for subject, in db.execute("SELECT subject FROM am_retiring")}
+            renewals = deferred = 0
+            for subject in due:
+                pending_signup, pending_decision = db.execute(
+                    f"SELECT signup_pending,decision_at FROM {TABLE} WHERE subject=?", (subject,),
+                ).fetchone()
+                if pending_signup or pending_decision is not None:
+                    deferred += 1
+                    continue
+                balance = credit_lifetime.ledger.statement(subject, limit=1)
+                if int(balance["available"]) >= RENEWAL_PRICE:
+                    renewals += 1
+                elif int(balance["held"]):
+                    deferred += 1
+                else:
+                    eligible.add(subject)
+            targets = [row for row in targets if row[0] in eligible]
+            counts = {"accounts_to_renew": renewals, "credit_decisions_deferred": deferred}
         return dict(action="preview", retained=retained, accounts_to_delete=len(targets),
                     mailboxes_to_delete=sum(mail is not None for _,_,mail in targets),
                     files_cleanups_pending=len(pending),
                     files_homes_to_delete=len(homes.existing_homes([s for s,_,_ in targets]+pending))
-                    if homes else None)
+                    if homes else None, **counts)
     if homes is None:
         raise ValueError("Managed account resets require Files cleanup")
     for subject in pending:
@@ -108,18 +131,36 @@ def managed_reset(db, operation, homes, retire_mailbox, mail_control):
     # Persist the exact identities before calling either external store. Registration
     # keeps the username occupied until that subject's cleanup has succeeded.
     sessions = 0
-    for subject, _, _ in targets:
-        if db.execute("INSERT OR IGNORE INTO am_retiring VALUES(?)", (subject,)).rowcount:
-            sessions += db.execute("SELECT count(*) FROM registered_sessions WHERE json_extract(record,'$.sub')=?",
+    def start_retirement(connection, subject):
+        nonlocal sessions
+        if connection.execute("INSERT OR IGNORE INTO am_retiring VALUES(?)", (subject,)).rowcount:
+            sessions += connection.execute("SELECT count(*) FROM registered_sessions WHERE json_extract(record,'$.sub')=?",
                                    (subject,)).fetchone()[0]
-            db.execute("UPDATE account_policy SET disabled=1 WHERE subject=?", (subject,))
-            revoke_sessions(db, subject)
+            connection.execute("UPDATE account_policy SET disabled=1 WHERE subject=?", (subject,))
+            revoke_sessions(connection, subject)
+
+    if credit_lifetime is None:
+        for subject, _, _ in targets:
+            start_retirement(db, subject)
     db.commit()
     removed = boxes = deleted = 0
     failures = []
+    counts = {}
+    if credit_lifetime:
+        renewed = deferred = 0
+        for subject in due:
+            try:
+                renewed += credit_lifetime.process_due(subject, now, start_retirement) == "renewed"
+            except (OSError, ValueError, sqlite3.Error) as exc:
+                failures.append(exc)
+                deferred += 1
+        counts = {"accounts_renewed": renewed, "credit_decisions_deferred": deferred}
+        targets = db.execute(
+            "SELECT subject,username,NULL FROM am_retiring JOIN accounts USING(subject) ORDER BY subject"
+        ).fetchall()
     for subject, username, _ in targets:
         try:
-            result = finish_retirement(db, homes, subject, username, retire_mailbox, mail_control)
+            result = finish_retirement(db, homes, subject, username, retire_mailbox, mail_control, retire_chat)
         except (OSError, ValueError, sqlite3.Error) as exc:
             db.rollback()
             failures.append(exc)
@@ -131,10 +172,11 @@ def managed_reset(db, operation, homes, retire_mailbox, mail_control):
         # systemd observes failure and the next run retries the still-disabled subjects.
         raise failures[0]
     return dict(action="reset", retained=retained, accounts_deleted=deleted, sessions_deleted=sessions,
-                mailboxes_deleted=boxes, files_homes_removed=removed, files_cleanups_completed=len(pending)+deleted)
+                mailboxes_deleted=boxes, files_homes_removed=removed, files_cleanups_completed=len(pending)+deleted,
+                **counts)
 
 
-def finish_retirement(db, homes, subject, username, retire_mailbox, mail_control):
+def finish_retirement(db, homes, subject, username, retire_mailbox, mail_control, retire_chat=None):
     db.execute("BEGIN IMMEDIATE")
     row = db.execute("SELECT a.username,m.account_id FROM am_retiring JOIN accounts a USING(subject) "
                      "LEFT JOIN am_mail_binding m USING(subject) WHERE subject=? AND "
@@ -159,6 +201,8 @@ def finish_retirement(db, homes, subject, username, retire_mailbox, mail_control
     ).fetchone() and db.execute("SELECT 1 FROM am_mail_creating WHERE subject=?", (subject,)).fetchone():
         mailbox_removed = int(mail_control.retire(db, subject, None))
     removed = homes.retire_and_remove(subject)
+    if retire_chat is not None:
+        retire_chat(subject)
     db.execute("DELETE FROM account_policy WHERE subject=?", (subject,))
     deleted = db.execute("DELETE FROM accounts WHERE subject=?", (subject,)).rowcount
     if db.execute("PRAGMA foreign_key_check").fetchone():
@@ -167,7 +211,8 @@ def finish_retirement(db, homes, subject, username, retire_mailbox, mail_control
     return removed, mailbox_removed, deleted
 
 
-def run(database, operation, *, cleanup_files=False, retire_mailbox=None, mail_control=None):
+def run(database, operation, *, cleanup_files=False, retire_mailbox=None, mail_control=None,
+        credit_lifetime=None, retire_chat=None):
     if database.resolve(strict=True) != database or database.name != "accounts.sqlite3":
         raise ValueError("Expected the direct retained issuer database path")
     assert_private(database.parent, is_dir=True)
@@ -208,12 +253,19 @@ def run(database, operation, *, cleanup_files=False, retire_mailbox=None, mail_c
                     raise ValueError("Managed mail policy is required by this account database")
             if db.execute("SELECT version FROM am_version").fetchall() != [(1,)]:
                 raise ValueError("Unexpected management schema version")
+            if "account_credit_lifetime" in table_names:
+                if credit_lifetime is None or (operation == "reset" and retire_chat is None):
+                    raise ValueError("Credit account reset requires the ledger and Chat retirement")
+                credit_lifetime.validate(db)
+                allowed.add("account_credit_lifetime")
+            elif credit_lifetime is not None:
+                raise ValueError("Install the credit lifetime schema before starting renewal")
         if (table_names - {FILES_QUEUE_TABLE} != allowed
                 or journal not in (None, (FILES_QUEUE_SCHEMA,))
                 or trigger != (POLICY_TRIGGER,) or policy_version != [(1,)]):
             raise ValueError("Unexpected retained account schema")
         if managed:
-            return managed_reset(db, operation, homes, retire_mailbox, mail_control)
+            return managed_reset(db, operation, homes, retire_mailbox, mail_control, credit_lifetime, retire_chat)
         before = retained_rows(db)
         if not before or before[0][0] != "dflanag3" or before[0][4]:
             raise ValueError("Expected the enabled retained owner account")
@@ -286,6 +338,8 @@ def main():
     try:
         retire_mailbox = None
         mail_control = None
+        credit_lifetime = None
+        retire_chat = None
         credentials = os.environ.get("CREDENTIALS_DIRECTORY")
         if args.operation == "reset" and credentials:
             operator = Path(credentials) / "mail-lifecycle-operator"
@@ -301,8 +355,19 @@ def main():
 
                     def retire_mailbox(subject, username, account_id):
                         reset_handler(operator)(subject, username, account_id)
+        if os.environ.get("WEBOS_CREDIT_RENEWAL") == "1":
+            from webos_accounts.credit_lifetime import CreditLifetime
+            from webos_ledger import Ledger
+            state = args.database.parent.parent
+            credit_lifetime = CreditLifetime(args.database, Ledger(state / "ledger"))
+            if args.operation == "reset":
+                from webos_chat_backend.chat import ChatStore
+                if not (state / "chat-state" / "chat.sqlite3").is_file():
+                    raise ValueError("The registered Chat database is required for credit account retirement")
+                retire_chat = ChatStore(state / "chat-state", args.database).retire_account
         result = run(args.database, args.operation, cleanup_files=args.cleanup_files,
-                     retire_mailbox=retire_mailbox, mail_control=mail_control)
+                     retire_mailbox=retire_mailbox, mail_control=mail_control,
+                     credit_lifetime=credit_lifetime, retire_chat=retire_chat)
     except (OSError, ValueError, sqlite3.Error) as error:
         print(f"Account maintenance failed ({type(error).__name__})", file=sys.stderr)
         return 1

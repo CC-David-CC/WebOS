@@ -51,7 +51,7 @@ def main():
             name = record['path']
             if not (name.startswith('packages/') or name == 'serve-viewer-wire.py'):
                 continue
-            if name.startswith('packages/webos_ledger/'):
+            if name.startswith('packages/webos_ledger/') or name == 'packages/webos_accounts/credit_lifetime.py':
                 continue
             relative = Path(name)
             if relative.is_absolute() or '..' in relative.parts or relative.as_posix() != name:
@@ -111,8 +111,9 @@ def main():
     (out / 'run_development.py').write_bytes(server)
     owner = 'platform/accounts'
     management_pin = git('.', 'rev-parse', 'HEAD:' + owner).decode().strip()
-    module = 'src/webos_accounts/management.py'
-    (out / 'packages/webos_accounts/management.py').write_bytes(git(owner, 'show', management_pin + ':' + module))
+    for name in ('management.py', 'credit_lifetime.py'):
+        module = 'webos_accounts/' + name
+        (out / 'packages' / module).write_bytes(git(owner, 'show', management_pin + ':src/' + module))
     owner = 'platform/ledger'
     ledger_pin = git('.', 'rev-parse', 'HEAD:' + owner).decode().strip()
     versions[owner] = ledger_pin

@@ -94,6 +94,60 @@ class ResetFilesTests(unittest.TestCase):
                          [("mailbox",), ("receive_external",)])
         self.assertEqual(self.identity_rows("SELECT subject FROM accounts WHERE username='retainedqa'"), [(keep.sub,)])
 
+    def test_credit_boundaries_hold_recovery_and_username_reuse(self):
+        from webos_accounts.credit_lifetime import CreditLifetime, PERIOD
+        from webos_accounts.management import migrate
+        from webos_ledger import Ledger, LedgerError
+        from server.chat import ChatStore
+
+        expired = self.account("oldqa")
+        renewing = self.account("renewqa", home=False)
+        uncertain = self.account("heldqa", home=False)
+        migrate(self.database, self.owner.sub, (self.test.sub,))
+        now = PERIOD
+        ledger = Ledger(self.database.parent.parent / "ledger", create=True, clock=lambda: now)
+        ledger.initialize(self.owner.sub)
+        credits = CreditLifetime(self.database, ledger, clock=lambda: now)
+        credits.install()
+        chat = ChatStore(self.database.parent.parent / "chat-state", self.database, clock=lambda: now)
+        ledger.grant(self.owner.sub, "old", expired.sub, 199)
+        ledger.grant(self.owner.sub, "renew", renewing.sub, 200)
+        ledger.grant(self.owner.sub, "held", uncertain.sub, 199)
+        ledger.reserve("gpu:uncertain", uncertain.sub, 1, "GPU image")
+        with closing(sqlite3.connect(self.database)) as db:
+            db.execute("INSERT INTO am_mail_binding VALUES(?,?)", (expired.sub, "disposable-mailbox"))
+            db.commit()
+        mailbox_retirements = []
+
+        def run(action):
+            return issuer_reset.run(
+                self.database, action, cleanup_files=True, credit_lifetime=credits,
+                retire_chat=chat.retire_account, retire_mailbox=lambda *args: mailbox_retirements.append(args),
+            )
+
+        with self.assertRaisesRegex(ValueError, "requires the ledger"):
+            self.run_reset()
+        preview = run("preview")
+        self.assertEqual((preview["accounts_to_delete"], preview["accounts_to_renew"],
+                          preview["credit_decisions_deferred"]), (1, 1, 1))
+        with self.assertRaises(LedgerError):
+            run("reset")
+        self.assertEqual(mailbox_retirements, [(expired.sub, "oldqa", "disposable-mailbox")])
+        self.assertFalse(self.home(expired).exists())
+        self.assertEqual(credits.timing(renewing.sub)["paidThrough"], 2 * PERIOD)
+        self.assertEqual(ledger.statement(renewing.sub)["available"], "0")
+        self.assertIn((uncertain.sub,), self.identity_rows("SELECT subject FROM accounts"))
+        ledger.release("gpu:uncertain", uncertain.sub)
+        result = run("reset")
+        self.assertEqual((result["accounts_deleted"], result["accounts_renewed"]), (1, 0))
+        replacement = self.account("oldqa", home=True)
+        self.assertNotEqual(replacement.sub, expired.sub)
+        credits.finish_signup(replacement.sub)
+        credits.finish_signup(replacement.sub)
+        self.assertEqual(ledger.statement(replacement.sub)["available"], "10000")
+        self.assertEqual(len(ledger.statement(replacement.sub)["entries"]), 1)
+        self.assertEqual(self.store.read(replacement, "document.txt")["bytes"], b"oldqa")
+
     def test_exact_deletion_preserves_retained_files_and_allows_new_accounts(self):
         removed = self.account("temporary")
         orphan = self.store.users_path / uuid.uuid4().hex

@@ -66,9 +66,23 @@ def ledger_for(directory, accounts):
                                 WHERE {field}=? AND disabled=0''', (value,)).fetchone()
         return row[0] if row is not None else None
 
+    def active_session(subject, session):
+        with closing(sqlite3.connect(Path(accounts.db).as_uri() + '?mode=ro', uri=True)) as db:
+            return db.execute(
+                """SELECT 1 FROM registered_sessions s
+                   JOIN accounts a ON a.subject=json_extract(s.record,'$.sub')
+                   JOIN account_policy p USING(subject)
+                   WHERE a.subject=? AND p.disabled=0 AND s.deadline>?
+                     AND json_extract(s.record,'$.sid')=?
+                     AND json_extract(s.record,'$.kind')='registered'
+                     AND json_extract(s.record,'$.name')=a.username
+                     AND json_extract(s.record,'$._account_generation')=p.generation""",
+                (subject, accounts.now(), session),
+            ).fetchone() is not None
+
     return LedgerGateway(Ledger(directory / 'ledger'),
                          lambda subject: enabled_account('subject', subject) == subject,
-                         find_recipient=lambda username: enabled_account('username', username))
+                         active_session, find_recipient=lambda username: enabled_account('username', username))
 
 
 def compute_gateway_type(directory, monitor, chat=None, mail=None, management=None, mail_control=None, ledger=None):
@@ -216,17 +230,25 @@ async def create_application(public_root, private_root, origin, *, account_trans
             if new:
                 folder.mkdir(mode=0o700)
             private_directory(folder)
+        credit_lifetime = None
+
         class DevelopmentAccounts(AccountsService):
             def account(self, data):
                 # The registration trigger also protects issuer entry points outside this gateway.
                 import sqlite3
                 from webos_accounts import Failure
                 try:
-                    return super().account(data)
+                    identity = super().account(data)
                 except sqlite3.IntegrityError as exc:
                     if str(exc) == 'reserved WebOS username':
                         raise Failure(400, 'Username unavailable') from None
                     raise
+                if credit_lifetime is not None:
+                    try:
+                        credit_lifetime.finish_signup(identity[0])
+                    except (OSError, ValueError, sqlite3.Error):
+                        raise Failure(503, 'Credits are temporarily unavailable. Try signing in again.') from None
+                return identity
 
             def config(self):
                 value = super().config()
@@ -238,6 +260,14 @@ async def create_application(public_root, private_root, origin, *, account_trans
                     value['agentOperations'] = {'version': 'webos-agent-operations/1'}
                 return value
         accounts = DevelopmentAccounts(Config(private_root / 'identity', public_root, origin=origin, rate_per_minute=1000))
+        ledger = ledger_for(private_root, accounts)
+        if os.environ.get('WEBOS_CREDIT_RENEWAL') == '1':
+            if ledger is None:
+                raise ValueError('Credit renewal requires the Ledger service')
+            from webos_accounts.credit_lifetime import CreditLifetime
+            credit_lifetime = CreditLifetime(accounts.db, ledger.ledger, accounts.now)
+            credit_lifetime.install()
+            ledger.account_timing = credit_lifetime.timing
         authority = FileAuthority(accounts)
         if agent_operations:
             authority = DelegationAuthority(accounts, authority)
@@ -279,7 +309,6 @@ async def create_application(public_root, private_root, origin, *, account_trans
         if os.environ.get('WEBOS_ACCOUNT_MANAGEMENT') == '1':
             from webos_accounts.management import AccountManagement
             management = AccountManagement(accounts, chat.store if chat else None, mail_control)
-        ledger = ledger_for(private_root, accounts)
         gateway_type = compute_gateway_type(private_root, monitor, chat, mail, management, mail_control, ledger)
         gateway = gateway_type(store, accounts.config()['identity'], quotas=quotas, max_requests_per_minute=4096)
         app = web.Application(client_max_size=192 * 1024 * 1024)
