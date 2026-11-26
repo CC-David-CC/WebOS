@@ -114,6 +114,7 @@ def compute_gateway_type(directory, monitor, chat=None, mail=None, management=No
             super().__init__(*args,**kwargs)
             self.jobs = Jobs(directory, render_image, text_render=render_text,
                              ledger=ledger.ledger if billing != 'legacy' else None, billing=billing,
+                             worker=os.environ.get('WEBOS_IMAGE_WORKER_ID', 'llm-49/nvidia:0'),
                              text_worker=os.environ.get('WEBOS_TEXT_WORKER_ID')) if (
                                  render_enabled or text_enabled or billing != 'legacy') else None
             self.fleet = FleetCache(self.queue_counts) if monitor_enabled else None
