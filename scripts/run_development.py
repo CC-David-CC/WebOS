@@ -12,6 +12,7 @@ import signal
 import socket
 import stat
 import sqlite3
+import subprocess
 import sys
 from contextlib import closing
 from importlib.util import module_from_spec, spec_from_file_location
@@ -83,6 +84,22 @@ def ledger_for(directory, accounts):
     return LedgerGateway(Ledger(directory / 'ledger'),
                          lambda subject: enabled_account('subject', subject) == subject,
                          active_session, find_recipient=lambda username: enabled_account('username', username))
+
+
+def renewal_schedule(timer):
+    if timer is None:
+        return 'scheduled'
+    try:
+        output = subprocess.check_output(
+            ('/usr/bin/systemctl', 'show', '-p', 'LoadState', '-p', 'ActiveState', timer),
+            text=True, stderr=subprocess.DEVNULL, timeout=1,
+        ).strip()
+    except (OSError, subprocess.SubprocessError):
+        return 'unavailable'
+    properties = dict(line.split('=', 1) for line in output.splitlines() if '=' in line)
+    if properties.get('LoadState') != 'loaded':
+        return 'unavailable'
+    return {'active': 'scheduled', 'inactive': 'paused'}.get(properties.get('ActiveState'), 'unavailable')
 
 
 def compute_gateway_type(directory, monitor, chat=None, mail=None, management=None, mail_control=None, ledger=None):
@@ -301,7 +318,14 @@ async def create_application(public_root, private_root, origin, *, account_trans
             from webos_accounts.credit_lifetime import CreditLifetime
             credit_lifetime = CreditLifetime(accounts.db, ledger.ledger, accounts.now)
             credit_lifetime.install()
-            ledger.account_timing = credit_lifetime.timing
+            renewal_timer = os.environ.get('WEBOS_CREDIT_RENEWAL_TIMER')
+            if renewal_timer is not None and not re.fullmatch(r'[A-Za-z0-9_-]+\.timer', renewal_timer):
+                raise ValueError('Invalid CodiCoin renewal timer name')
+
+            def account_timing(subject, *, available=None):
+                return credit_lifetime.timing(subject, available=available, schedule_state=renewal_schedule(renewal_timer))
+
+            ledger.account_timing = account_timing
         authority = FileAuthority(accounts)
         if agent_operations:
             authority = DelegationAuthority(accounts, authority)

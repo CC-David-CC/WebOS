@@ -116,6 +116,13 @@ class ResetFilesTests(unittest.TestCase):
         self.assertEqual(credits.timing(renewing.sub, available=199)["estimatedPaidThrough"], PERIOD)
         self.assertIsNone(credits.timing(renewing.sub, available=9_000_000_000_000_000_000)["estimatedPaidThrough"])
         self.assertNotIn("estimatedPaidThrough", credits.timing(self.owner.sub, available=200))
+        for state in ("paused", "unavailable"):
+            timing = credits.timing(renewing.sub, available=200, schedule_state=state)
+            self.assertEqual(timing["scheduleState"], state)
+            self.assertEqual(timing["paidThrough"], PERIOD)
+            self.assertIsNone(timing["nextCleanup"])
+            self.assertIsNone(timing["nextRenewal"])
+            self.assertNotIn("estimatedPaidThrough", timing)
         ledger.grant(self.owner.sub, "held", uncertain.sub, 199)
         ledger.reserve("gpu:uncertain", uncertain.sub, 1, "GPU image")
         with closing(sqlite3.connect(self.database)) as db:
