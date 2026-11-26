@@ -1,0 +1,41 @@
+# Qualify every WebOS app for everyday use
+
+Work through the 138 launchers in the current ksu.codes release one at a time. Give each app a useful, simplified phone workflow. Prove that a person can launch it, do real work, keep the result where the app supports saving, and come back to that result. Test in desktop Chromium and Chrome on the physical Samsung Galaxy S10+ over authorized wireless or USB ADB. Keep the evidence and instructions for each app in its source silo.
+
+## 1. Set the scope and order
+
+Start from the live viewer manifest and the launcher review in the WebOS queue. Map every launcher to the repository that owns it, its actual entry point, its build recipe and any shared service, engine or worker it needs. Identify guest, registered, approved and owner access where applicable. Include previews and restricted apps in the review. Record dependencies under the apps or services that use them.
+
+Test the Desktop, Files and Accounts first because other results depend on them. Start the app-by-app work with WordCraft and Python Notebook, then cover the other editors and document apps, MailCraft and Chat, developer tools and simulators, media and creative apps, maps, and games. Finish each app's checks and record its status before moving on. When a real blocker requires the owner, record the exact failing step and continue independently with the next app.
+
+## 2. Define the useful 20% for each app
+
+Before fixing an app, list its distinct workflows in plain language and select at least one fifth, rounded up, as the phone baseline. Count completed workflows a user recognizes, such as importing a dataset and exporting a result, editing and reopening a document, or loading firmware and seeing serial output. The launcher, menus and individual taps are setup steps in those workflows.
+
+Always include the app's main purpose and the complete file cycle wherever the app supports it. If an editor opens, creates, saves and exports files, test those actions even when that exceeds 20%. For a viewer, open a real supported file and use its primary viewing tools. For a game, play a full round through scoring or restart and verify resume where available. Record exactly what the simplified phone workflow covers and identify additional desktop workflows for later review.
+
+## 3. Reproduce, fix and retest the normal workflow
+
+Start from the launcher in a clean session and test the app in the current release or an exact local copy. Exercise the normal controls. Save a reproducible input and record the symptom, device, viewport, browser version and viewer or component pin. Fix shared behavior in its owning WebOS component. Fix app-specific behavior in the app's own repository on a WebOS branch. Preserve the existing desktop workflows.
+
+For file-capable apps, start with a real representative input. Open or import it, perform an edit or operation, save or export it, close the app, and reopen the result. Compare the reopened content or exported bytes. Check the native picker and WebOS Files handoff where supported. Use a usable error case, such as an invalid input, a cancelled picker or an unavailable save target, and verify that edits survive a retry. In guest mode verify the stated browser storage lifetime. In a signed-in disposable account, reopen server-backed work from a fresh session. Where an app keeps temporary files, show the user how to move the result into My files.
+
+For Python Notebook, open a notebook or dataset, run a real Pyodide cell, save the editable notebook, export a Python-generated file where applicable, and reopen both from Files. For the hardware simulators, use small reproducible fixtures and assert a known result. Examples include a Pico GPIO transition, Arduino serial output, an HDL waveform, a circuit voltage or an emulator boot message followed by a command. A physical-board test is a separate result for an app that supports board interaction and has the required hardware available.
+
+## 4. Qualify the phone, tablet and desktop experience
+
+Use Chrome on the physical S10+ for the chosen workflow. Use ADB to confirm the device and browser version, capture screenshots and collect diagnostics in a disposable session. Test portrait and a wider layout where relevant. Open the software keyboard and confirm that the focused field, save controls, dialogs and status messages remain visible and reachable. Check touch targets, scroll behavior, labels, dark contrast, clipboard and native file selection where applicable.
+
+On a phone, the open app should use the available screen and the WebOS app bar should return when the app is minimized or closed. In a tablet-sized view, verify the app bar and normal navigation. In desktop Chromium, replay the main workflow with mouse and keyboard. Check any behavior that the same fix could affect, such as file recovery, app startup or a second open window.
+
+## 5. Record evidence in the owning app silo
+
+Update the app's existing WebOS documentation or add a concise `WEBOS-QA.md`. Record the tested source and viewer pins, the build and launch instructions, access requirements, the phone workflow and how it meets the 20% target, the test fixtures and expected results, the exact devices and browsers, and the steps to reproduce outstanding issues. Link the local and hosted results and rollback where applicable.
+
+Capture a clean physical-phone screenshot of the result and a screenshot of the key interaction or save step when it helps someone understand the workflow. Include a desktop image when it illustrates a different layout. Use synthetic data and disposable accounts. Prepare small, captioned images suitable for GitHub and keep logs or screenshots containing private information outside published repositories. Failed or blocked checks need evidence and an explicit status so the next person can reproduce them.
+
+## 6. Release qualified changes and verify again
+
+Build and verify app fixes in a local or isolated installation first. Keep changes pinned by component and keep the full launcher inventory visible in the central queue. With approval for a live release, deploy the qualified change to ksu.codes, verify the hosted assets and replay the normal workflow again. Record the rollback and verify that existing account files, app settings and service state remain intact.
+
+The goal is complete when every launcher has an evidence-backed outcome. Apps qualify when their selected workflows pass in desktop Chromium and on the physical S10+, with tablet layout, file handling and simulation evidence where applicable. A blocked or limited launcher stays visible in the queue with its exact condition and an owner decision about its release status. The final report totals the qualified apps, open fixes and approved limitations, and links to each app's evidence.

@@ -2,6 +2,8 @@
 
 The November 24, 2026 source catalog contains 143 app repositories and eight platform services. The current ksu.codes release manifest lists 138 launchers. The catalog identifies service owners and distinguishes live applications from planned interfaces. [App and server catalog](apps/README.md) · [Component and launcher matrix](apps/CATALOG.md) · [Live release manifest](https://ksu.codes/viewer-release.json)
 
+[App-by-app qualification goal](deploy/APP-QUALIFICATION.md)
+
 ## Earlier release notes
 
 **Weather integration checkpoint.** [Weather and Weather Maps sources, GitHub queue and resume checkpoint](migration/WEATHER-APPS.md).
