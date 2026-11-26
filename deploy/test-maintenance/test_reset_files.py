@@ -112,6 +112,10 @@ class ResetFilesTests(unittest.TestCase):
         chat = ChatStore(self.database.parent.parent / "chat-state", self.database, clock=lambda: now)
         ledger.grant(self.owner.sub, "old", expired.sub, 199)
         ledger.grant(self.owner.sub, "renew", renewing.sub, 200)
+        self.assertEqual(credits.timing(renewing.sub, available=200)["estimatedPaidThrough"], 3 * PERIOD)
+        self.assertEqual(credits.timing(renewing.sub, available=199)["estimatedPaidThrough"], PERIOD)
+        self.assertIsNone(credits.timing(renewing.sub, available=9_000_000_000_000_000_000)["estimatedPaidThrough"])
+        self.assertNotIn("estimatedPaidThrough", credits.timing(self.owner.sub, available=200))
         ledger.grant(self.owner.sub, "held", uncertain.sub, 199)
         ledger.reserve("gpu:uncertain", uncertain.sub, 1, "GPU image")
         with closing(sqlite3.connect(self.database)) as db:
