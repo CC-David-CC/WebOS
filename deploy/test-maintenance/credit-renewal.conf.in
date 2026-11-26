@@ -1,0 +1,5 @@
+[Service]
+Environment="WEBOS_CREDIT_RENEWAL=1"
+Environment="WEBOS_TEST_RESET_PACKAGES=@BACKEND_PACKAGES@"
+ReadWritePaths=@TEST_ROOT@/private/account-state/ledger
+ReadWritePaths=@TEST_ROOT@/private/account-state/chat-state
