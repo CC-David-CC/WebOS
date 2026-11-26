@@ -559,3 +559,6 @@
 [submodule "gpu-text"]
 	path = apps/gpu-text
 	url = ../gpu-text.git
+[submodule "gusset-pattern-drafter"]
+	path = apps/gusset-pattern-drafter
+	url = ../gusset-pattern-drafter.git
