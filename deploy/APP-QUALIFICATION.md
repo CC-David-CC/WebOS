@@ -36,7 +36,7 @@ If an app cannot deliver the useful 20% workflow within a phone window after tes
 
 When a workflow requires a physical keyboard, mouse, or supported agent controls, record the required input and test the workflow with it. Record input-dependent results alongside the touch-only results. Count a touch-only pass when the chosen workflow succeeds with the phone's touchscreen and software keyboard.
 
-On a phone, the open app should use the available screen and the WebOS app bar should return when the app is minimized or closed. In a tablet-sized view, verify the app bar and normal navigation. In desktop Chromium, replay the main workflow with mouse and keyboard. Check any behavior that the same fix could affect, such as file recovery, app startup or a second open window.
+On a phone, the open app should use the available screen and the WebOS app bar should return when the app is minimized or closed. At tablet size, exercise the main controls by touch and check the app bar and normal navigation. Use a physical tablet when available and record whether the test used a device or emulation. In desktop Chromium, replay the main workflow with mouse and keyboard. Check any behavior that the same fix could affect, such as file recovery, app startup or a second open window.
 
 ## 5. Record evidence in the owning app silo
 
