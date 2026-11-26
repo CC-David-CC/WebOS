@@ -81,9 +81,14 @@ def ledger_for(directory, accounts):
                 (subject, accounts.now(), session),
             ).fetchone() is not None
 
-    return LedgerGateway(Ledger(directory / 'ledger'),
+    ledger = Ledger(directory / 'ledger')
+    transfers = os.environ.get('WEBOS_LEDGER_TRANSFERS') == '1'
+    if transfers:
+        ledger.install_transfers()
+    return LedgerGateway(ledger,
                          lambda subject: enabled_account('subject', subject) == subject,
-                         active_session, find_recipient=lambda username: enabled_account('username', username))
+                         active_session, find_recipient=lambda username: enabled_account('username', username),
+                         transfers=transfers)
 
 
 def renewal_schedule(timer):
