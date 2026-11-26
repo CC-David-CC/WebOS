@@ -339,7 +339,7 @@ All six changed assets matched over HTTPS, and hosted Chromium repeated the temp
 
 Ledger `3f3d326` uses transaction cards in narrow windows and a table in wide windows. Export CSV sits beside the Transactions heading. The exact client passed signed-in tests on the Galaxy S10+ and Chromium at 820 and 1300 CSS pixels. The actual CSV contained a 10,000 CC grant and a pending 1 CC hold. Separate sessions verified statement isolation and the operator's exact Treasury supply.
 
-All six changed files matched over HTTPS. Hosted Chromium loaded the exact Ledger module and verified the sign-in requirement. On box-webhost, `sudo python3 -I -B /var/backups/webos-ledger-compact-statements-8d95a743e8ae/deploy-viewer.py rollback` restores viewer `149d4467877c`. GPU charging and scheduled renewals remain paused. The phone evidence is committed in the local Ledger silo. [Ledger Galaxy S10+ screenshots](../apps/ledger/docs/webos-qa/PHONE.md)
+All six changed files matched over HTTPS. Hosted Chromium loaded the exact Ledger module and verified the sign-in requirement. On box-webhost, `sudo python3 -I -B /var/backups/webos-ledger-compact-statements-8d95a743e8ae/deploy-viewer.py rollback` restores viewer `149d4467877c`. GPU charging and scheduled renewals remain paused. The app source and synthetic phone evidence are published at `43de3cced0ad`. The separately published service pin `24a6a6ee2e3d` contains the account transfer pilot. [Ledger Galaxy S10+ screenshots](https://github.com/CC-David-CC/ledger/blob/43de3cced0ada380ff7a545abc12d3e94badbe3c/docs/webos-qa/PHONE.md) · [Ledger service source](https://github.com/CC-David-CC/ledger-service/tree/24a6a6ee2e3d31adf86d78c05b5f5f2af7437e42)
 
 ## Calculator session filenames
 
