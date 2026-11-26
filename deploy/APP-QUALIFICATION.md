@@ -16,7 +16,7 @@ Always include the app's main purpose and the complete file cycle wherever the a
 
 ## 3. Reproduce, fix and retest the normal workflow
 
-Start from the launcher in a clean session and test the app in the current release or an exact local copy. Exercise the normal controls. Save a reproducible input and record the symptom, device, viewport, browser version and viewer or component pin. Fix shared behavior in its owning WebOS component. Fix app-specific behavior in the app's own repository on a WebOS branch. Preserve the existing desktop workflows.
+Start from the launcher in a clean session and test the app in the current release or an exact local copy. Exercise the normal controls. Save a reproducible input and record the symptom, device, viewport, browser version and viewer or component pin. Fix shared behavior in its owning WebOS component. When apps bundle copies of a shared runtime, reuse portable fixes in each copy and verify the app's own workflow. Fix app-specific behavior in the app's own repository on a WebOS branch. Preserve the existing desktop workflows.
 
 Reuse a disposable QA account for ordinary app checks. Use a separate identity or a fresh browser profile when the workflow needs to prove signup, account isolation, guest behavior or persistence across sessions.
 
