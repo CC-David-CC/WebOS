@@ -30,6 +30,8 @@ For Python Notebook, open a notebook or dataset, run a real Pyodide cell, save t
 
 Use Chrome on the physical S10+ for the chosen workflow. Use ADB to confirm the device and browser version, capture screenshots and collect diagnostics in a disposable session. Test portrait and a wider layout where relevant. Open the software keyboard and confirm that the focused field, save controls, dialogs and status messages remain visible and reachable. Check touch targets, scroll behavior, labels, dark contrast, clipboard and native file selection where applicable.
 
+Check the full menu and toolbar in portrait. Tap the controls at the edges, open a representative submenu, and scroll any list that extends below the screen. If controls move into an overflow menu, verify that the menu is visible and that touching it reaches the hidden commands. Treat a clipped or untappable control as a usability failure even when a shortcut or another route can perform the same action.
+
 On a phone, the open app should use the available screen and the WebOS app bar should return when the app is minimized or closed. In a tablet-sized view, verify the app bar and normal navigation. In desktop Chromium, replay the main workflow with mouse and keyboard. Check any behavior that the same fix could affect, such as file recovery, app startup or a second open window.
 
 ## 5. Record evidence in the owning app silo
