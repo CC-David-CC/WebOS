@@ -28,7 +28,7 @@ For Python Notebook, open a notebook or dataset, run a real Pyodide cell, save t
 
 ## 4. Qualify the phone, tablet and desktop experience
 
-Use Chrome on the physical S10+ for the chosen workflow. Use ADB to confirm the device and browser version, capture screenshots and collect diagnostics in a disposable session. Test portrait and a wider layout where relevant. Open the software keyboard and confirm that the focused field, save controls, dialogs and status messages remain visible and reachable. Check touch targets, scroll behavior, labels, dark contrast, clipboard and native file selection where applicable.
+Use Chrome on the physical S10+ for the chosen workflow. Use ADB to confirm the device and browser version, capture screenshots and collect diagnostics in a disposable session. Finish the portrait pass across the launcher inventory before the phone landscape pass. Open the software keyboard and confirm that the focused field, save controls, dialogs and status messages remain visible and reachable. Check touch targets, scroll behavior, labels, dark contrast, clipboard and native file selection where applicable.
 
 Check the full menu and toolbar in portrait. Tap the controls at the edges, open a representative submenu, and scroll any list that extends below the screen. If controls move into an overflow menu, verify that the menu is visible and that touching it reaches the hidden commands. Treat a clipped or untappable control as a usability failure even when a shortcut or another route can perform the same action.
 
