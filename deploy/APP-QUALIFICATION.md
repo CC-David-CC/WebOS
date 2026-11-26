@@ -34,6 +34,16 @@ Update the app's existing WebOS documentation or add a concise `WEBOS-QA.md`. Re
 
 Capture a clean physical-phone screenshot of the result and a screenshot of the key interaction or save step when it helps someone understand the workflow. Include a desktop image when it illustrates a different layout. Use synthetic data and disposable accounts. Prepare small, captioned images suitable for GitHub and keep logs or screenshots containing private information outside published repositories. Failed or blocked checks need evidence and an explicit status so the next person can reproduce them.
 
+Keep three separate columns in the progress matrix.
+
+| Column | What to record |
+| --- | --- |
+| Physical phone workflow | List the chosen workflow and its result on the S10+. Use a small test with a recognizable result, such as Hello World, Blink or a completed first level. Record the qualifying portion of the workflow list. |
+| Desktop parity | Track the number of documented desktop workflows the WebOS app completes. The target is at least 80% of the app's desktop workflow list. Record partial paths and remaining gaps individually. |
+| GitHub phone evidence | Link the reviewed physical-phone screenshot in the app's authorized GitHub repo. Count it after the 20% phone workflow passes and the link has been verified. Target 95% of the fixed inventory, which is at least 132 of 138 launchers. |
+
+Use Queued, In progress, Working partial, Failed, Blocked or Complete for each track. Every progress update should give totals and name the apps whose status changed, with evidence and the next check. Keep the central matrix current even when a component's work is paused.
+
 ## 6. Release qualified changes and verify again
 
 Build and verify app fixes in a local or isolated installation first. Keep changes pinned by component and keep the full launcher inventory visible in the central queue. With approval for a live release, deploy the qualified change to ksu.codes, verify the hosted assets and replay the normal workflow again. Record the rollback and verify that existing account files, app settings and service state remain intact.
