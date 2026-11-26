@@ -32,6 +32,8 @@ Use Chrome on the physical S10+ for the chosen workflow. Use ADB to confirm the 
 
 Check the full menu and toolbar in portrait. Tap the controls at the edges, open a representative submenu, and scroll any list that extends below the screen. If controls move into an overflow menu, verify that the menu is visible and that touching it reaches the hidden commands. Treat a clipped or untappable control as a usability failure even when a shortcut or another route can perform the same action.
 
+If an app cannot deliver the useful 20% workflow within a phone window after testing a compact layout, have its launcher open a readable explanation of the minimum tested window size. Offer landscape, tablet or desktop only where the workflow passed there. Keep the app closable and preserve any work when a supported window becomes smaller. Verify the explanation and recovery path on the S10+ and record the app as phone-limited. Count a phone pass only after a useful workflow passes.
+
 On a phone, the open app should use the available screen and the WebOS app bar should return when the app is minimized or closed. In a tablet-sized view, verify the app bar and normal navigation. In desktop Chromium, replay the main workflow with mouse and keyboard. Check any behavior that the same fix could affect, such as file recovery, app startup or a second open window.
 
 ## 5. Record evidence in the owning app silo
