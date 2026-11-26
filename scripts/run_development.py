@@ -319,7 +319,7 @@ async def create_application(public_root, private_root, origin, *, account_trans
             credit_lifetime = CreditLifetime(accounts.db, ledger.ledger, accounts.now)
             credit_lifetime.install()
             renewal_timer = os.environ.get('WEBOS_CREDIT_RENEWAL_TIMER')
-            if renewal_timer is not None and not re.fullmatch(r'[A-Za-z0-9_-]+\.timer', renewal_timer):
+            if renewal_timer is not None and not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_.@-]*\.timer', renewal_timer):
                 raise ValueError('Invalid CodiCoin renewal timer name')
 
             def account_timing(subject, *, available=None):
