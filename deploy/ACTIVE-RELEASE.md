@@ -1,5 +1,16 @@
 # Active ksu.codes release
 
+## Ledger compact statements
+
+| Deployment | Release digest | Source assembly |
+| --- | --- | --- |
+| Viewer | `8d95a743e8ae45aa3f9c85265453d96e85e8449c50c4ac7ff83a39bcade6c427` | `d16e285ea170ada1859e8b0b32164fb44a831906` |
+| Backend | `ad91cba3b6b4c2e14a63e76fcf2ddbf9d7ae1b67b7338286c362744695586d14` | `ccda1a3f893e2bfd941a89ebe1fc9f05c5ec93da` |
+
+Ledger `3f3d326` uses transaction cards in narrow windows and a table in wide windows. Export CSV sits beside the Transactions heading. The exact client passed signed-in tests on the Galaxy S10+ and Chromium at 820 and 1300 CSS pixels. The actual CSV contained a 10,000 CC grant and a pending 1 CC hold. Separate sessions verified statement isolation and the operator's exact Treasury supply.
+
+All six changed files matched over HTTPS. Hosted Chromium loaded the exact Ledger module and verified the sign-in requirement. On box-webhost, `sudo python3 -I -B /var/backups/webos-ledger-compact-statements-8d95a743e8ae/deploy-viewer.py rollback` restores viewer `149d4467877c`. GPU charging and scheduled renewals remain paused. The phone evidence is committed in the local Ledger silo. [Ledger Galaxy S10+ screenshots](../apps/ledger/docs/webos-qa/PHONE.md)
+
 ## Calculator session filenames
 
 | Deployment | Release digest | Source assembly |
