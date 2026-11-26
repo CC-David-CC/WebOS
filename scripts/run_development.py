@@ -87,16 +87,24 @@ def ledger_for(directory, accounts):
 
 def compute_gateway_type(directory, monitor, chat=None, mail=None, management=None, mail_control=None, ledger=None):
     render_enabled = bool(os.environ.get('WEBOS_IMAGE_RENDER_COMMAND'))
+    text_enabled = bool(os.environ.get('WEBOS_TEXT_RENDER_COMMAND'))
     monitor_enabled = os.environ.get('WEBOS_GPU_MONITOR') == '1'
-    if not (monitor_enabled or render_enabled or monitor or chat or mail or management or ledger):
+    billing = os.environ.get('WEBOS_GPU_BILLING', 'legacy')
+    if billing not in ('legacy', 'enabled', 'paused') or (billing != 'legacy' and ledger is None):
+        raise ValueError('GPU billing requires enabled or paused mode and an initialized Ledger')
+    if text_enabled and billing == 'legacy':
+        raise ValueError('The text worker requires an explicit GPU billing mode')
+    if not (monitor_enabled or render_enabled or text_enabled or monitor or chat or mail or management or ledger):
         return FileGateway
-    from webos_compute.jobs import Jobs
+    from webos_compute.jobs import ComputeUnavailable, Jobs
     from webos_storage.policy import Denied
 
-
+    render_image = render_text = None
     if render_enabled:
         load_app('image_studio_backend','image-studio')
-        from image_studio_backend.gateway import render_image, validate
+        from image_studio_backend.gateway import render_image, validate as validate_image
+    if text_enabled:
+        from webos_compute.text import render_text, validate as validate_text
     if monitor_enabled:
         load_app('gpu_monitor_backend','gpu-monitor')
         from gpu_monitor_backend.fleet import FleetCache
@@ -104,7 +112,10 @@ def compute_gateway_type(directory, monitor, chat=None, mail=None, management=No
     class ComputeGateway(FileGateway):
         def __init__(self,*args,**kwargs):
             super().__init__(*args,**kwargs)
-            self.jobs = Jobs(directory,render_image) if render_enabled else None
+            self.jobs = Jobs(directory, render_image, text_render=render_text,
+                             ledger=ledger.ledger if billing != 'legacy' else None, billing=billing,
+                             text_worker=os.environ.get('WEBOS_TEXT_WORKER_ID')) if (
+                                 render_enabled or text_enabled or billing != 'legacy') else None
             self.fleet = FleetCache(self.queue_counts) if monitor_enabled else None
 
         def queue_counts(self):
@@ -142,20 +153,38 @@ def compute_gateway_type(directory, monitor, chat=None, mail=None, management=No
                 return chat.store.dispatch(principal, request)
             if resource == 'remote-desktop' and monitor:
                 return monitor.issue(principal, request)
-            if resource not in ('gpu-monitor','compute','image-studio'):
+            if resource not in ('gpu-monitor','compute','image-studio','gpu-text'):
                 return super()._dispatch(principal,request)
             if principal.kind != 'registered' or not principal.sub:
                 raise Denied('Sign in to use compute services')
             op = request.get('operation')
             if resource=='gpu-monitor' and self.fleet and op=='snapshot' and set(request)=={'operation','resource'}:
                 return self.fleet.snapshot()
-            if resource=='compute' and self.jobs and op=='compute-status' and set(request)=={'operation','resource','job'} and isinstance(request['job'],str):
-                return self.jobs.status(principal.sub,request['job'])
-            if resource=='image-studio' and self.jobs and op=='image-render':
-                payload={k:v for k,v in request.items() if k not in ('operation','resource')}
-                request_id = payload.pop('requestId', None)
-                validate(payload)
-                return self.jobs.submit(principal.sub,payload,request_id=request_id)
+            if self.jobs:
+                if billing != 'legacy' and not ledger.active_session(principal.sub, principal.sid):
+                    raise web.HTTPForbidden(text='Sign in again to use compute.')
+                try:
+                    if resource=='compute' and op=='compute-status' and set(request)=={'operation','resource','job'} and isinstance(request['job'],str):
+                        try:
+                            return self.jobs.status(principal.sub,request['job'])
+                        except Denied:
+                            raise web.HTTPNotFound(text='Job unavailable.') from None
+                    if resource=='compute' and op=='compute-price' and set(request)=={'operation','resource','kind'} and isinstance(request['kind'],str):
+                        quote = self.jobs.quote(principal.sub, request['kind'])
+                        if billing != 'legacy' and ledger.account_timing:
+                            timing = ledger.account_timing(principal.sub)
+                            if not timing['retained']:
+                                quote['renewalPrice'] = str(timing['renewalPrice'])
+                        return quote
+                    image = resource == 'image-studio' and op == 'image-render' and render_enabled
+                    text = resource == 'gpu-text' and op == 'text-render' and text_enabled
+                    if image or text:
+                        payload = {k:v for k,v in request.items() if k not in ('operation','resource','requestId')}
+                        (validate_image if image else validate_text)(payload)
+                        return self.jobs.submit(principal.sub, payload, request_id=request.get('requestId'),
+                                                kind='image' if image else 'llm')
+                except ComputeUnavailable as exc:
+                    raise web.HTTPServiceUnavailable(text=str(exc)) from None
             raise Denied('Compute operation unavailable')
 
     return ComputeGateway

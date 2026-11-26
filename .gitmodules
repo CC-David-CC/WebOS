@@ -556,3 +556,6 @@
 [submodule "ledger"]
 	path = apps/ledger
 	url = ../ledger.git
+[submodule "gpu-text"]
+	path = apps/gpu-text
+	url = ../gpu-text.git

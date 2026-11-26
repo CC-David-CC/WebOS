@@ -1,27 +1,47 @@
-"""Single WebOS coordinator. Pending jobs survive restart; uncertain jobs keep their account slot."""
+"""Persist compute requests, worker outcomes and their CodiCoin reconciliation."""
+
 from contextlib import closing, contextmanager
 from hashlib import sha256
 import json
+import logging
 from pathlib import Path
 import re
 import secrets
 import sqlite3
 import threading
 import time
-from webos_storage.transfers import AllowanceExceeded
-from webos_storage.policy import Denied
 
+from webos_storage.policy import Denied
+from webos_storage.transfers import AllowanceExceeded
+
+LOG = logging.getLogger(__name__)
 REQUEST_ID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}")
+PRICES = {"image": 1, "llm": 1}
+DESCRIPTIONS = {"image": "GPU image request", "llm": "GPU LLM request"}
+
+
+class ComputeUnavailable(ValueError):
+    pass
 
 
 class Jobs:
-    def __init__(self, directory, render, *, worker="llm-49/nvidia:0"):
-        self.path=Path(directory)/'compute-jobs.sqlite3'
-        self.render=render
-        self.worker=worker
-        self.wake=threading.Event()
-        self.stop=threading.Event()
-        with self.db() as db:
+    def __init__(self, directory, render=None, *, text_render=None, worker="llm-49/nvidia:0",
+                 text_worker=None, ledger=None, billing="legacy"):
+        if billing not in ("legacy", "enabled", "paused"):
+            raise ValueError("Invalid GPU billing mode")
+        if billing != "legacy" and ledger is None:
+            raise ValueError("GPU billing requires Ledger")
+        self.path = Path(directory) / "compute-jobs.sqlite3"
+        self.routes = {}
+        if render is not None:
+            self.routes["image"] = (render, worker)
+        if text_render is not None:
+            self.routes["llm"] = (text_render, text_worker or worker)
+        self.ledger = ledger
+        self.billing = billing
+        self.wake = threading.Event()
+        self.stop = threading.Event()
+        with self.db(write=True) as db:
             db.execute("""CREATE TABLE IF NOT EXISTS jobs(
                 id TEXT PRIMARY KEY, owner TEXT NOT NULL, state TEXT NOT NULL,
                 input TEXT, output TEXT, finished REAL)""")
@@ -34,92 +54,226 @@ class Jobs:
                 worker_seconds REAL,
                 outcome TEXT NOT NULL CHECK(outcome IN ('queued','running','uncertain','done','failed'))
             ) STRICT""")
+            db.execute("""CREATE TABLE IF NOT EXISTS compute_payments (
+                id TEXT PRIMARY KEY REFERENCES compute_requests(id),
+                price INTEGER NOT NULL CHECK(price > 0),
+                state TEXT NOT NULL CHECK(state IN ('reserving','held','charged','released','declined'))
+            ) STRICT""")
+            db.execute("CREATE INDEX IF NOT EXISTS compute_payment_state ON compute_payments(state, id)")
+            if billing == "legacy" and db.execute("SELECT 1 FROM compute_payments LIMIT 1").fetchone():
+                raise ValueError("Use paused or enabled billing for an existing paid queue")
             db.execute("UPDATE compute_requests SET outcome='uncertain' WHERE outcome='running'")
             db.execute("UPDATE jobs SET state='uncertain' WHERE state='running'")
-        self.thread=threading.Thread(target=self.run,daemon=True,name='webos-image-worker')
+        self.thread = threading.Thread(target=self.run, daemon=True, name="webos-compute-worker")
         self.thread.start()
 
     @contextmanager
-    def db(self):
-        with closing(sqlite3.connect(self.path,timeout=8)) as conn:
-            with conn: yield conn
+    def db(self, *, write=False):
+        with closing(sqlite3.connect(self.path, timeout=8)) as conn:
+            conn.execute("PRAGMA foreign_keys=ON")
+            with conn:
+                if write:
+                    conn.execute("BEGIN IMMEDIATE")
+                yield conn
 
-    def submit(self, owner, payload, *, request_id=None):
-        if request_id is not None and (not isinstance(request_id,str) or not REQUEST_ID.fullmatch(request_id)):
-            raise Denied('A valid compute request ID is required')
+    def quote(self, owner, kind):
+        if kind not in self.routes:
+            raise ComputeUnavailable("This GPU worker is unavailable.")
+        if self.billing == "legacy":
+            return {"price": "0", "canSubmit": True}
+        balance = self.ledger.statement(owner, limit=1)["available"]
+        return {"price": str(PRICES[kind]), "available": balance, "canSubmit": self.billing == "enabled"}
+
+    @staticmethod
+    def _prune(db):
+        db.execute("""DELETE FROM jobs WHERE finished < ?
+                   AND NOT EXISTS (SELECT 1 FROM compute_payments p WHERE p.id=jobs.id AND p.state IN ('held','reserving'))""",
+                   (time.time()-600,))
+        db.execute("""DELETE FROM jobs WHERE id IN (
+                   SELECT j.id FROM jobs j LEFT JOIN compute_payments p USING(id)
+                   WHERE j.finished IS NOT NULL AND (p.state IS NULL OR p.state NOT IN ('reserving','held'))
+                   ORDER BY j.finished DESC LIMIT -1 OFFSET 32)""")
+
+    def submit(self, owner, payload, *, request_id=None, kind="image"):
+        if ((request_id is not None and (not isinstance(request_id, str) or not REQUEST_ID.fullmatch(request_id)))
+                or (request_id is None and self.billing != "legacy")):
+            raise Denied("A valid compute request ID is required")
         job = request_id or secrets.token_urlsafe(18)
-        data = json.dumps(payload,sort_keys=True,separators=(',',':'))
+        data = json.dumps(payload, sort_keys=True, separators=(",", ":"))
         fingerprint = sha256(data.encode()).hexdigest()
-        with self.db() as db:
-            db.execute('BEGIN IMMEDIATE')
-            db.execute('DELETE FROM jobs WHERE finished < ?', (time.time()-600,))
-            prior = db.execute('SELECT owner,fingerprint,outcome FROM compute_requests WHERE id=?',(job,)).fetchone()
+        with self.db(write=True) as db:
+            prior = db.execute("SELECT owner,kind,fingerprint FROM compute_requests WHERE id=?", (job,)).fetchone()
             if prior is not None:
                 if prior[0] != owner:
-                    raise Denied('Job unavailable')
-                if prior[1] != fingerprint:
-                    raise Denied('Start a new compute request before changing its inputs')
-                return {'job':job,'state':prior[2]}
-            if db.execute("SELECT 1 FROM jobs WHERE owner=? AND state IN ('queued','running','uncertain')",(owner,)).fetchone():
-                raise AllowanceExceeded('Finish your current compute request before submitting another')
-            if db.execute("SELECT count(*) FROM jobs WHERE state='queued'").fetchone()[0]>=16:
-                raise AllowanceExceeded('Compute queue full')
-            db.execute("INSERT INTO jobs VALUES(?,?,'queued',?,NULL,NULL)",(job,owner,data))
-            db.execute("""INSERT INTO compute_requests(id,owner,kind,fingerprint,worker,submitted_at,outcome)
-                       VALUES(?,?, 'image', ?, ?, ?, 'queued')""",
-                       (job,owner,fingerprint,self.worker,time.time()))
-        self.wake.set()
-        return {'job':job,'state':'queued'}
+                    raise Denied("Job unavailable")
+                if prior[1:] != (kind, fingerprint):
+                    raise Denied("Start a new compute request before changing its inputs")
+            else:
+                if self.billing == "paused":
+                    raise ComputeUnavailable("New GPU requests are paused.")
+                if kind not in self.routes:
+                    raise ComputeUnavailable("This GPU worker is unavailable.")
+                self._prune(db)
+                if db.execute("""SELECT 1 FROM jobs WHERE owner=? AND state IN ('queued','running','uncertain')
+                             UNION ALL SELECT 1 FROM compute_requests r JOIN compute_payments p USING(id)
+                             WHERE r.owner=? AND p.state IN ('reserving','held') LIMIT 1""", (owner, owner)).fetchone():
+                    raise AllowanceExceeded("Finish your current compute request before submitting another")
+                if db.execute("SELECT count(*) FROM jobs WHERE state='queued'").fetchone()[0] >= 16:
+                    raise AllowanceExceeded("Compute queue full")
+                db.execute("INSERT INTO jobs VALUES(?,?,'queued',?,NULL,NULL)", (job, owner, data))
+                db.execute("""INSERT INTO compute_requests(id,owner,kind,fingerprint,worker,submitted_at,outcome)
+                           VALUES(?,?,?,?,?,?,'queued')""", (job, owner, kind, fingerprint, self.routes[kind][1], time.time()))
+                if self.billing == "enabled":
+                    db.execute("INSERT INTO compute_payments VALUES(?,?,'reserving')", (job, PRICES[kind]))
+        # A crash after this commit is recoverable. The worker cannot run the
+        # request until the exact same hold has been confirmed in the ledger.
+        try:
+            if prior is None and self.billing == "legacy":
+                return {"job": job, "state": "queued"}
+            self._advance_payment(job)
+            return self._status(owner, job, include_result=False)
+        finally:
+            self.wake.set()
+
+    def _advance_payment(self, job):
+        if self.ledger is None:
+            return
+        from webos_ledger import InsufficientCredits, RetiredAccount
+
+        with self.db(write=True) as db:
+            payment = db.execute("""SELECT r.owner,r.kind,r.outcome,p.price,p.state FROM compute_payments p
+                                  JOIN compute_requests r USING(id) WHERE id=?""", (job,)).fetchone()
+            if payment is None:
+                return
+            owner, kind, outcome, price, state = payment
+            reference = "gpu:" + job
+            if state == "reserving":
+                try:
+                    hold = self.ledger.reserve(reference, owner, price, DESCRIPTIONS[kind])
+                except (InsufficientCredits, RetiredAccount):
+                    self._finish(db, job, "failed", None, None)
+                    state = "declined"
+                else:
+                    if hold["status"] != "held":
+                        raise ValueError("Expected an active GPU hold")
+                    state = "held"
+            elif state == "held" and outcome == "done":
+                self.ledger.settle(reference, owner)
+                state = "charged"
+            elif state == "held" and outcome == "failed":
+                self.ledger.release(reference, owner)
+                state = "released"
+            else:
+                return
+            db.execute("UPDATE compute_payments SET state=? WHERE id=?", (state, job))
+
+    def _reconcile_payments(self):
+        if self.ledger is None:
+            return
+        from webos_ledger import LedgerError
+
+        with self.db() as db:
+            pending = db.execute("""SELECT p.id FROM compute_payments p JOIN compute_requests r USING(id)
+                                  WHERE p.state='reserving' OR (p.state='held' AND r.outcome IN ('done','failed'))""").fetchall()
+        for job, in pending:
+            try:
+                self._advance_payment(job)
+            except (LedgerError, OSError, sqlite3.Error) as exc:
+                LOG.warning("Compute payment reconciliation will retry (%s)", type(exc).__name__)
 
     def status(self, owner, job):
+        return self._status(owner, job, include_result=True)
+
+    def _status(self, owner, job, *, include_result):
         with self.db() as db:
-            row=db.execute('SELECT state,output FROM jobs WHERE owner=? AND id=?',(owner,job)).fetchone()
-            if row is None:
-                request=db.execute('SELECT outcome FROM compute_requests WHERE owner=? AND id=?',(owner,job)).fetchone()
-                if request is not None:
-                    return {'job':job,'state':request[0],'resultExpired':request[0]=='done'}
-        if not row: raise Denied('Job unavailable')
-        return {'job':job,'state':row[0],**(json.loads(row[1]) if row[1] else {})}
+            row = db.execute("""SELECT r.outcome,p.state,j.output FROM compute_requests r
+                               LEFT JOIN compute_payments p USING(id) LEFT JOIN jobs j USING(id)
+                               WHERE r.owner=? AND r.id=?""", (owner, job)).fetchone()
+            if row is not None:
+                state, payment, output = row
+                if payment is not None and state in ("done", "failed") and payment == "held":
+                    state = "settling"
+                if payment == "reserving":
+                    state = "reserving"
+                status = {"job": job, "state": state}
+                if payment is not None:
+                    status["payment"] = payment
+                if include_result and state == "done":
+                    status.update(json.loads(output) if output else {"resultExpired": True})
+                return status
+            legacy = db.execute("SELECT state,output FROM jobs WHERE owner=? AND id=?", (owner, job)).fetchone()
+        if legacy is None:
+            raise Denied("Job unavailable")
+        state, output = legacy
+        return {"job": job, "state": state, **(json.loads(output) if include_result and output else {})}
 
     def counts(self):
         with self.db() as db:
-            counts=dict(db.execute('SELECT state,count(*) FROM jobs GROUP BY state'))
-        return {'waiting':counts.get('queued',0),'running':counts.get('running',0),'uncertain':counts.get('uncertain',0)}
+            counts = dict(db.execute("SELECT state,count(*) FROM jobs GROUP BY state"))
+        return {"waiting": counts.get("queued", 0), "running": counts.get("running", 0),
+                "uncertain": counts.get("uncertain", 0)}
+
+    def _claim(self):
+        if not self.routes:
+            return None
+        with self.db(write=True) as db:
+            self._prune(db)
+            # The installation serializes workers sharing the same compute budget.
+            routed = ",".join("?" for _ in self.routes)
+            row = db.execute(f"""SELECT j.id,j.input,coalesce(r.kind,'image')
+                                FROM jobs j LEFT JOIN compute_requests r USING(id)
+                                LEFT JOIN compute_payments p USING(id) WHERE j.state='queued'
+                                  AND (p.state IS NULL OR p.state='held')
+                                  AND coalesce(r.kind,'image') IN ({routed})
+                                  AND NOT EXISTS (SELECT 1 FROM jobs WHERE state='uncertain')
+                                ORDER BY j.rowid LIMIT 1""", tuple(self.routes)).fetchone()
+            if row:
+                db.execute("UPDATE jobs SET state='running' WHERE id=?", (row[0],))
+                db.execute("UPDATE compute_requests SET outcome='running',started_at=? WHERE id=?", (time.time(), row[0]))
+            return row
+
+    @staticmethod
+    def _finish(db, job, state, output, elapsed):
+        finished = None if state == "uncertain" else time.time()
+        db.execute("UPDATE jobs SET state=?,input=NULL,output=?,finished=? WHERE id=?",
+                   (state, output, finished, job))
+        db.execute("UPDATE compute_requests SET outcome=?,worker_seconds=?,finished_at=? WHERE id=?",
+                   (state, elapsed, finished, job))
 
     def run(self):
         while not self.stop.is_set():
             self.wake.clear()
-            with self.db() as db:
-                db.execute('BEGIN IMMEDIATE')
-                db.execute('DELETE FROM jobs WHERE finished < ?', (time.time()-600,))
-                # This first worker is exclusive to the image GPU. An unconfirmed
-                # remote exit keeps that worker unavailable until operator reconciliation.
-                row=db.execute("""SELECT id,input FROM jobs WHERE state='queued'
-                     AND NOT EXISTS (SELECT 1 FROM jobs WHERE state='uncertain')
-                     ORDER BY rowid LIMIT 1""").fetchone()
-                if row:
-                    db.execute("UPDATE jobs SET state='running' WHERE id=?",(row[0],))
-                    db.execute("UPDATE compute_requests SET outcome='running',started_at=? WHERE id=?",
-                               (time.time(),row[0]))
-            if not row:
-                self.wake.wait(20); continue
-            job, payload=row
-            started=time.monotonic()
             try:
-                result=self.render(json.loads(payload)); state='done'
+                self._reconcile_payments()
+                row = self._claim()
+            except (OSError, sqlite3.Error) as exc:
+                LOG.warning("Compute queue will retry (%s)", type(exc).__name__)
+                self.wake.wait(5)
+                continue
+            if not row:
+                self.wake.wait(5)
+                continue
+            job, payload, kind = row
+            started = time.monotonic()
+            output = None
+            try:
+                output = json.dumps(self.routes[kind][0](json.loads(payload)))
+                state = "done"
             except ConnectionError:
-                result=None; state='uncertain'
+                state = "uncertain"
             except Exception:
-                result=None; state='failed'
-            finished=None if state=='uncertain' else time.time()
-            elapsed=None if state=='uncertain' else time.monotonic()-started
-            with self.db() as db:
-                db.execute('UPDATE jobs SET state=?,input=NULL,output=?,finished=? WHERE id=?',
-                           (state,json.dumps(result) if result else None,finished,job))
-                db.execute('UPDATE compute_requests SET outcome=?,worker_seconds=?,finished_at=? WHERE id=?',
-                           (state,elapsed,finished,job))
-                db.execute("""DELETE FROM jobs WHERE id IN (SELECT id FROM jobs WHERE finished IS NOT NULL
-                            ORDER BY finished DESC LIMIT -1 OFFSET 32)""")
+                state = "failed"
+            elapsed = None if state == "uncertain" else time.monotonic()-started
+            while True:
+                try:
+                    with self.db(write=True) as db:
+                        self._finish(db, job, state, output, elapsed)
+                    break
+                except (OSError, sqlite3.Error) as exc:
+                    LOG.warning("Worker outcome write will retry (%s)", type(exc).__name__)
+                    if self.stop.wait(2):
+                        # The next coordinator will treat the running job as uncertain.
+                        return
 
     def close(self):
         self.stop.set()

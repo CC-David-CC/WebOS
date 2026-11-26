@@ -1,4 +1,5 @@
 import concurrent.futures
+import sqlite3
 import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -15,6 +16,148 @@ from webos_storage.transfers import AllowanceExceeded
 
 
 class QueueTest(unittest.TestCase):
+    def wait_for(self, jobs, subject, request, state):
+        deadline = time.monotonic() + 8
+        while True:
+            result = jobs.status(subject, request)
+            if result['state'] == state:
+                return result
+            self.assertLess(time.monotonic(), deadline, result)
+            time.sleep(.01)
+
+    def test_paid_admission_settlement_rejection_and_uncertainty(self):
+        from webos_ledger import Ledger
+
+        with TemporaryDirectory() as folder:
+            treasury = 'user:' + str(uuid.uuid4())
+            user = 'user:' + str(uuid.uuid4())
+            ledger = Ledger(Path(folder) / 'ledger', create=True)
+            ledger.initialize(treasury)
+            ledger.grant(treasury, 'test', user, 1)
+            calls = []
+
+            def render(payload):
+                calls.append(payload)
+                if payload == 'lost worker':
+                    raise ConnectionError()
+                if payload == 'confirmed failure':
+                    raise RuntimeError()
+                return {'text': 'answer'}
+
+            jobs = Jobs(folder, render, text_render=render, ledger=ledger, billing='enabled')
+            try:
+                requests = [str(uuid.uuid4()) for _ in range(2)]
+                gate = threading.Barrier(2)
+                def submit(request):
+                    gate.wait(timeout=5)
+                    try:
+                        return jobs.submit(user, 'text', request_id=request, kind='llm')['job']
+                    except AllowanceExceeded:
+                        return None
+                with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
+                    accepted = [value for value in pool.map(submit, requests) if value]
+                charged = [request for request in accepted if self.wait_for(
+                    jobs, user, request, 'done' if jobs.status(user, request).get('payment') != 'declined' else 'failed'
+                )['payment'] == 'charged']
+                self.assertEqual(len(charged), 1)
+                first = charged[0]
+                self.assertEqual(jobs.submit(user, 'text', request_id=first, kind='llm')['payment'], 'charged')
+                self.assertEqual(calls, ['text'])
+                self.assertEqual(ledger.statement(user)['available'], '0')
+                retry = str(uuid.uuid4())
+                self.assertEqual(jobs.submit(user, 'nothing', request_id=retry)['payment'], 'declined')
+                self.assertNotIn('nothing', calls)
+
+                ledger.grant(treasury, 'top-up', user, 1)
+                failed = str(uuid.uuid4())
+                jobs.submit(user, 'confirmed failure', request_id=failed)
+                self.assertEqual(self.wait_for(jobs, user, failed, 'failed')['payment'], 'released')
+                self.assertEqual(ledger.statement(user)['available'], '1')
+                uncertain = str(uuid.uuid4())
+                jobs.submit(user, 'lost worker', request_id=uncertain)
+                self.assertEqual(self.wait_for(jobs, user, uncertain, 'uncertain')['payment'], 'held')
+                self.assertEqual(ledger.statement(user)['held'], '1')
+            finally:
+                jobs.close()
+                jobs.thread.join(5)
+
+            with self.assertRaisesRegex(ValueError, 'paid queue'):
+                Jobs(folder, render)
+            paused = Jobs(folder, render, ledger=ledger, billing='paused')
+            try:
+                from webos_compute.jobs import ComputeUnavailable
+                self.assertEqual(paused.quote(user, 'image'), {'available': '0', 'price': '1', 'canSubmit': False})
+                with self.assertRaisesRegex(ComputeUnavailable, 'paused'):
+                    paused.submit(user, 'new', request_id=str(uuid.uuid4()))
+                with paused.db(write=True) as db:
+                    paused._finish(db, uncertain, 'failed', None, None)
+                paused.wake.set()
+                self.assertEqual(self.wait_for(paused, user, uncertain, 'failed')['payment'], 'released')
+                self.assertEqual(ledger.statement(user)['available'], '1')
+                entries = ledger.statement(user)['entries']
+                self.assertEqual([entry['reference'] for entry in entries if entry['kind'] == 'hold' and
+                                  entry['status'] == 'posted'], ['gpu:' + first])
+            finally:
+                paused.close()
+                paused.thread.join(5)
+
+    def test_payment_recovers_when_a_ledger_write_outlives_the_coordinator_write(self):
+        from webos_ledger import Ledger
+
+        with TemporaryDirectory() as folder:
+            treasury = 'user:' + str(uuid.uuid4())
+            user = 'user:' + str(uuid.uuid4())
+            request = str(uuid.uuid4())
+            ledger = Ledger(Path(folder) / 'ledger', create=True)
+            ledger.initialize(treasury)
+            ledger.grant(treasury, 'test', user, 1)
+
+            class Interrupted:
+                def reserve(self, *args):
+                    ledger.reserve(*args)
+                    raise sqlite3.OperationalError('test after reserve commit')
+
+            jobs = Jobs(folder, lambda _: self.fail('Unconfirmed admission ran'), ledger=Interrupted(), billing='enabled')
+            try:
+                with self.assertRaises(sqlite3.OperationalError):
+                    jobs.submit(user, 'request', request_id=request)
+                self.assertEqual(jobs.status(user, request)['state'], 'reserving')
+                self.assertEqual(ledger.statement(user)['held'], '1')
+            finally:
+                jobs.close()
+                jobs.thread.join(5)
+
+            class InterruptedSettlement:
+                reserve = staticmethod(ledger.reserve)
+
+                def settle(self, *args):
+                    ledger.settle(*args)
+                    raise sqlite3.OperationalError('test after settlement commit')
+
+            calls = []
+            def render(data):
+                calls.append(data)
+                return {'text': 'answer'}
+
+            jobs = Jobs(folder, render, ledger=InterruptedSettlement(), billing='paused')
+            try:
+                self.wait_for(jobs, user, request, 'settling')
+                deadline = time.monotonic() + 5
+                while ledger.statement(user)['held'] != '0':
+                    self.assertLess(time.monotonic(), deadline)
+                    time.sleep(.01)
+            finally:
+                jobs.close()
+                jobs.thread.join(5)
+            jobs = Jobs(folder, lambda _: self.fail('Recovered work ran again'), ledger=ledger, billing='paused')
+            try:
+                self.assertEqual(self.wait_for(jobs, user, request, 'done')['payment'], 'charged')
+                self.assertEqual(calls, ['request'])
+                self.assertEqual(sum(entry['delta'] == '-1' for entry in ledger.statement(user)['entries']), 1)
+            finally:
+                jobs.close()
+                jobs.thread.join(5)
+
     def test_request_replay_survives_result_expiry_and_restart(self):
         with TemporaryDirectory() as folder:
             request = str(uuid.uuid4())
