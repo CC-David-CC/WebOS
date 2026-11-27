@@ -1,5 +1,16 @@
 # Active ksu.codes release
 
+## Align result files open directly from My files
+
+| Deployment | Release digest | Source assembly |
+| --- | --- | --- |
+| Viewer | `a9d43121fe1b451b8cbab0c5b6748a63c6085f7e2cde15c714e9412349ca3400` | `5e8e3080cc4fcd7182e9b5458965e9b57c3037a1` |
+| Backend | `ad91cba3b6b4c2e14a63e76fcf2ddbf9d7ae1b67b7338286c362744695586d14` | `ccda1a3f893e2bfd941a89ebe1fc9f05c5ec93da` |
+
+Files opens `.align.json` projects in Align `24bf4ace3bc690261bff0d89a37ee9408d602764` and checks the app when matching an already-open window. All 15 Files association tests passed. Hosted desktop Chromium and the S10+ solved two synthetic WAVs at 2.000001 seconds, saved, exported editor timelines, and reopened the exact saved result in Align. Desktop scoped coverage is 11 of 11. A fresh isolated phone sign-in also reopened the same account file and both linked recording revisions.
+
+The release verifier matched six changed HTTPS paths and confirmed the running backend and issuer. On box-webhost, `sudo python3 -I -B /var/backups/webos-align-association-a9d43121fe1b/deploy-viewer.py rollback` restores viewer `33310551cfdd54e4fa7d10bb770f555e2866f34d4c091beb3fd117e321c9727b`.
+
 ## I Success Close and file recovery
 
 | Deployment | Release digest | Source assembly |
