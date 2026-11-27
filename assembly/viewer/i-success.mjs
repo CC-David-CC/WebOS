@@ -42,6 +42,9 @@ export function mount(host) {
   function buttons(disabled) {
     open.disabled = save.disabled = saveAs.disabled = disabled;
   }
+  function reportError(error) {
+    if (!disposed) status.textContent = error instanceof Error ? error.message : String(error);
+  }
   async function load(path, expected) {
     check();
     const file = await context.files.read(path);
@@ -99,7 +102,7 @@ export function mount(host) {
     if (pending || !practice || disposed) return;
     pending = true;
     buttons(true);
-    operation().catch(error => { if (!disposed) status.textContent = error.message; })
+    operation().catch(reportError)
       .finally(() => {pending=false;if (!disposed) buttons(false);});
   }
   open.onclick = () => run(openDocument);
@@ -137,7 +140,7 @@ export function mount(host) {
       releasePractice();
       throw error;
     }
-  })().catch(error => { if (!disposed) status.textContent=error.message; throw error; });
+  })().catch(error => { reportError(error); throw error; });
   return {
     element, ready, focus() { canvas.focus(); },
     async requestClose() {
