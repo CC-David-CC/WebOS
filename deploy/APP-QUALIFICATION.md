@@ -1,12 +1,14 @@
 # Qualify every WebOS app for everyday use
 
-Work through the 138 launchers in the current ksu.codes release one at a time. Give each app a useful, simplified phone workflow. Prove that a person can launch it, do real work, keep the result where the app supports saving, and come back to that result. Test in desktop Chromium and Chrome on the physical Samsung Galaxy S10+ over authorized wireless or USB ADB. Keep the evidence and instructions for each app in its source silo.
+Work through the 138 launchers in the current ksu.codes release. Give each app a useful, simplified phone workflow. Prove that a person can launch it, do real work, keep the result where the app supports saving, and come back to that result. Test in desktop Chromium and Chrome on the physical Samsung Galaxy S10+ over authorized wireless or USB ADB. Keep the evidence and instructions for each app in its source silo.
 
 ## 1. Set the scope and order
 
 Start from the live viewer manifest and the launcher review in the WebOS queue. Map every launcher to the repository that owns it, its actual entry point, its build recipe and any shared service, engine or worker it needs. Identify guest, registered, approved and owner access where applicable. Include previews and restricted apps in the review. Record dependencies under the apps or services that use them.
 
-Test the Desktop, Files and Accounts first because other results depend on them. Start the app-by-app work with WordCraft and Python Notebook, then cover the other editors and document apps, MailCraft and Chat, developer tools and simulators, media and creative apps, maps, and games. Finish each app's checks and record its status before moving on. When a real blocker requires the owner, record the exact failing step and continue independently with the next app.
+Test the Desktop, Files and Accounts first because other results depend on them. Start the app-by-app work with WordCraft and Python Notebook, then cover the other editors and document apps, MailCraft and Chat, developer tools and simulators, media and creative apps, maps, and games. Independent app source review, fixture preparation and isolated desktop testing may run in parallel. Give each worker its own app, test profile and evidence directory. Keep shared platform changes, the shared physical phone and production cutovers coordinated in order. Record the exact evidence for each app before releasing it. When a blocker requires the owner, record the failing step and continue independent work.
+
+Give desktop functional coverage priority within each app. Aim to reach the 80% desktop target early in the pass. Keep the phone work focused on the everyday tasks phone users need, including the complete usable file cycle. Verify those tasks on the physical phone and save screenshots before calling that track complete.
 
 ## 2. Define the useful 20% for each app
 
@@ -48,11 +50,13 @@ Keep three separate columns in the progress matrix.
 
 | Column | What to record |
 | --- | --- |
-| Physical phone workflow | List the chosen workflow and its result on the S10+. Use a small test with a recognizable result, such as Hello World, Blink or a completed first level. Record the qualifying portion of the workflow list. |
-| Desktop parity | Track the number of documented desktop workflows the WebOS app completes. The target is at least 80% of the app's desktop workflow list. Record partial paths and remaining gaps individually. |
+| Physical phone workflow | List the chosen workflow and its result on the S10+. Use a small test with a recognizable result, such as Hello World, Blink or a completed first level. Record the count passed, scoped total, and percentage for that app. |
+| Desktop parity | Record the count passed, scoped total, and percentage for that app. List partial paths and remaining gaps individually. The target is at least 80%, and apps can progress to 95% or higher. Label owner estimates and indicate when the test scope is still open. |
 | GitHub phone evidence | Link the reviewed physical-phone screenshot in the app's authorized GitHub repo. Count it after the 20% phone workflow passes and the link has been verified. Target 95% of the fixed inventory, which is at least 132 of 138 launchers. |
 
 Use Queued, In progress, Working partial, Failed, Blocked or Complete for each track. Every progress update should give totals and name the apps whose status changed, with evidence and the next check. Keep the central matrix current even when a component's work is paused.
+
+Report each app's workflow percentage alongside the number of launchers that met a target. Record a pending scope for apps without a workflow list. An integration with a defined scope and few passing workflows can report below 20%. Keep phone and desktop results visible on their own.
 
 ## 6. Release qualified changes and verify again
 

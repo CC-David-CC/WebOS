@@ -1,5 +1,16 @@
 # Active ksu.codes release
 
+## I Success Close and file recovery
+
+| Deployment | Release digest | Source assembly |
+| --- | --- | --- |
+| Viewer | `33310551cfdd54e4fa7d10bb770f555e2866f34d4c091beb3fd117e321c9727b` | `a87f1a5651e58bd9f096df7d4e0a9e158358d78a` |
+| Backend | `ad91cba3b6b4c2e14a63e76fcf2ddbf9d7ae1b67b7338286c362744695586d14` | `ccda1a3f893e2bfd941a89ebe1fc9f05c5ec93da` |
+
+I Success keeps its Close button visible and uses the desktop palette for the file toolbar. The browser wrapper displays errors returned by the native practice loader. The isolated desktop test opened malformed TOML, kept the current lesson and saved byte-identical content to the original file. Scoped desktop coverage is eight of eight. The hosted S10+ and Chromium answered a counting problem and reopened the same `.isuccess` bytes through My files after closing. Isolated signed-in Chromium, S10+ and touch tablet also reopened the same server file. The published curriculum is `a2cc1582f55c33d642dbe8d7fec8b8d23678221b`.
+
+The release verifier matched all 13 changed HTTPS paths and confirmed the running backend and account issuer. On box-webhost, `sudo python3 -I -B /var/backups/webos-i-success-close-33310551cfdd/deploy-viewer.py rollback` restores viewer `b3d7562df2dc94f19abbd24d0c001d9fd04592b628ed847dfd16eb7c820ae9e6`.
+
 ## SketchCraft browser STL and desktop qualification
 
 | Deployment | Release digest | Source assembly |
