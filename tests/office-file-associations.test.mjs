@@ -91,6 +91,11 @@ test('Files routes ESP32 and RISC-V lab projects without changing generic Python
   assert.equal(accountFileApp('Documents/Blink.py','files'),'text');
   assert.equal(accountFileApp('Documents/Boot.json','files'),'text');
 });
+test('Files opens saved Align projects without claiming other JSON or text',()=>{
+  assert.equal(accountFileApp('Documents/Session.ALIGN.JSON','files'),'align');
+  assert.equal(accountFileApp('Documents/Session.json','files'),'text');
+  assert.equal(accountFileApp('Documents/Session.align.json.txt','files'),'text');
+});
 test('Virtual FPGA Board is an alternate opener for supported source and pin files',()=>{
   for(const extension of ['v','cst','PCF']){
     const path='Documents/Board.'+extension;

@@ -94,6 +94,7 @@ export function accountFileApp(path, sourceApp, data) {
   if (/[.]mathcraft2$/i.test(path)) return 'mathcraft2';
   if (/[.]m$/i.test(path)) return 'matcraft';
   if (/[.]qproj$/i.test(path)) return 'cuepool';
+  if (/[.]align[.]json$/i.test(path)) return 'align';
   if (/[.]clothcraft[.]json$/i.test(path)) return 'clothcraft';
   if (/[.]pdn$/i.test(path)) return 'paint-rs';
   if (/[.]stitchfoundry$/i.test(path)) return 'embroidery-studio';
