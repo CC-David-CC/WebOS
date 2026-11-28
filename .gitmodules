@@ -568,3 +568,12 @@
 [submodule "chiralcraft"]
 	path = apps/chiralcraft
 	url = ../chiralcraft.git
+[submodule "fashioncraft"]
+	path = apps/fashioncraft
+	url = https://github.com/CC-David-CC/fashioncraft.git
+[submodule "fontcraft"]
+	path = apps/fontcraft
+	url = https://github.com/CC-David-CC/FontCraft.git
+[submodule "diacraft"]
+	path = apps/diacraft
+	url = https://github.com/CC-David-CC/diacraft.git

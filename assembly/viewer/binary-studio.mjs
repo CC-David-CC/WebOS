@@ -1,10 +1,11 @@
 const digest = /^[a-f0-9]{64}$/;
+const guestEditorStorage = new WeakMap();
 
 function create(tag, properties) {
   return Object.assign(document.createElement(tag), properties);
 }
 
-export function mountBinaryStudio(host, {name, extension, openExtensions, imports, multipleProjects = false, fileExport}) {
+export function mountBinaryStudio(host, {name, extension, openExtensions, imports, multipleProjects = false, fileExport, sourceArchive, scopedStorage = false, nativeURL = "./native/index.html?webos", saveExtensions = [extension]}) {
   const session = host.session();
   const owner = host.storage.workspaceOwner();
   const controller = new AbortController();
@@ -14,8 +15,19 @@ export function mountBinaryStudio(host, {name, extension, openExtensions, import
   const tools = create('div', {className:'binary-studio-tools'});
   const view = create('iframe', {
     className:'binary-studio-native', title:name,
-    src:new URL('./native/index.html?webos', import.meta.url).href,
+    src:new URL(nativeURL, import.meta.url).href,
   });
+  if (scopedStorage) {
+    if (session.public.kind === 'anonymous') {
+      if (!guestEditorStorage.has(session)) {
+        guestEditorStorage.set(session, {local:new Map(), session:new Map()});
+      }
+      Object.defineProperty(view, 'webosGuestStorage', {value:guestEditorStorage.get(session)});
+    }
+    view.name = JSON.stringify({
+      owner, guest:session.public.kind === 'anonymous', document:String(host.w.id),
+    });
+  }
   const status = create('p', {className:'binary-studio-status', textContent:'Starting ' + name + '…'});
   status.setAttribute('role', 'status');
   element.append(styles, tools, view, status);
@@ -57,6 +69,7 @@ export function mountBinaryStudio(host, {name, extension, openExtensions, import
         ? 'The project changed in Files. Use Save as to keep your edits.'
         : error?.message || String(error));
     }).finally(() => {
+      bridge?.cancel_file_request?.();
       pending = null;
       controls();
     });
@@ -73,10 +86,11 @@ export function mountBinaryStudio(host, {name, extension, openExtensions, import
     buttons.push(button);
     tools.append(button);
   }
-  const exportButton = create('button', {type:'button', textContent:exportSpec.label, hidden:true});
+  const exportButton = create('button', {type:'button', textContent:exportSpec.label, hidden:!exportSpec.direct});
   exportButton.addEventListener('click', () => invoke(saveExport), {signal});
   buttons.push(exportButton);
   tools.append(exportButton);
+  if (sourceArchive) tools.append(create('a', {textContent:'Source',download:'',href:new URL(sourceArchive,import.meta.url).href}));
   controls();
 
   function workspacePath(value, allowed) {
@@ -108,8 +122,9 @@ export function mountBinaryStudio(host, {name, extension, openExtensions, import
     return next;
   }
 
-  function acceptDiscard() {
-    return !bridge?.project_dirty() ||
+  function acceptDiscard(all = false) {
+    const dirty = all && bridge?.workspace_dirty ? bridge.workspace_dirty() : bridge?.project_dirty();
+    return !dirty ||
       host.ui.confirm('Discard unsaved changes to this project?', {confirmLabel:'Discard', signal});
   }
 
@@ -121,17 +136,26 @@ export function mountBinaryStudio(host, {name, extension, openExtensions, import
     return file;
   }
 
+  function focusEditor() {
+    const canvas = view.contentDocument?.querySelector('body > canvas[tabindex], main > canvas[tabindex]');
+    (canvas || view).focus({preventScroll:true});
+  }
+
   async function load(path, expected = null) {
     const file = await read(path);
     if (expected && file.sha256 !== expected) throw Error('The project changed in Files. Open its current revision.');
     const fileName = path.split('/').at(-1);
-    if (!(await bridge.open_project(fileName, new Uint8Array(file.data)))) {
+    const bytes = new Uint8Array(file.data);
+    if (bridge.would_replace_dirty?.(fileName, bytes) &&
+        !await host.ui.confirm('Replace the edited manuscript with the copy in Files?', {confirmLabel:'Replace', signal})) return;
+    if (!(await bridge.open_project(fileName, bytes))) {
       throw Error(name + ' could not open this project.');
     }
     check();
     project = bridge.project_identity();
     bind(path, file.sha256);
     notify('Opened ' + fileName);
+    focusEditor();
   }
 
   async function open() {
@@ -157,7 +181,7 @@ export function mountBinaryStudio(host, {name, extension, openExtensions, import
 
   async function saveExport() {
     check();
-    const output = pendingExport;
+    const output = pendingExport ?? (exportSpec.direct ? await bridge[exportSpec.take]() : null);
     if (!output) return;
     const folder = await host.storage.pickWorkspaceFile({foldersOnly:true, signal});
     if (!folder) return;
@@ -194,7 +218,7 @@ export function mountBinaryStudio(host, {name, extension, openExtensions, import
     }
     check();
     pendingExport = undefined;
-    exportButton.hidden = true;
+    exportButton.hidden = !exportSpec.direct;
     notify('Exported ' + fileName);
   }
 
@@ -202,13 +226,12 @@ export function mountBinaryStudio(host, {name, extension, openExtensions, import
     check();
     const savedProject = currentProject();
     let path = binding?.path;
-    if (saveAs || !path || !path.toLowerCase().endsWith(extension)) {
+    if (saveAs || !path || !saveExtensions.some(suffix => path.toLowerCase().endsWith(suffix))) {
       const folder = await host.storage.pickWorkspaceFile({foldersOnly:true, signal});
       if (!folder) return;
       const suggested = path?.split('/').at(-1);
-      const suffix = suggested?.toLowerCase().endsWith(extension) ? -extension.length : suggested?.lastIndexOf('.');
       const defaultName = suggested
-        ? suggested.slice(0, suffix) + (copy ? ' copy' : '') + extension
+        ? (copy ? suggested.replace(/(\.[^.]+)$/, ' copy$1') : suggested)
         : name + (copy ? ' copy' : '') + extension;
       const chosen = await host.ui.prompt('File name', {
         title:'Save ' + name + ' project', value:defaultName, confirmLabel:'Save', signal,
@@ -216,13 +239,14 @@ export function mountBinaryStudio(host, {name, extension, openExtensions, import
       if (chosen == null) return;
       let fileName = chosen.trim();
       if (!fileName || /[/\\\x00-\x1f]/.test(fileName)) throw Error('Enter one project name.');
-      if (!fileName.toLowerCase().endsWith(extension)) fileName += extension;
-      path = workspacePath((folder === '/' ? '' : folder + '/') + fileName, [extension]);
+      if (!saveExtensions.some(suffix => fileName.toLowerCase().endsWith(suffix))) fileName += extension;
+      path = workspacePath((folder === '/' ? '' : folder + '/') + fileName, saveExtensions);
     }
     check();
     if (savedProject !== currentProject()) throw Error('The open project changed. Save the current project again.');
     if (copy && path === binding?.path) throw Error('Choose a different file name for the copy.');
-    const snapshot = bridge.project_snapshot();
+    const snapshot = await bridge.project_snapshot(path);
+    check();
     if (!ArrayBuffer.isView(snapshot.bytes) || typeof snapshot.revision !== 'string' ||
         snapshot.bytes.byteLength === 0) throw Error(name + ' could not prepare a project to save.');
     const data = new Blob([snapshot.bytes], {type:'application/octet-stream'});
@@ -255,7 +279,7 @@ export function mountBinaryStudio(host, {name, extension, openExtensions, import
     project = bridge.project_identity();
     unregister = context.registerFileWriter?.(async () => {
       if (pending) await pending;
-      if (bridge.project_dirty()) throw Error('Save your ' + name + ' project before transferring Files.');
+      if ((bridge.workspace_dirty ?? bridge.project_dirty)()) throw Error('Save your ' + name + ' project before transferring Files.');
       paused = true;
       controls();
       return () => { paused = false; controls(); };
@@ -263,7 +287,13 @@ export function mountBinaryStudio(host, {name, extension, openExtensions, import
     const file = host.w.launchContext;
     if (file) {
       if (file.storage !== 'account' || file.owner !== owner) throw Error('Open a project from your Files.');
-      await load(workspacePath(file.path, openExtensions), file.restore ? null : file.sha256);
+      try {
+        await load(workspacePath(file.path, openExtensions), file.restore ? null : file.sha256);
+      } catch (error) {
+        check();
+        bind(null, null);
+        notify(error?.message || String(error));
+      }
     } else notify(name + ' is ready');
     initialized = true;
     controls();
@@ -297,11 +327,11 @@ export function mountBinaryStudio(host, {name, extension, openExtensions, import
   return {
     element,
     ready,
-    focus:() => view.focus(),
+    focus:focusEditor,
     inspect:() => ({path:binding?.path ?? null, dirty:initialized && bridge.project_dirty()}),
     async requestClose() {
       if (pending) await pending.catch(() => {});
-      return acceptDiscard();
+      return acceptDiscard(true);
     },
     dispose() {
       controller.abort();
