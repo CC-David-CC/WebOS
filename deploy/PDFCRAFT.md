@@ -1,5 +1,25 @@
 # PdfCraft document integration
 
+## Next ksu.codes build — Remove White Margins
+
+The PdfCraft WebOS branch `webos/remove-white-margins` combines feature
+`58aa9c60e188f1cd0edfaf5ea822be9c9e79e474` with the WebOS phone and Files integration at
+`47c5e6a66d1415fbdc1b4a5c67a7133f6f42dfb4`. Build the exact assembly pin
+`53e5be966` using `apps/pdfcraft/webos/build.py` and supply its verified output
+through `scripts/build_viewer.mjs --pdfcraft-site`. The native engine build
+receipt must identify that exact pin for this release.
+
+Release checks cover Set Page Boxes with all pages and a noncontiguous Organize
+Pages selection, one Undo, and Save As and reopen from My files. The PDF fixture
+contains faint marks, selectable text, a rotated scan and a blank page. Also
+check manual margins with custom page units and the existing phone file flow.
+The live viewer manifest still identifies native engine `4cbecb35cad2`.
+For rollback, retain the complete viewer and record its digest immediately
+before any eventual cutover. The current viewer and rollback history are in
+[Active release](ACTIVE-RELEASE.md).
+
+## Earlier document integration
+
 Status: the clean-blank/community-chrome follow-up is deployed and verified on
 ksu.codes, release `1c4623b8403bd44b534722bf3db92f6c3bbd96d8e40add396623cb71c44c97db`.
 Current PdfCraft source: `a5b512846f59c6e5306821cdffdb448e54695ccd`.
