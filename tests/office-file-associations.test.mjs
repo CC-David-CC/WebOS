@@ -175,3 +175,9 @@ test('Files routes the six independent editors and preserves existing garment an
   assert.deepEqual(accountFileOpenChoices('old.CLOTHCRAFT.JSON').map(x=>x.id),['clothcraft','fashioncraft']);
   assert.deepEqual(accountFileOpenChoices('model.obj').map(x=>x.id),['text','fashioncraft']);
 });
+
+test('Records uses its own project extension in Files', () => {
+  assert.equal(accountFileApp('Documents/Base.RECORDS','files'),'records');
+  assert.equal(accountFileApp('Base.records.json','files'),'text');
+  assert.equal(accountFileApp('table.csv','files'),'text');
+});

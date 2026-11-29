@@ -39,8 +39,9 @@ const editorSilos = {
   'sewing-pattern-drafter':'gusset-pattern-drafter', prosecraft:'prosecraft',
   chiralcraft:'chiralcraft', fashioncraft:'fashioncraft', fontcraft:'fontcraft', diacraft:'diacraft',
 };
+const browserProjects = ['records'];
 const filesPreview = flags['--profile'] === 'files-preview';
-const knownFlags = ['--profile', ...Object.keys(editorSilos).map(id => '--' + id + '-site'), '--account-management','--ledger','--image-studio','--gpu-text','--freedawm-site','--lovecraft-site','--owner-monitor','--rustirc-demo','--webos-chat','--webos-chat-demo','--gpu-monitor','--hdl-workbench-site','--tracedraw-site','--scriobh-site','--mathcraft2-site','--subcraft-site','--transit-site','--matcraft-site','--wordcraft-latex-runtime','--cuepool-site','--clothcraft-site','--paintcraft-site','--paint-rs-site','--learning-games','--notebook-site','--notecraft-site','--i-success-site','--acad-site','--speech-inputs','--output','--wordcraft-site','--pdfcraft-site','--gridcraft-site','--deckcraft-site','--terminal','--linux-x11-packages','--linux-x11-chromium-inputs',
+const knownFlags = ['--profile', ...browserProjects.map(id => '--'+id+'-site'), ...Object.keys(editorSilos).map(id => '--' + id + '-site'), '--account-management','--ledger','--image-studio','--gpu-text','--freedawm-site','--lovecraft-site','--owner-monitor','--rustirc-demo','--webos-chat','--webos-chat-demo','--gpu-monitor','--hdl-workbench-site','--tracedraw-site','--scriobh-site','--mathcraft2-site','--subcraft-site','--transit-site','--matcraft-site','--wordcraft-latex-runtime','--cuepool-site','--clothcraft-site','--paintcraft-site','--paint-rs-site','--learning-games','--notebook-site','--notecraft-site','--i-success-site','--acad-site','--speech-inputs','--output','--wordcraft-site','--pdfcraft-site','--gridcraft-site','--deckcraft-site','--terminal','--linux-x11-packages','--linux-x11-chromium-inputs',
   '--photocraft-site','--test-photocraft-site',
   ...['vectorcraft','figcraft','anicraft','lightcraft','designcraft','soundcraft','filmcraft','effectcraft','cadcraft','texturecraft','materialcraft','sketchcraft','solidcraft','pcbcraft','fieldcraft'].flatMap(id=>['--'+id+'-site','--test-'+id+'-site'])];
 if(!flags['--output']||(!flags['--wordcraft-site'] && !filesPreview)||(flags['--profile'] && !filesPreview)||Object.keys(flags).some(k=>!knownFlags.includes(k))) {
@@ -259,6 +260,37 @@ async function registerFiles(id,files,styles=[]){
     for(const f of files)await put(prefix+'/'+f.name,f.bytes);
     const entry=inventory['index.mjs'];if(!entry)throw Error('Missing app entry');
     apps.push({id,kind:'browser',path:prefix+'/index.mjs',sha256:entry.sha256,bytes:entry.bytes,bundleSHA256,files:inventory,styles});
+}
+
+for (const id of browserProjects) {
+  const site = flags['--'+id+'-site'];
+  if (!site) continue;
+  const checkout = path.join(root,'apps',id);
+  const git = (cwd,...args) => execFileSync('git',['-C',cwd,...args],{encoding:'utf8'}).trim();
+  const receipt = JSON.parse(await readFile(path.join(site,'component-build.json')));
+  const pin = git(root,'rev-parse','HEAD:apps/'+id);
+  if (receipt.component !== id || receipt.sourceCommit !== pin || git(checkout,'rev-parse','HEAD') !== pin ||
+      receipt.sourceTree !== git(checkout,'rev-parse','HEAD^{tree}') ||
+      receipt.lockSHA256 !== hash(await readFile(path.join(checkout,'package-lock.json')))) throw Error('Invalid '+id+' source receipt');
+  const names = new Set(), bundle = [];
+  for (const file of receipt.files) {
+    if (!safe(file.path) || !/^[-A-Za-z0-9_./]+$/.test(file.path) || names.has(file.path)) throw Error('Invalid package path');
+    names.add(file.path);
+    const bytes = await readFile(path.join(site,file.path));
+    if (bytes.length !== file.bytes || hash(bytes) !== file.sha256) throw Error('Changed package asset '+file.path);
+    bundle.push({name:'native/'+file.path,bytes});
+  }
+  if (!names.has('index.html') || !names.has('legal/LICENSE')) throw Error('Incomplete '+id+' package');
+  for (const [name,relative] of Object.entries({
+    'index.mjs':'apps/'+id+'/webos/index.mjs','app.json':'apps/'+id+'/webos/app.json',
+    'binary-studio.mjs':'assembly/viewer/binary-studio.mjs','workspace.css':'assembly/viewer/binary-studio.css',
+  })) {
+    const bytes = await readFile(path.join(root,relative));
+    if (relative.startsWith('apps/') && hash(bytes) !== hash(execFileSync('git',['-C',checkout,'show','HEAD:webos/'+name]))) throw Error('Changed app entry '+name);
+    sourceInputs.set(relative,hash(bytes));
+    bundle.push({name,bytes});
+  }
+  await registerFiles(id,bundle);
 }
 
 for (const [id, pack] of [['lovecraft', packLoveCraft], ['freedawm', packFreeDAWm]]) {

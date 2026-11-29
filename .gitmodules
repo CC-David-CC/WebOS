@@ -577,3 +577,7 @@
 [submodule "diacraft"]
 	path = apps/diacraft
 	url = https://github.com/CC-David-CC/diacraft.git
+[submodule "records"]
+	path = apps/records
+	url = ../records.git
+	branch = webos/integration

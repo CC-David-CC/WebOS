@@ -69,6 +69,7 @@ export function accountFileOpenChoices(path) {
 
 export function accountFileApp(path, sourceApp, data) {
   if(sourceApp==='files'){
+    if (/[.]records$/i.test(path)) return 'records';
     if (/[.]projectcraft$/i.test(path)) return 'projectcraft';
     if (isMcraftPackage(path) && isMetricCraftPackage(data)) return 'metriccraft';
     if (spiceNetlist.test(path)) return 'circuit-lab';
