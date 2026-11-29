@@ -597,3 +597,7 @@
 	path = apps/shifts
 	url = ../shifts.git
 	branch = webos/integration
+[submodule "fleet"]
+	path = apps/fleet
+	url = ../fleet.git
+	branch = webos/integration

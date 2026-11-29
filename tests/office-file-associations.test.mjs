@@ -201,3 +201,8 @@ test('Shifts project routing', () => {
   assert.equal(accountFileApp('Document.SHIFTS', 'files'), 'shifts');
   assert.equal(accountFileApp('Document.shifts.txt', 'files'), 'text');
 });
+
+test('Fleet project routing', () => {
+  assert.equal(accountFileApp('Document.FLEET', 'files'), 'fleet');
+  assert.equal(accountFileApp('Document.fleet.txt', 'files'), 'text');
+});
