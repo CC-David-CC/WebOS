@@ -191,3 +191,8 @@ test('Workspace Wiki project routing', () => {
   assert.equal(accountFileApp('Document.WORKSPACEWIKI', 'files'), 'workspace-wiki');
   assert.equal(accountFileApp('Document.workspacewiki.txt', 'files'), 'text');
 });
+
+test('Hiring project routing', () => {
+  assert.equal(accountFileApp('Document.HIRING', 'files'), 'hiring');
+  assert.equal(accountFileApp('Document.hiring.txt', 'files'), 'text');
+});

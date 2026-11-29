@@ -52,3 +52,42 @@
     }},
   });
 })();
+
+// JSON projects use the same Files acknowledgement protocol as binary editors.
+// Each app prepares and validates its own model before replacing the open one.
+window.mountJsonProject = function ({app, version, prepare}) {
+  let current, identity, session, revision = 0, saved = 0;
+  async function open(bytes) {
+    let payload = null;
+    if (bytes) {
+      try {
+        payload = JSON.parse(new TextDecoder('utf-8', {fatal:true}).decode(bytes));
+        if (payload?.app !== app || payload.version !== version) throw Error();
+      } catch { throw Error('Invalid ' + app + ' project.'); }
+    }
+    const id = payload?.projectId ?? crypto.randomUUID();
+    if (typeof id !== 'string' || !id) throw Error('Invalid project identifier.');
+    const next = await prepare(payload, session);
+    const changed = () => { if (current === next) revision++; };
+    current?.dispose?.();
+    current = next;
+    identity = id;
+    revision++;
+    saved = revision;
+    next.activate(changed);
+  }
+  window.webosProject = {
+    workspace_ready: () => true,
+    async startSession(value) { session = value; await open(null); },
+    async open_project(name, bytes) { await open(bytes); return true; },
+    project_identity: () => identity,
+    project_dirty: () => revision !== saved,
+    async project_snapshot() {
+      const stamp = revision, projectId = identity;
+      const data = await current.snapshot();
+      return {revision:String(stamp), bytes:new TextEncoder().encode(JSON.stringify({...data, app, version, projectId}))};
+    },
+    project_saved(value) { saved = Number(value); return revision === saved; },
+    take_file_request: () => null,
+  };
+};

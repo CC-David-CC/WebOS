@@ -589,3 +589,7 @@
 	path = apps/workspace-wiki
 	url = ../workspace-wiki.git
 	branch = webos/integration
+[submodule "hiring"]
+	path = apps/hiring
+	url = ../hiring.git
+	branch = webos/integration
