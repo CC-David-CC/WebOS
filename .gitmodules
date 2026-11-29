@@ -585,3 +585,7 @@
 	path = apps/surveys
 	url = ../surveys.git
 	branch = webos/integration
+[submodule "workspace-wiki"]
+	path = apps/workspace-wiki
+	url = ../workspace-wiki.git
+	branch = webos/integration
