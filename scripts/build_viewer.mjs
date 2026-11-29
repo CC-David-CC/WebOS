@@ -278,7 +278,16 @@ for (const id of browserProjects) {
     names.add(file.path);
     const bytes = await readFile(path.join(site,file.path));
     if (bytes.length !== file.bytes || hash(bytes) !== file.sha256) throw Error('Changed package asset '+file.path);
-    bundle.push({name:'native/'+file.path,bytes});
+    let packaged = bytes;
+    if (file.path.endsWith('.html')) {
+      const html = bytes.toString('utf8');
+      const head = /<head(?:\s[^>]*)?>/i;
+      if (!head.test(html)) throw Error('Missing document head in '+id+'/'+file.path);
+      // Keep browser project assets and service requests on the WebOS origin.
+      const policy = "default-src 'self'; connect-src 'self' blob: data:; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; font-src 'self' data:; media-src 'self' blob: data:; worker-src 'self' blob:; frame-src 'self' blob:; form-action 'self'; object-src 'none'; base-uri 'none'";
+      packaged = Buffer.from(html.replace(head, tag => tag+'<meta http-equiv="Content-Security-Policy" content="'+policy+'">'));
+    }
+    bundle.push({name:'native/'+file.path,bytes:packaged});
   }
   if (!names.has('index.html') || !names.has('legal/LICENSE')) throw Error('Incomplete '+id+' package');
   for (const [name,relative] of Object.entries({
