@@ -14,7 +14,7 @@ function open({owner,id='1',guest=false,local,session,temporary}) {
     name:JSON.stringify({owner,guest,document:id}), parent:{}, frameElement:{webosGuestStorage:temporary},
     localStorage:local, sessionStorage:session, indexedDB:{cmp(){},open:name=>name},
   };
-  vm.runInNewContext(setup,{window,crypto,TextEncoder,TextDecoder,document:{documentElement:{dataset:{editor:'sewing-pattern-drafter'}}}});
+  vm.runInNewContext(setup,{window,crypto,Blob,atob,btoa,TextEncoder,TextDecoder,document:{documentElement:{dataset:{editor:'sewing-pattern-drafter'}}}});
   return window;
 }
 
@@ -64,4 +64,16 @@ test('JSON project rejects bad imports before replacement and acknowledges the c
   await project.open_project('example',snapshot.bytes);
   assert.equal(project.project_identity(),first);
   assert.equal(project.project_dirty(),false);
+});
+
+test('attached files round trip exact binary content and reject missing, changed or extra bytes', async()=>{
+  const {projectAttachments:codec}=open({owner:'owner',local:new Storage(),session:new Storage()});
+  const refs=[{path:'docs/receipt',size:3,type:'text/plain'}];
+  const blob=new Blob([new Uint8Array([0,200,255])]);
+  const packed=await codec.pack(refs,()=>blob);
+  assert.deepEqual(new Uint8Array(await codec.unpack(refs,packed).get(refs[0].path).arrayBuffer()),new Uint8Array([0,200,255]));
+  assert.throws(()=>codec.unpack(refs,{}),/Invalid/);
+  assert.throws(()=>codec.unpack(refs,{'docs/receipt':'YQ=='}),/Invalid/);
+  assert.throws(()=>codec.unpack([],packed),/Invalid/);
+  await assert.rejects(codec.pack(refs,()=>null),/Missing/);
 });

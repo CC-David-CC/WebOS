@@ -605,3 +605,7 @@
 	path = apps/fleet
 	url = ../fleet.git
 	branch = webos/integration
+[submodule "property-management"]
+	path = apps/property-management
+	url = ../property-management.git
+	branch = webos/integration

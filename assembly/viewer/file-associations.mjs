@@ -69,6 +69,7 @@ export function accountFileOpenChoices(path) {
 
 export function accountFileApp(path, sourceApp, data) {
   if(sourceApp==='files'){
+    if (path.toLowerCase().endsWith('.propertymgmt')) return 'property-management';
     if (path.toLowerCase().endsWith('.assetregister')) return 'asset-register';
     if (path.toLowerCase().endsWith('.fleet')) return 'fleet';
     if (path.toLowerCase().endsWith('.shifts')) return 'shifts';

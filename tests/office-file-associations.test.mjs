@@ -211,3 +211,8 @@ test('Asset Register project routing', () => {
   assert.equal(accountFileApp('Document.ASSETREGISTER', 'files'), 'asset-register');
   assert.equal(accountFileApp('Document.assetregister.txt', 'files'), 'text');
 });
+
+test('Property Management project routing', () => {
+  assert.equal(accountFileApp('Document.PROPERTYMGMT', 'files'), 'property-management');
+  assert.equal(accountFileApp('Document.propertymgmt.txt', 'files'), 'text');
+});

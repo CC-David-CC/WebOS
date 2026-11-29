@@ -91,3 +91,35 @@ window.mountJsonProject = function ({app, version, prepare}) {
     take_file_request: () => null,
   };
 };
+
+// App models supply their own list of live attachment references. Named blobs
+// travel in the project file and never enter a separate browser-wide vault.
+window.projectAttachments = {
+  async pack(refs, read) {
+    const files=Object.create(null);
+    for (const ref of refs) {
+      if(Object.hasOwn(files,ref.path)) continue;
+      const blob=await read(ref.path);
+      if(!blob || blob.size!==ref.size) throw Error('Missing project attachment.');
+      const bytes=new Uint8Array(await blob.arrayBuffer());
+      let binary='';
+      for(let i=0;i<bytes.length;i+=8192) binary+=String.fromCharCode(...bytes.subarray(i,i+8192));
+      files[ref.path]=btoa(binary);
+    }
+    return files;
+  },
+  unpack(refs,files={}) {
+    const blobs=new Map();
+    for (const ref of refs) {
+      if(typeof ref?.path!=='string' || !ref.path || !Object.hasOwn(files,ref.path) ||
+          typeof files[ref.path]!=='string' || !Number.isSafeInteger(ref.size) || ref.size<0) {
+        throw Error('Invalid project attachment reference.');
+      }
+      const encoded=files[ref.path],binary=atob(encoded);
+      if(btoa(binary)!==encoded || binary.length!==ref.size) throw Error('Invalid project attachment bytes.');
+      blobs.set(ref.path,new Blob([Uint8Array.from(binary,c=>c.charCodeAt(0))],{type:ref.type||''}));
+    }
+    if(blobs.size!==Object.keys(files).length) throw Error('Invalid unreferenced attachment.');
+    return blobs;
+  },
+};
