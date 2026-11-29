@@ -1,0 +1,13 @@
+# Porting an existing WebOS project editor to Craft
+
+## Asset Register review
+
+The reference JavaScript editor is asset-register at fced0ad0e1316627da26186f0ef0ddcebdf06185. Keep a file from that implementation for two-way compatibility checks. The .assetregister format stores the project identity, equipment events, dated assignment and return records, and attachment bytes. Saved condition and event names are stable internal values. Translate the displayed terms separately.
+
+Use the existing Desktop document host for Open, Save, Save As, revision confirmation, conflict handling and the identity boundary. The editor supplies validated project contents. Its Rust library can be tested on the native target and built as a cdylib for wasm32-unknown-unknown. Keep the wasm-bindgen CLI version equal to the locked Rust dependency. Vite must package the generated Wasm as a local URL alongside its wrapper.
+
+The host assembler checks the app Git pin against the build receipt. Commit the app on its review branch, build from a clean checkout, then pin the same commit in the host review branch before assembling.
+
+## Language inputs
+
+Craft's lookup implementation is in CC-David-CC/craft-libs, crate craft-i18n. The catalog data and its checker are in CC-David-CC/craft-i18n. At catalog commit 866aff71dd63d8369eb100b9c432b5af1400c22a, there are 52 locale directories plus English source text. Shared translations are in locales/<locale>/common.tsv. App additions belong in locales/<locale>/<app>.tsv. The catalog repository's docs/integration.md explains CRAFT_I18N_DIR and its release checks. Record the actual catalog pin and runtime checks for each published app.
