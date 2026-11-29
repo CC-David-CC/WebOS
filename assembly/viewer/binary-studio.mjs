@@ -285,7 +285,7 @@ export function mountBinaryStudio(host, {name, extension, openExtensions, import
     }
     if (!bridge?.workspace_ready()) throw Error(name + ' took too long to start.');
     if (browserSession) {
-      await bridge.startSession(browserProjectIdentity(session.public));
+      await bridge.startSession(browserProjectIdentity(session.public),check);
       check();
     }
     project = bridge.project_identity();

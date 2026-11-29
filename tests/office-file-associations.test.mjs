@@ -181,3 +181,8 @@ test('Records uses its own project extension in Files', () => {
   assert.equal(accountFileApp('Base.records.json','files'),'text');
   assert.equal(accountFileApp('table.csv','files'),'text');
 });
+
+test('Surveys project routing', () => {
+  assert.equal(accountFileApp('Document.SURVEY', 'files'), 'surveys');
+  assert.equal(accountFileApp('Document.survey.txt', 'files'), 'text');
+});

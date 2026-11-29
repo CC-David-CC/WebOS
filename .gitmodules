@@ -581,3 +581,7 @@
 	path = apps/records
 	url = ../records.git
 	branch = webos/integration
+[submodule "surveys"]
+	path = apps/surveys
+	url = ../surveys.git
+	branch = webos/integration

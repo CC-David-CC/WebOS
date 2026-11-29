@@ -39,7 +39,7 @@ const editorSilos = {
   'sewing-pattern-drafter':'gusset-pattern-drafter', prosecraft:'prosecraft',
   chiralcraft:'chiralcraft', fashioncraft:'fashioncraft', fontcraft:'fontcraft', diacraft:'diacraft',
 };
-const browserProjects = ['records'];
+const browserProjects = ['surveys','records'];
 const filesPreview = flags['--profile'] === 'files-preview';
 const knownFlags = ['--profile', ...browserProjects.map(id => '--'+id+'-site'), ...Object.keys(editorSilos).map(id => '--' + id + '-site'), '--account-management','--ledger','--image-studio','--gpu-text','--freedawm-site','--lovecraft-site','--owner-monitor','--rustirc-demo','--webos-chat','--webos-chat-demo','--gpu-monitor','--hdl-workbench-site','--tracedraw-site','--scriobh-site','--mathcraft2-site','--subcraft-site','--transit-site','--matcraft-site','--wordcraft-latex-runtime','--cuepool-site','--clothcraft-site','--paintcraft-site','--paint-rs-site','--learning-games','--notebook-site','--notecraft-site','--i-success-site','--acad-site','--speech-inputs','--output','--wordcraft-site','--pdfcraft-site','--gridcraft-site','--deckcraft-site','--terminal','--linux-x11-packages','--linux-x11-chromium-inputs',
   '--photocraft-site','--test-photocraft-site',
@@ -268,7 +268,7 @@ for (const id of browserProjects) {
   const checkout = path.join(root,'apps',id);
   const git = (cwd,...args) => execFileSync('git',['-C',cwd,...args],{encoding:'utf8'}).trim();
   const receipt = JSON.parse(await readFile(path.join(site,'component-build.json')));
-  const pin = git(root,'rev-parse','HEAD:apps/'+id);
+  const pin = git(root,'rev-parse',(filesPreview ? ':' : 'HEAD:')+'apps/'+id);
   if (receipt.component !== id || receipt.sourceCommit !== pin || git(checkout,'rev-parse','HEAD') !== pin ||
       receipt.sourceTree !== git(checkout,'rev-parse','HEAD^{tree}') ||
       receipt.lockSHA256 !== hash(await readFile(path.join(checkout,'package-lock.json')))) throw Error('Invalid '+id+' source receipt');
@@ -284,6 +284,7 @@ for (const id of browserProjects) {
   for (const [name,relative] of Object.entries({
     'index.mjs':'apps/'+id+'/webos/index.mjs','app.json':'apps/'+id+'/webos/app.json',
     'binary-studio.mjs':'assembly/viewer/binary-studio.mjs','workspace.css':'assembly/viewer/binary-studio.css',
+    ...(id === 'surveys' ? {'scoped-editor-storage.js':'assembly/viewer/scoped-editor-storage.js'} : {}),
   })) {
     const bytes = await readFile(path.join(root,relative));
     if (relative.startsWith('apps/') && hash(bytes) !== hash(execFileSync('git',['-C',checkout,'show','HEAD:webos/'+name]))) throw Error('Changed app entry '+name);
