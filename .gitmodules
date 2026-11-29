@@ -613,3 +613,7 @@
 	path = apps/childcare
 	url = ../childcare.git
 	branch = webos/integration
+[submodule "legal-case-management"]
+	path = apps/legal-case-management
+	url = ../legal-case-management.git
+	branch = webos/integration

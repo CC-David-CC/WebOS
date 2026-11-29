@@ -221,3 +221,8 @@ test('Childcare project routing', () => {
   assert.equal(accountFileApp('Document.CHILDCARE', 'files'), 'childcare');
   assert.equal(accountFileApp('Document.childcare.txt', 'files'), 'text');
 });
+
+test('Legal Case Management project routing', () => {
+  assert.equal(accountFileApp('Document.LEGALCASE', 'files'), 'legal-case-management');
+  assert.equal(accountFileApp('Document.legalcase.txt', 'files'), 'text');
+});
