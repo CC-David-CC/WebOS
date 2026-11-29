@@ -609,3 +609,7 @@
 	path = apps/property-management
 	url = ../property-management.git
 	branch = webos/integration
+[submodule "childcare"]
+	path = apps/childcare
+	url = ../childcare.git
+	branch = webos/integration
