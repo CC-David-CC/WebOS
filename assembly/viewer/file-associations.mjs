@@ -69,6 +69,7 @@ export function accountFileOpenChoices(path) {
 
 export function accountFileApp(path, sourceApp, data) {
   if(sourceApp==='files'){
+    if (path.toLowerCase().endsWith('.stockroom')) return 'inventory';
     if (path.toLowerCase().endsWith('.timesheet')) return 'time-tracking';
     if (path.toLowerCase().endsWith('.posregister')) return 'point-of-sale';
     if (path.toLowerCase().endsWith('.captable')) return 'cap-table';

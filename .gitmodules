@@ -633,3 +633,7 @@
 	path = apps/time-tracking
 	url = ../time-tracking.git
 	branch = webos/integration
+[submodule "inventory"]
+	path = apps/inventory
+	url = ../inventory.git
+	branch = webos/integration

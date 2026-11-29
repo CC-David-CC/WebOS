@@ -246,3 +246,8 @@ test('Time Tracking project routing', () => {
   assert.equal(accountFileApp('Document.TIMESHEET', 'files'), 'time-tracking');
   assert.equal(accountFileApp('Document.timesheet.txt', 'files'), 'text');
 });
+
+test('Inventory project routing', () => {
+  assert.equal(accountFileApp('Document.STOCKROOM', 'files'), 'inventory');
+  assert.equal(accountFileApp('Document.stockroom.txt', 'files'), 'text');
+});
