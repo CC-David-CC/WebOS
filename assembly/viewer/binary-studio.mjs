@@ -12,7 +12,7 @@ export function suggestedProjectName(path, name, extension, saveExtensions, copy
   return stem + (copy ? ' copy' : '') + (suffix ? suggested.slice(-suffix.length) : extension);
 }
 
-export function mountBinaryStudio(host, {name, extension, openExtensions, imports, multipleProjects = false, fileExport, sourceArchive, scopedStorage = false, nativeURL = "./native/index.html?webos", saveExtensions = [extension]}) {
+export function mountBinaryStudio(host, {name, extension, openExtensions, imports, openImportsAsNew = false, multipleProjects = false, fileExport, sourceArchive, scopedStorage = false, nativeURL = "./native/index.html?webos", saveExtensions = [extension]}) {
   const session = host.session();
   const owner = host.storage.workspaceOwner();
   const controller = new AbortController();
@@ -160,8 +160,10 @@ export function mountBinaryStudio(host, {name, extension, openExtensions, import
     }
     check();
     project = bridge.project_identity();
-    bind(path, file.sha256);
-    notify('Opened ' + fileName);
+    const imported = openImportsAsNew && imports?.some(ext => path.toLowerCase().endsWith(ext));
+    if (imported) bind(null, null);
+    else bind(path, file.sha256);
+    notify((imported ? 'Imported ' : 'Opened ') + fileName);
     focusEditor();
   }
 

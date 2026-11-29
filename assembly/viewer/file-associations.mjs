@@ -51,6 +51,8 @@ function isMetricCraftPackage(data) {
 
 /** Alternatives exposed by Files in their usual order. */
 export function accountFileOpenChoices(path) {
+  if (/[.]geolibre(?:[.]json)?$/i.test(path)) return [{id:'geolibre',label:'GeoLibre'}];
+  if (/[.]geojson$/i.test(path)) return [{id:'text',label:'Text Editor'},{id:'geolibre',label:'GeoLibre'}];
   if (/[.]clothcraft[.]json$/i.test(path)) return [{id:'clothcraft',label:'ClothCraft'},{id:'fashioncraft',label:'FashionCraft'}];
   if (/[.]obj$/i.test(path)) return [{id:'text',label:'Text Editor'},{id:'fashioncraft',label:'FashionCraft avatar'}];
   if (/[.](diacraft|vsdx|odg)$/i.test(path)) return [{id:'diacraft',label:'DiaCraft'}];
@@ -103,6 +105,7 @@ export function accountFileApp(path, sourceApp, data) {
   if (/[.]cdxml$/i.test(path)) return 'chiralcraft';
   if (/[.]fashioncraft[.]json$/i.test(path)) return 'fashioncraft';
   if (/[.]fontcraft$/i.test(path)) return 'fontcraft';
+  if (/[.]geolibre(?:[.]json)?$/i.test(path)) return 'geolibre';
   if (/[.](diacraft|vsdx|odg)$/i.test(path)) return 'diacraft';
   if (/[.]clothcraft[.]json$/i.test(path)) return 'clothcraft';
   if (/[.]pdn$/i.test(path)) return 'paint-rs';

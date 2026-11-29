@@ -175,3 +175,10 @@ test('Files routes the six independent editors and preserves existing garment an
   assert.deepEqual(accountFileOpenChoices('old.CLOTHCRAFT.JSON').map(x=>x.id),['clothcraft','fashioncraft']);
   assert.deepEqual(accountFileOpenChoices('model.obj').map(x=>x.id),['text','fashioncraft']);
 });
+
+test('GeoLibre owns native map projects and is optional for a GeoJSON dataset',()=>{
+  for (const path of ['map.GEOLIBRE','map.geolibre.json']) assert.equal(accountFileApp(path,'files'),'geolibre');
+  assert.equal(accountFileApp('data.geojson','files'),'text');
+  assert.deepEqual(accountFileOpenChoices('data.GEOJSON').map(app=>app.id),['text','geolibre']);
+  assert.equal(accountFileApp('map.json','files'),'text');
+});

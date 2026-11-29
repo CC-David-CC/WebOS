@@ -37,7 +37,7 @@ const graphicsEngines = [
 });
 const editorSilos = {
   'sewing-pattern-drafter':'gusset-pattern-drafter', prosecraft:'prosecraft',
-  chiralcraft:'chiralcraft', fashioncraft:'fashioncraft', fontcraft:'fontcraft', diacraft:'diacraft',
+  chiralcraft:'chiralcraft', fashioncraft:'fashioncraft', fontcraft:'fontcraft', diacraft:'diacraft', geolibre:'geolibre',
 };
 const filesPreview = flags['--profile'] === 'files-preview';
 const knownFlags = ['--profile', ...Object.keys(editorSilos).map(id => '--' + id + '-site'), '--account-management','--ledger','--image-studio','--gpu-text','--freedawm-site','--lovecraft-site','--owner-monitor','--rustirc-demo','--webos-chat','--webos-chat-demo','--gpu-monitor','--hdl-workbench-site','--tracedraw-site','--scriobh-site','--mathcraft2-site','--subcraft-site','--transit-site','--matcraft-site','--wordcraft-latex-runtime','--cuepool-site','--clothcraft-site','--paintcraft-site','--paint-rs-site','--learning-games','--notebook-site','--notecraft-site','--i-success-site','--acad-site','--speech-inputs','--output','--wordcraft-site','--pdfcraft-site','--gridcraft-site','--deckcraft-site','--terminal','--linux-x11-packages','--linux-x11-chromium-inputs',
@@ -717,7 +717,8 @@ for (const [id, silo] of Object.entries(editorSilos)) {
   const files = [], names = new Set();
   for (const record of receipt.files) {
     const name = record.path;
-    if (!safe(name) || !/^[a-zA-Z0-9_@+./-]+$/.test(name) || names.has(name)) throw Error('Invalid ' + id + ' artifact path');
+    const glyph = id === 'geolibre' && /^native\/basemaps-assets\/fonts\/Noto Sans (Italic|Medium|Regular)\/\d+-\d+[.]pbf$/.test(name);
+    if (!safe(name) || (!glyph && !/^[a-zA-Z0-9_@+./-]+$/.test(name)) || names.has(name)) throw Error('Invalid ' + id + ' artifact path');
     names.add(name);
     if (!(await lstat(path.join(site, name))).isFile()) throw Error('Expected regular artifact ' + name);
     const bytes = await readFile(path.join(site, name));
@@ -728,9 +729,14 @@ for (const [id, silo] of Object.entries(editorSilos)) {
       !files.find(f => f.name === 'index.mjs').bytes.equals(execFileSync('git', ['-C', checkout, 'show', 'HEAD:webos/app.mjs']))) {
     throw Error('Missing or unpinned editor mount or notices: ' + id);
   }
+  if (id === 'geolibre') {
+    const required = ['native/index.html','native/licenses/dependencies.md','native/licenses/gdal3.js/LICENSE','legal/MapLibre-LICENSE.txt'];
+    if (receipt.npmLockSHA256 !== hash(await readFile(path.join(checkout,'package-lock.json'))) ||
+        required.some(name => !names.has(name))) throw Error('Incomplete GeoLibre browser package');
+  }
   if (id !== 'fashioncraft') {
     for (const [name, source] of [['binary-studio.mjs','binary-studio.mjs'], ['workspace.css','binary-studio.css'],
-        ...(['sewing-pattern-drafter','prosecraft'].includes(id) ? [['native/scoped-editor-storage.js','scoped-editor-storage.js']] : [])]) {
+        ...(['sewing-pattern-drafter','prosecraft','geolibre'].includes(id) ? [['native/scoped-editor-storage.js','scoped-editor-storage.js']] : [])]) {
       if (names.has(name)) throw Error('Conflicting host file: ' + name);
       const relative = 'assembly/viewer/' + source;
       const bytes = await readFile(path.join(root, relative));
