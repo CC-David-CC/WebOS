@@ -629,3 +629,7 @@
 	path = apps/point-of-sale
 	url = ../point-of-sale.git
 	branch = webos/integration
+[submodule "time-tracking"]
+	path = apps/time-tracking
+	url = ../time-tracking.git
+	branch = webos/integration

@@ -241,3 +241,8 @@ test('Point of Sale project routing', () => {
   assert.equal(accountFileApp('Document.POSREGISTER', 'files'), 'point-of-sale');
   assert.equal(accountFileApp('Document.posregister.txt', 'files'), 'text');
 });
+
+test('Time Tracking project routing', () => {
+  assert.equal(accountFileApp('Document.TIMESHEET', 'files'), 'time-tracking');
+  assert.equal(accountFileApp('Document.timesheet.txt', 'files'), 'text');
+});
