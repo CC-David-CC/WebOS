@@ -271,3 +271,8 @@ test('Invoicing project routing', () => {
   assert.equal(accountFileApp('Document.INVOICEBOOK', 'files'), 'invoicing');
   assert.equal(accountFileApp('Document.invoicebook.txt', 'files'), 'text');
 });
+
+test('Expenses project routing', () => {
+  assert.equal(accountFileApp('Document.EXPENSEBOOK', 'files'), 'expenses');
+  assert.equal(accountFileApp('Document.expensebook.txt', 'files'), 'text');
+});
