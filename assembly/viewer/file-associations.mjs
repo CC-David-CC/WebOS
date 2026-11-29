@@ -51,6 +51,7 @@ function isMetricCraftPackage(data) {
 
 /** Alternatives exposed by Files in their usual order. */
 export function accountFileOpenChoices(path) {
+  if (/[.]png$/i.test(path)) return [{id:'image-editor',label:'Image Editor'},{id:'kritzel',label:'Kritzel'}];
   if (/[.]clothcraft[.]json$/i.test(path)) return [{id:'clothcraft',label:'ClothCraft'},{id:'fashioncraft',label:'FashionCraft'}];
   if (/[.]obj$/i.test(path)) return [{id:'text',label:'Text Editor'},{id:'fashioncraft',label:'FashionCraft avatar'}];
   if (/[.](diacraft|vsdx|odg)$/i.test(path)) return [{id:'diacraft',label:'DiaCraft'}];

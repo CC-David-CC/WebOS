@@ -37,7 +37,7 @@ const graphicsEngines = [
 });
 const editorSilos = {
   'sewing-pattern-drafter':'gusset-pattern-drafter', prosecraft:'prosecraft',
-  chiralcraft:'chiralcraft', fashioncraft:'fashioncraft', fontcraft:'fontcraft', diacraft:'diacraft',
+  chiralcraft:'chiralcraft', fashioncraft:'fashioncraft', fontcraft:'fontcraft', diacraft:'diacraft', kritzel:'jflib',
 };
 const filesPreview = flags['--profile'] === 'files-preview';
 const knownFlags = ['--profile', ...Object.keys(editorSilos).map(id => '--' + id + '-site'), '--account-management','--ledger','--image-studio','--gpu-text','--freedawm-site','--lovecraft-site','--owner-monitor','--rustirc-demo','--webos-chat','--webos-chat-demo','--gpu-monitor','--hdl-workbench-site','--tracedraw-site','--scriobh-site','--mathcraft2-site','--subcraft-site','--transit-site','--matcraft-site','--wordcraft-latex-runtime','--cuepool-site','--clothcraft-site','--paintcraft-site','--paint-rs-site','--learning-games','--notebook-site','--notecraft-site','--i-success-site','--acad-site','--speech-inputs','--output','--wordcraft-site','--pdfcraft-site','--gridcraft-site','--deckcraft-site','--terminal','--linux-x11-packages','--linux-x11-chromium-inputs',
@@ -705,9 +705,10 @@ if (flags['--cuepool-site']) {
 for (const [id, silo] of Object.entries(editorSilos)) {
   const site = flags['--' + id + '-site'];
   if (!site) continue;
-  const checkout = path.join(root, 'apps', silo);
+  const componentPath = (id === 'kritzel' ? 'libraries/' : 'apps/') + silo;
+  const checkout = path.join(root, componentPath);
   const git = (dir, ...args) => execFileSync('git', ['-C', dir, ...args], {encoding:'utf8'}).trim();
-  const pin = git(root, 'rev-parse', 'HEAD:apps/' + silo);
+  const pin = git(root, 'rev-parse', 'HEAD:' + componentPath);
   const receipt = JSON.parse(await readFile(path.join(site, 'component-build.json')));
   if (receipt.schema !== 'webos-component-build/1' || receipt.component !== id ||
       pin !== receipt.sourceCommit || pin !== git(checkout, 'rev-parse', 'HEAD') ||
@@ -727,6 +728,11 @@ for (const [id, silo] of Object.entries(editorSilos)) {
   if (!names.has('index.mjs') || ![...names].some(n => n.startsWith('legal/')) ||
       !files.find(f => f.name === 'index.mjs').bytes.equals(execFileSync('git', ['-C', checkout, 'show', 'HEAD:webos/app.mjs']))) {
     throw Error('Missing or unpinned editor mount or notices: ' + id);
+  }
+  if (id === 'kritzel') {
+    const required = ['native/index.html','native/Kritzel.wasm','native/loader.js','native/worker.js','native/variants.json','legal/Kritzel-MIT.txt','legal/THIRD_PARTY_NOTICES.md'];
+    if (receipt.cargoLockSHA256 !== hash(await readFile(path.join(checkout,'Cargo.lock'))) ||
+        receipt.mode !== 'scalar' || required.some(name=>!names.has(name))) throw Error('Incomplete JFLib browser package');
   }
   if (id !== 'fashioncraft') {
     for (const [name, source] of [['binary-studio.mjs','binary-studio.mjs'], ['workspace.css','binary-studio.css'],

@@ -175,3 +175,10 @@ test('Files routes the six independent editors and preserves existing garment an
   assert.deepEqual(accountFileOpenChoices('old.CLOTHCRAFT.JSON').map(x=>x.id),['clothcraft','fashioncraft']);
   assert.deepEqual(accountFileOpenChoices('model.obj').map(x=>x.id),['text','fashioncraft']);
 });
+
+test('Kritzel is an alternate PNG editor and other image routes remain available',()=>{
+  assert.equal(accountFileApp('drawing.PNG','files'),'image-editor');
+  assert.deepEqual(accountFileOpenChoices('drawing.PNG').map(app=>app.id),['image-editor','kritzel']);
+  assert.equal(accountFileApp('photo.jpeg','files'),'image-editor');
+  assert(!accountFileOpenChoices('photo.jpeg').some(app=>app.id==='kritzel'));
+});
