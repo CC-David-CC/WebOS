@@ -625,3 +625,7 @@
 	path = apps/cap-table
 	url = ../cap-table.git
 	branch = webos/integration
+[submodule "point-of-sale"]
+	path = apps/point-of-sale
+	url = ../point-of-sale.git
+	branch = webos/integration
