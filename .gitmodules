@@ -649,3 +649,7 @@
 	path = apps/contracts
 	url = ../contracts.git
 	branch = webos/integration
+[submodule "invoicing"]
+	path = apps/invoicing
+	url = ../invoicing.git
+	branch = webos/integration
