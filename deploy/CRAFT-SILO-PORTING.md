@@ -2,7 +2,7 @@
 
 ## Asset Register review
 
-The reference JavaScript editor is asset-register at fced0ad0e1316627da26186f0ef0ddcebdf06185. Keep a file from that implementation for two-way compatibility checks. The .assetregister format stores the project identity, equipment events, dated assignment and return records, and attachment bytes. Saved condition and event names are stable internal values. Translate the displayed terms separately.
+Qualify the active WebOS editor by creating, saving, closing and reopening a project through My files. Exercise a conflicting write and recover the pending edit. New app schemas may evolve independently of the retired prototypes. The .assetregister format stores the project identity, equipment events, dated assignment and return records, and attachment bytes. Saved condition and event names are stable internal values. Translate the displayed terms separately.
 
 Use the existing Desktop document host for Open, Save, Save As, revision confirmation, conflict handling and the identity boundary. The editor supplies validated project contents. Its Rust library can be tested on the native target and built as a cdylib for wasm32-unknown-unknown. Keep the wasm-bindgen CLI version equal to the locked Rust dependency. Vite must package the generated Wasm as a local URL alongside its wrapper.
 
