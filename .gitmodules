@@ -577,3 +577,6 @@
 [submodule "diacraft"]
 	path = apps/diacraft
 	url = https://github.com/CC-David-CC/diacraft.git
+[submodule "bimcraft"]
+	path = apps/bimcraft
+	url = ../bimcraft.git

@@ -12,7 +12,7 @@ export function suggestedProjectName(path, name, extension, saveExtensions, copy
   return stem + (copy ? ' copy' : '') + (suffix ? suggested.slice(-suffix.length) : extension);
 }
 
-export function mountBinaryStudio(host, {name, extension, openExtensions, imports, multipleProjects = false, fileExport, sourceArchive, scopedStorage = false, nativeURL = "./native/index.html?webos", saveExtensions = [extension]}) {
+export function mountBinaryStudio(host, {name, extension, openExtensions, imports, mime = 'application/octet-stream', openInNewWindow, multipleProjects = false, fileExport, sourceArchive, scopedStorage = false, nativeURL = "./native/index.html?webos", saveExtensions = [extension]}) {
   const session = host.session();
   const owner = host.storage.workspaceOwner();
   const controller = new AbortController();
@@ -169,7 +169,18 @@ export function mountBinaryStudio(host, {name, extension, openExtensions, import
     check();
     if (!multipleProjects && !(await acceptDiscard())) return;
     const picked = await host.storage.pickWorkspaceFile({extensions:openExtensions, signal});
-    if (picked) await load(workspacePath(picked, openExtensions));
+    if (!picked) return;
+    const path = workspacePath(picked, openExtensions);
+    check();
+    if (openInNewWindow && currentProject()) {
+      // Native IFC loading can fail after parsing geometry. Keep the edited
+      // document mounted until a separate window has opened the other file.
+      const {sha256} = await context.files.version(path, {signal});
+      check();
+      host.desktop.openAccountFile(openInNewWindow, {owner, path, sha256});
+      return;
+    }
+    await load(path);
   }
 
   async function importFile() {
@@ -253,7 +264,7 @@ export function mountBinaryStudio(host, {name, extension, openExtensions, import
     check();
     if (!ArrayBuffer.isView(snapshot.bytes) || typeof snapshot.revision !== 'string' ||
         snapshot.bytes.byteLength === 0) throw Error(name + ' could not prepare a project to save.');
-    const data = new Blob([snapshot.bytes], {type:'application/octet-stream'});
+    const data = new Blob([snapshot.bytes], {type:mime});
     const receipt = await context.files.write(path, data, path === binding?.path ? binding.sha256 : null, {signal});
     check();
     const fileName = path.split('/').at(-1);

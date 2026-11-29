@@ -7,7 +7,7 @@ import {pdfcraftRecovery} from './pdfcraft-recovery.mjs';
 import {accountFileApp,accountFileOpenChoices,isFpgaSource,isMcraftPackage,isTextCraftSource} from './file-associations.mjs';
 
 const restoredOfficeApps = new Set(['document-editor','spreadsheet','data-explorer']);
-const appSpecificFileOpeners = new Set(['align','pro-wave','oxiguitar','circuit-lab','pico-simulator','esp32sim','riscv-rust','projectcraft','metriccraft','gcode-preview','opencadstudio','sewing-pattern-drafter','prosecraft','chiralcraft','fashioncraft','clothcraft','fontcraft','diacraft']);
+const appSpecificFileOpeners = new Set(['bimcraft','align','pro-wave','oxiguitar','circuit-lab','pico-simulator','esp32sim','riscv-rust','projectcraft','metriccraft','gcode-preview','opencadstudio','sewing-pattern-drafter','prosecraft','chiralcraft','fashioncraft','clothcraft','fontcraft','diacraft']);
 
 function gridCell(args, write) {
   return args && typeof args === 'object' && !Array.isArray(args) &&
@@ -98,6 +98,7 @@ export function mountAccountApp(mount, host, kind, officeRecovery = null, appAge
         throw Error('That app is unavailable for this file.');
       }
       let target = file.openWith ?? accountFileApp(file.path,kind,file.data);
+      if (target === 'bimcraft' && !window.CODI_VIEWER_PROFILE?.apps.includes(target)) target = 'text';
       if (!file.openWith && target === 'clothcraft' && !window.CODI_VIEWER_PROFILE?.apps.includes(target) &&
           openChoices(file.path).some(choice => choice.id === 'fashioncraft')) target = 'fashioncraft';
       if (['sewing-pattern-drafter','prosecraft','chiralcraft','fashioncraft','fontcraft','diacraft'].includes(target) &&

@@ -3,6 +3,7 @@ import {build} from 'esbuild';
 import {createHash} from 'node:crypto';
 import {readFile,writeFile,mkdir,readdir,lstat,mkdtemp,rm} from 'node:fs/promises';
 import {fileURLToPath,pathToFileURL} from 'node:url';
+import {assembleBimcraft} from './assemble_bimcraft.mjs';
 import {assembleAcad} from './assemble_acad.mjs';
 import path from 'node:path';
 import {tmpdir} from 'node:os';
@@ -40,7 +41,7 @@ const editorSilos = {
   chiralcraft:'chiralcraft', fashioncraft:'fashioncraft', fontcraft:'fontcraft', diacraft:'diacraft',
 };
 const filesPreview = flags['--profile'] === 'files-preview';
-const knownFlags = ['--profile', ...Object.keys(editorSilos).map(id => '--' + id + '-site'), '--account-management','--ledger','--image-studio','--gpu-text','--freedawm-site','--lovecraft-site','--owner-monitor','--rustirc-demo','--webos-chat','--webos-chat-demo','--gpu-monitor','--hdl-workbench-site','--tracedraw-site','--scriobh-site','--mathcraft2-site','--subcraft-site','--transit-site','--matcraft-site','--wordcraft-latex-runtime','--cuepool-site','--clothcraft-site','--paintcraft-site','--paint-rs-site','--learning-games','--notebook-site','--notecraft-site','--i-success-site','--acad-site','--speech-inputs','--output','--wordcraft-site','--pdfcraft-site','--gridcraft-site','--deckcraft-site','--terminal','--linux-x11-packages','--linux-x11-chromium-inputs',
+const knownFlags = ['--bimcraft-site','--profile', ...Object.keys(editorSilos).map(id => '--' + id + '-site'), '--account-management','--ledger','--image-studio','--gpu-text','--freedawm-site','--lovecraft-site','--owner-monitor','--rustirc-demo','--webos-chat','--webos-chat-demo','--gpu-monitor','--hdl-workbench-site','--tracedraw-site','--scriobh-site','--mathcraft2-site','--subcraft-site','--transit-site','--matcraft-site','--wordcraft-latex-runtime','--cuepool-site','--clothcraft-site','--paintcraft-site','--paint-rs-site','--learning-games','--notebook-site','--notecraft-site','--i-success-site','--acad-site','--speech-inputs','--output','--wordcraft-site','--pdfcraft-site','--gridcraft-site','--deckcraft-site','--terminal','--linux-x11-packages','--linux-x11-chromium-inputs',
   '--photocraft-site','--test-photocraft-site',
   ...['vectorcraft','figcraft','anicraft','lightcraft','designcraft','soundcraft','filmcraft','effectcraft','cadcraft','texturecraft','materialcraft','sketchcraft','solidcraft','pcbcraft','fieldcraft'].flatMap(id=>['--'+id+'-site','--test-'+id+'-site'])];
 if(!flags['--output']||(!flags['--wordcraft-site'] && !filesPreview)||(flags['--profile'] && !filesPreview)||Object.keys(flags).some(k=>!knownFlags.includes(k))) {
@@ -930,6 +931,9 @@ if (!filesPreview) {
   }
   await registerFiles('narrator', bundle);
 }
+const bimcraftEngine = flags['--bimcraft-site'] && await assembleBimcraft({
+  root, site:path.resolve(flags['--bimcraft-site']), put, registerFiles, sourceInputs,
+});
 await put('assets/desktop/apps.json',JSON.stringify({version:'codi-public-apps/2',hostAPI:2,apps}));
 const speechInputs=flags['--speech-inputs'];
 let speechReceipt;
@@ -955,7 +959,7 @@ if(pdfEngine){
   for(const file of pdfEngine.files){if(!safe(file.path)||!Number.isSafeInteger(file.bytes)||file.bytes<0)throw Error('Invalid PdfCraft engine path/size');const bytes=await readFile(path.join(pdfcraft,file.path));if(bytes.length!==file.bytes||hash(bytes)!==file.sha256)throw Error('PdfCraft engine input hash mismatch');await put('pdfcraft/'+file.path,bytes);pdfEngineBytes+=bytes.length;}
   await put('pdfcraft/component-build.json',JSON.stringify(pdfEngine,null,2)+'\n');
 }
-const additionalReceipts={};
+const additionalReceipts=bimcraftEngine ? {bimcraftEngine} : {};
 for(const {id,site,receipt,receiptBytes} of additionalEngines){
   const trunkSite = id==='photocraft'||graphicsEngines.some(app=>app.id===id && !app.externalModule);
   let total=0;const seen=new Set();

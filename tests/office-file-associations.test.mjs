@@ -175,3 +175,11 @@ test('Files routes the six independent editors and preserves existing garment an
   assert.deepEqual(accountFileOpenChoices('old.CLOTHCRAFT.JSON').map(x=>x.id),['clothcraft','fashioncraft']);
   assert.deepEqual(accountFileOpenChoices('model.obj').map(x=>x.id),['text','fashioncraft']);
 });
+
+test('editable IFC has a distinct Files route alongside the existing CAD and diagram formats', () => {
+  for (const [path, app] of [['Building.IFC','bimcraft'], ['Building.ifc.txt','text'],
+    ['Building.step','text'], ['Building.dwg','opencadstudio'], ['Building.dxf','cadcraft'],
+    ['Building.drawio','diagrams-net'], ['Building.diacraft','diacraft']]) {
+    assert.equal(accountFileApp(path, 'files'), app);
+  }
+});
