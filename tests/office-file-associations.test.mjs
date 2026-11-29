@@ -256,3 +256,8 @@ test('CRM project routing', () => {
   assert.equal(accountFileApp('Document.CRMPIPELINE', 'files'), 'crm');
   assert.equal(accountFileApp('Document.crmpipeline.txt', 'files'), 'text');
 });
+
+test('Help Desk project routing', () => {
+  assert.equal(accountFileApp('Document.HELPDESK', 'files'), 'help-desk');
+  assert.equal(accountFileApp('Document.helpdesk.txt', 'files'), 'text');
+});

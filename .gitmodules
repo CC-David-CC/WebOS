@@ -641,3 +641,7 @@
 	path = apps/crm
 	url = ../crm.git
 	branch = webos/integration
+[submodule "help-desk"]
+	path = apps/help-desk
+	url = ../help-desk.git
+	branch = webos/integration
