@@ -645,3 +645,7 @@
 	path = apps/help-desk
 	url = ../help-desk.git
 	branch = webos/integration
+[submodule "contracts"]
+	path = apps/contracts
+	url = ../contracts.git
+	branch = webos/integration

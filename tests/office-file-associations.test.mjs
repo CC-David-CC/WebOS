@@ -261,3 +261,8 @@ test('Help Desk project routing', () => {
   assert.equal(accountFileApp('Document.HELPDESK', 'files'), 'help-desk');
   assert.equal(accountFileApp('Document.helpdesk.txt', 'files'), 'text');
 });
+
+test('Contracts project routing', () => {
+  assert.equal(accountFileApp('Document.CONTRACTBOOK', 'files'), 'contracts');
+  assert.equal(accountFileApp('Document.contractbook.txt', 'files'), 'text');
+});
