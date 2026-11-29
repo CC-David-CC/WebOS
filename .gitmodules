@@ -657,3 +657,7 @@
 	path = apps/expenses
 	url = ../expenses.git
 	branch = webos/integration
+[submodule "accounting"]
+	path = apps/accounting
+	url = ../accounting.git
+	branch = webos/integration

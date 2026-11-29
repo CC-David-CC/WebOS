@@ -69,6 +69,7 @@ export function accountFileOpenChoices(path) {
 
 export function accountFileApp(path, sourceApp, data) {
   if(sourceApp==='files'){
+    if (path.toLowerCase().endsWith('.accountingbook')) return 'accounting';
     if (path.toLowerCase().endsWith('.expensebook')) return 'expenses';
     if (path.toLowerCase().endsWith('.invoicebook')) return 'invoicing';
     if (path.toLowerCase().endsWith('.contractbook')) return 'contracts';
