@@ -434,7 +434,10 @@ async def create_application(public_root, private_root, origin, *, account_trans
         app.router.add_get('/healthz', lambda request: web.json_response({'status': 'ok', 'scope': 'development', 'instanceId': metadata['instanceId']}))
         async def asset(request):
             name = request.match_info.get('tail') or 'index.html'
-            if not re.fullmatch(r'(?:[A-Za-z0-9_@+-][A-Za-z0-9_@+.-]*/)*[A-Za-z0-9_@+-][A-Za-z0-9_@+.-]*', name):
+            geolibre_glyph = re.fullmatch(
+                r'assets/desktop/apps/geolibre/[0-9a-f]{64}/native/basemaps-assets/fonts/'
+                r'Noto Sans (?:Regular|Medium|Italic)/[0-9]+-[0-9]+[.]pbf', name)
+            if not geolibre_glyph and not re.fullmatch(r'(?:[A-Za-z0-9_@+-][A-Za-z0-9_@+.-]*/)*[A-Za-z0-9_@+-][A-Za-z0-9_@+.-]*', name):
                 raise web.HTTPNotFound()
             current = public_root
             for part in name.split('/'):

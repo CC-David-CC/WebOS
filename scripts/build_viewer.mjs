@@ -259,6 +259,7 @@ async function registerFiles(id,files,styles=[]){
     for(const f of files)await put(prefix+'/'+f.name,f.bytes);
     const entry=inventory['index.mjs'];if(!entry)throw Error('Missing app entry');
     apps.push({id,kind:'browser',path:prefix+'/index.mjs',sha256:entry.sha256,bytes:entry.bytes,bundleSHA256,files:inventory,styles});
+    return prefix;
 }
 
 for (const [id, pack] of [['lovecraft', packLoveCraft], ['freedawm', packFreeDAWm]]) {
@@ -744,7 +745,16 @@ for (const [id, silo] of Object.entries(editorSilos)) {
       files.push({name, bytes});
     }
   }
-  if (id === 'prosecraft') {
+  if (id === 'geolibre') {
+    // The desktop catalog describes mount modules. The separate browser site
+    // includes GIS engines and glyph directories with upstream URL spelling.
+    const mount = files.filter(file => !file.name.startsWith('native/') || file.name === 'native/scoped-editor-storage.js');
+    mount.push({name:'component-build.json',bytes:Buffer.from(JSON.stringify(receipt))});
+    const prefix = await registerFiles(id, mount);
+    for (const file of files) {
+      if (file.name.startsWith('native/') && file.name !== 'native/scoped-editor-storage.js') await put(prefix+'/'+file.name,file.bytes);
+    }
+  } else if (id === 'prosecraft') {
     const mount = [];
     for (const file of files) {
       if (file.name.startsWith('native/')) await put('prosecraft/' + file.name.slice(7), file.bytes);
