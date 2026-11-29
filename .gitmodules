@@ -617,3 +617,7 @@
 	path = apps/legal-case-management
 	url = ../legal-case-management.git
 	branch = webos/integration
+[submodule "field-service"]
+	path = apps/field-service
+	url = ../field-service.git
+	branch = webos/integration
