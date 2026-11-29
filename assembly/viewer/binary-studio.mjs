@@ -172,12 +172,12 @@ export function mountBinaryStudio(host, {name, extension, openExtensions, import
     if (!picked) return;
     const path = workspacePath(picked, openExtensions);
     check();
-    if (openInNewWindow && currentProject()) {
+    if (openInNewWindow && (currentProject() || bridge.workspace_dirty?.())) {
       // Native IFC loading can fail after parsing geometry. Keep the edited
       // document mounted until a separate window has opened the other file.
       const {sha256} = await context.files.version(path, {signal});
       check();
-      host.desktop.openAccountFile(openInNewWindow, {owner, path, sha256});
+      host.desktop.openAccountFile(openInNewWindow, {owner, path, sha256}, {matchAppOnly:true});
       return;
     }
     await load(path);
