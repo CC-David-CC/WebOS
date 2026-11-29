@@ -637,3 +637,7 @@
 	path = apps/inventory
 	url = ../inventory.git
 	branch = webos/integration
+[submodule "crm"]
+	path = apps/crm
+	url = ../crm.git
+	branch = webos/integration

@@ -251,3 +251,8 @@ test('Inventory project routing', () => {
   assert.equal(accountFileApp('Document.STOCKROOM', 'files'), 'inventory');
   assert.equal(accountFileApp('Document.stockroom.txt', 'files'), 'text');
 });
+
+test('CRM project routing', () => {
+  assert.equal(accountFileApp('Document.CRMPIPELINE', 'files'), 'crm');
+  assert.equal(accountFileApp('Document.crmpipeline.txt', 'files'), 'text');
+});
