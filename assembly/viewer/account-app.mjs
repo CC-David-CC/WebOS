@@ -84,6 +84,9 @@ export function mountAccountApp(mount, host, kind, officeRecovery = null, appAge
           return !!host.desktop.activateAccountFile({path: file.path, owner: context.owner}, 'text');
         }
         const target = accountFileApp(file.path, kind);
+        if (/[.]png$/i.test(file.path)) {
+          return !!host.desktop.activateAccountFile({path:file.path, owner:context.owner}, target);
+        }
         if (/[.]doc$/i.test(file.path) || isFpgaSource(file.path) || isMcraftPackage(file.path) || appSpecificFileOpeners.has(target) || restoredOfficeApps.has(target)) return false;
       }
       return !!host.desktop.activateAccountFile({path: file.path, owner: context.owner});
