@@ -621,3 +621,7 @@
 	path = apps/field-service
 	url = ../field-service.git
 	branch = webos/integration
+[submodule "cap-table"]
+	path = apps/cap-table
+	url = ../cap-table.git
+	branch = webos/integration

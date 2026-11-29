@@ -39,7 +39,7 @@ const editorSilos = {
   'sewing-pattern-drafter':'gusset-pattern-drafter', prosecraft:'prosecraft',
   chiralcraft:'chiralcraft', fashioncraft:'fashioncraft', fontcraft:'fontcraft', diacraft:'diacraft',
 };
-const browserProjects = ['field-service','legal-case-management','childcare','property-management','asset-register','fleet','shifts','hiring','workspace-wiki','surveys','records'];
+const browserProjects = ['cap-table','field-service','legal-case-management','childcare','property-management','asset-register','fleet','shifts','hiring','workspace-wiki','surveys','records'];
 const filesPreview = flags['--profile'] === 'files-preview';
 const knownFlags = ['--profile', ...browserProjects.map(id => '--'+id+'-site'), ...Object.keys(editorSilos).map(id => '--' + id + '-site'), '--account-management','--ledger','--image-studio','--gpu-text','--freedawm-site','--lovecraft-site','--owner-monitor','--rustirc-demo','--webos-chat','--webos-chat-demo','--gpu-monitor','--hdl-workbench-site','--tracedraw-site','--scriobh-site','--mathcraft2-site','--subcraft-site','--transit-site','--matcraft-site','--wordcraft-latex-runtime','--cuepool-site','--clothcraft-site','--paintcraft-site','--paint-rs-site','--learning-games','--notebook-site','--notecraft-site','--i-success-site','--acad-site','--speech-inputs','--output','--wordcraft-site','--pdfcraft-site','--gridcraft-site','--deckcraft-site','--terminal','--linux-x11-packages','--linux-x11-chromium-inputs',
   '--photocraft-site','--test-photocraft-site',
@@ -284,6 +284,7 @@ for (const id of browserProjects) {
   for (const [name,relative] of Object.entries({
     'index.mjs':'apps/'+id+'/webos/index.mjs','app.json':'apps/'+id+'/webos/app.json',
     'binary-studio.mjs':'assembly/viewer/binary-studio.mjs','workspace.css':'assembly/viewer/binary-studio.css',
+    ...(names.has('native.html') ? {'project-frame-storage.js':'assembly/viewer/project-frame-storage.js'} : {}),
     ...(id !== 'records' ? {'scoped-editor-storage.js':'assembly/viewer/scoped-editor-storage.js'} : {}),
   })) {
     const bytes = await readFile(path.join(root,relative));

@@ -69,6 +69,7 @@ export function accountFileOpenChoices(path) {
 
 export function accountFileApp(path, sourceApp, data) {
   if(sourceApp==='files'){
+    if (path.toLowerCase().endsWith('.captable')) return 'cap-table';
     if (path.toLowerCase().endsWith('.fieldservice')) return 'field-service';
     if (path.toLowerCase().endsWith('.legalcase')) return 'legal-case-management';
     if (path.toLowerCase().endsWith('.childcare')) return 'childcare';

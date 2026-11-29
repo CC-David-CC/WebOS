@@ -123,3 +123,33 @@ window.projectAttachments = {
     return blobs;
   },
 };
+
+// Native editors with module-level stores get a fresh browsing context for
+// each candidate file. A rejected import leaves the displayed frame alive.
+window.mountFramedJsonProject = function({app,version,url}){
+  function memoryStorage(){
+    const items=new Map();
+    return {get length(){return items.size;},key:i=>[...items.keys()][i]??null,
+      getItem:k=>items.get(String(k))??null,setItem:(k,v)=>items.set(String(k),String(v)),
+      removeItem:k=>items.delete(String(k)),clear:()=>items.clear()};
+  }
+  window.mountJsonProject({app,version,async prepare(doc,identity){
+    const frame=document.createElement('iframe');
+    frame.hidden=true;frame.title=app+' workspace';frame.dataset.nativeProject='';
+    let initializedWindow;
+    frame.initializeProjectStorage=child=>{
+      if(child!==frame.contentWindow)throw Error('Invalid native frame.');
+      Object.defineProperties(child,{localStorage:{value:memoryStorage()},sessionStorage:{value:memoryStorage()},indexedDB:{value:undefined}});
+      initializedWindow=child;
+    };
+    const ready=new Promise((resolve,reject)=>{frame.onload=resolve;frame.onerror=()=>reject(Error('Could not load '+app));});
+    frame.src=url;document.body.append(frame);
+    try{
+      await ready;
+      if (initializedWindow !== frame.contentWindow) throw Error('Native project storage did not initialize.');
+      const native=await frame.contentWindow.prepareWebOSProject(doc,identity,window.projectAttachments);
+      return {activate(change){frame.hidden=false;native.activate(change);},
+        snapshot:()=>native.snapshot(),dispose(){native.dispose?.();frame.remove();}};
+    }catch(error){frame.remove();throw error;}
+  }});
+};

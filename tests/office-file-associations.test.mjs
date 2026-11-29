@@ -231,3 +231,8 @@ test('Field Service project routing', () => {
   assert.equal(accountFileApp('Document.FIELDSERVICE', 'files'), 'field-service');
   assert.equal(accountFileApp('Document.fieldservice.txt', 'files'), 'text');
 });
+
+test('Cap Table project routing', () => {
+  assert.equal(accountFileApp('Document.CAPTABLE', 'files'), 'cap-table');
+  assert.equal(accountFileApp('Document.captable.txt', 'files'), 'text');
+});

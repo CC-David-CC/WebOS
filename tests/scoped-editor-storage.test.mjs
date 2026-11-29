@@ -77,3 +77,23 @@ test('attached files round trip exact binary content and reject missing, changed
   assert.throws(()=>codec.unpack([],packed),/Invalid/);
   await assert.rejects(codec.pack(refs,()=>null),/Missing/);
 });
+
+test('candidate native frames isolate temporary storage and preserve the active document on import failure',async()=>{
+  const frames=[];
+  const window={name:'{"owner":"account","document":"1"}',parent:{},indexedDB:{cmp(){}},localStorage:new Storage(),sessionStorage:new Storage()};
+  const document={documentElement:{dataset:{editor:'timer'}},createElement:()=>({dataset:{},contentWindow:{},remove(){this.removed=true;}}),
+    body:{append(frame){frames.push(frame);if(frames.length!==3)frame.initializeProjectStorage(frame.contentWindow);
+      frame.contentWindow.prepareWebOSProject=async(doc)=>{if(doc?.invalid)throw Error('Invalid file');return {activate(){},snapshot(){return {};} };};frame.onload();}}};
+  vm.runInNewContext(setup,{window,document,crypto,Blob,TextEncoder,TextDecoder,atob,btoa});
+  window.mountFramedJsonProject({app:'timer',version:1,url:'native.html'});
+  await window.webosProject.startSession({owner:'account'});
+  const active=frames[0];active.contentWindow.localStorage.setItem('work','hours');
+  assert.equal(active.hidden,false);
+  await assert.rejects(window.webosProject.open_project('other',new TextEncoder().encode('{"app":"timer","version":1,"invalid":true}')),/Invalid/);
+  assert.equal(frames[1].removed,true);assert.equal(active.removed,undefined);
+  assert.equal(frames[1].contentWindow.localStorage.getItem('work'),null);
+  assert.equal(active.contentWindow.localStorage.getItem('work'),'hours');
+  assert.equal(active.contentWindow.sessionStorage.length,0);
+  await assert.rejects(window.webosProject.open_project('missing-setup',new TextEncoder().encode('{"app":"timer","version":1}')),/storage did not initialize/);
+  assert.equal(frames[2].removed,true);
+});
