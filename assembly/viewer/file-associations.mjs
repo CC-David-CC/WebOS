@@ -69,6 +69,7 @@ export function accountFileOpenChoices(path) {
 
 export function accountFileApp(path, sourceApp, data) {
   if(sourceApp==='files'){
+    if (path.toLowerCase().endsWith('.shifts')) return 'shifts';
     if (path.toLowerCase().endsWith('.hiring')) return 'hiring';
     if (path.toLowerCase().endsWith('.workspacewiki')) return 'workspace-wiki';
     if (path.toLowerCase().endsWith('.survey')) return 'surveys';

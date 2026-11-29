@@ -593,3 +593,7 @@
 	path = apps/hiring
 	url = ../hiring.git
 	branch = webos/integration
+[submodule "shifts"]
+	path = apps/shifts
+	url = ../shifts.git
+	branch = webos/integration
