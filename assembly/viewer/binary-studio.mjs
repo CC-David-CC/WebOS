@@ -120,7 +120,7 @@ export function mountBinaryStudio(host, {name, extension, openExtensions, import
       if (binding) projectBindings.set(project, binding);
       else projectBindings.delete(project);
     }
-    host.desktop.updateAccountFileBinding(host.w, {owner, path, sha256});
+    host.desktop.updateAccountFileBinding(host.w, {owner, path, sha256, acceptedRevision});
   }
 
   function currentProject() {
@@ -152,9 +152,9 @@ export function mountBinaryStudio(host, {name, extension, openExtensions, import
     (canvas || view).focus({preventScroll:true});
   }
 
-  async function load(path, expected = null) {
+  async function load(path, expected = null, acceptedRevision = null) {
     const file = await read(path);
-    if (expected && file.sha256 !== expected) throw Error('The project changed in Files. Open its current revision.');
+    if ((expected && file.sha256 !== expected) || (acceptedRevision && file.acceptedRevision !== acceptedRevision)) throw Error('The project changed in Files. Open its current revision.');
     const fileName = path.split('/').at(-1);
     const bytes = new Uint8Array(file.data);
     if (bridge.would_replace_dirty?.(fileName, bytes) &&
@@ -179,9 +179,9 @@ export function mountBinaryStudio(host, {name, extension, openExtensions, import
     if (openInNewWindow && (currentProject() || bridge.workspace_dirty?.())) {
       // Native IFC loading can fail after parsing geometry. Keep the edited
       // document mounted until a separate window has opened the other file.
-      const {sha256} = await context.files.version(path, {signal});
+      const {sha256, acceptedRevision} = await context.files.version(path, {signal});
       check();
-      host.desktop.openAccountFile(openInNewWindow, {owner, path, sha256}, {matchAppOnly:true});
+      host.desktop.openAccountFile(openInNewWindow, {owner, path, sha256, acceptedRevision}, {matchAppOnly:true});
       return;
     }
     await load(path);
@@ -314,7 +314,7 @@ export function mountBinaryStudio(host, {name, extension, openExtensions, import
     if (file) {
       if (file.storage !== 'account' || file.owner !== owner) throw Error('Open a project from your Files.');
       try {
-        await load(workspacePath(file.path, openExtensions), file.restore ? null : file.sha256);
+        await load(workspacePath(file.path, openExtensions), file.restore ? null : file.sha256, file.restore ? null : file.acceptedRevision);
       } catch (error) {
         check();
         bind(null, null);

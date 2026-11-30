@@ -132,7 +132,7 @@ export function mountAccountApp(mount, host, kind, officeRecovery = null, appAge
         return {status: 'opened'};
       }
       const app = ['calculator','jsketcher','notebook'].includes(target) ? 'text' : target;
-      host.desktop.openAccountFile(app, {path: file.path, sha256: file.sha256, owner: context.owner},
+      host.desktop.openAccountFile(app, {path: file.path, sha256: file.sha256, ...(file.acceptedRevision && {acceptedRevision:file.acceptedRevision}), owner: context.owner},
         {matchAppOnly: file.openWith!==undefined || (kind==='files' && isTextCraftSource(file.path)) || isFpgaSource(file.path) || isMcraftPackage(file.path) || appSpecificFileOpeners.has(target)});
       return {status: 'opened'};
     };
