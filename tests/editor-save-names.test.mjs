@@ -12,3 +12,12 @@ test('Save and Save Copy preserve the complete project suffix and the drawing fo
   assert.equal(suggestedProjectName('Imported.xml', ...drawing, false), 'Imported.diacraft');
   assert.equal(suggestedProjectName(null, ...drawing, false), 'DiaCraft.diacraft');
 });
+
+test('browser project receives the public workspace identity only', async () => {
+  const {browserProjectIdentity} = await import('../assembly/viewer/binary-studio.mjs');
+  for (const kind of ['registered','anonymous']) {
+    const result = browserProjectIdentity({kind,name:'Test',sub:'subject',sid:'session',other:'private'});
+    assert.deepEqual(result,{kind,displayName:'Test',owner:'subject'});
+    assert(Object.isFrozen(result));
+  }
+});

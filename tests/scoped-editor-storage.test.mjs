@@ -14,7 +14,7 @@ function open({owner,id='1',guest=false,local,session,temporary}) {
     name:JSON.stringify({owner,guest,document:id}), parent:{}, frameElement:{webosGuestStorage:temporary},
     localStorage:local, sessionStorage:session, indexedDB:{cmp(){},open:name=>name},
   };
-  vm.runInNewContext(setup,{window,document:{documentElement:{dataset:{editor:'sewing-pattern-drafter'}}}});
+  vm.runInNewContext(setup,{window,crypto,Blob,atob,btoa,TextEncoder,TextDecoder,document:{documentElement:{dataset:{editor:'sewing-pattern-drafter'}}}});
   return window;
 }
 
@@ -40,4 +40,60 @@ test('a guest can reopen a vault in the same session and leaves both browser sto
   assert.deepEqual(Object.keys(backing.local),[]);assert.deepEqual(Object.keys(backing.session),[]);
   assert.equal(open({...options,temporary:{local:new Map(),session:new Map()}}).localStorage.length,0);
   assert.equal(open({...backing,owner:'account-a'}).localStorage.getItem('novel'),null);
+});
+
+test('JSON project rejects bad imports before replacement and acknowledges the captured edit',async () => {
+  const window=open({owner:'review',local:new Storage(),session:new Storage()});
+  let change;
+  window.mountJsonProject({app:'example',version:1,async prepare(doc) {
+    if(doc && !Array.isArray(doc.rows)) throw Error('Invalid rows');
+    return {activate(fn){change=fn;},snapshot(){return {rows:[]};}};
+  }});
+  const project=window.webosProject;
+  await project.startSession({kind:'guest'});
+  const first=project.project_identity();
+  change();
+  const snapshot=await project.project_snapshot();
+  change();
+  assert.equal(project.project_saved(snapshot.revision),false);
+  for(const source of ['{}','{"app":"example","version":1}']) {
+    await assert.rejects(project.open_project('example',new TextEncoder().encode(source)),/Invalid/);
+    assert.equal(project.project_identity(),first);
+    assert.equal(project.project_dirty(),true);
+  }
+  await project.open_project('example',snapshot.bytes);
+  assert.equal(project.project_identity(),first);
+  assert.equal(project.project_dirty(),false);
+});
+
+test('attached files round trip exact binary content and reject missing, changed or extra bytes', async()=>{
+  const {projectAttachments:codec}=open({owner:'owner',local:new Storage(),session:new Storage()});
+  const refs=[{path:'docs/receipt',size:3,type:'text/plain'}];
+  const blob=new Blob([new Uint8Array([0,200,255])]);
+  const packed=await codec.pack(refs,()=>blob);
+  assert.deepEqual(new Uint8Array(await codec.unpack(refs,packed).get(refs[0].path).arrayBuffer()),new Uint8Array([0,200,255]));
+  assert.throws(()=>codec.unpack(refs,{}),/Invalid/);
+  assert.throws(()=>codec.unpack(refs,{'docs/receipt':'YQ=='}),/Invalid/);
+  assert.throws(()=>codec.unpack([],packed),/Invalid/);
+  await assert.rejects(codec.pack(refs,()=>null),/Missing/);
+});
+
+test('candidate native frames isolate temporary storage and preserve the active document on import failure',async()=>{
+  const frames=[];
+  const window={name:'{"owner":"account","document":"1"}',parent:{},indexedDB:{cmp(){}},localStorage:new Storage(),sessionStorage:new Storage()};
+  const document={documentElement:{dataset:{editor:'timer'}},createElement:()=>({dataset:{},contentWindow:{},remove(){this.removed=true;}}),
+    body:{append(frame){frames.push(frame);if(frames.length!==3)frame.initializeProjectStorage(frame.contentWindow);
+      frame.contentWindow.prepareWebOSProject=async(doc)=>{if(doc?.invalid)throw Error('Invalid file');return {activate(){},snapshot(){return {};} };};frame.onload();}}};
+  vm.runInNewContext(setup,{window,document,crypto,Blob,TextEncoder,TextDecoder,atob,btoa});
+  window.mountFramedJsonProject({app:'timer',version:1,url:'native.html'});
+  await window.webosProject.startSession({owner:'account'});
+  const active=frames[0];active.contentWindow.localStorage.setItem('work','hours');
+  assert.equal(active.hidden,false);
+  await assert.rejects(window.webosProject.open_project('other',new TextEncoder().encode('{"app":"timer","version":1,"invalid":true}')),/Invalid/);
+  assert.equal(frames[1].removed,true);assert.equal(active.removed,undefined);
+  assert.equal(frames[1].contentWindow.localStorage.getItem('work'),null);
+  assert.equal(active.contentWindow.localStorage.getItem('work'),'hours');
+  assert.equal(active.contentWindow.sessionStorage.length,0);
+  await assert.rejects(window.webosProject.open_project('missing-setup',new TextEncoder().encode('{"app":"timer","version":1}')),/storage did not initialize/);
+  assert.equal(frames[2].removed,true);
 });

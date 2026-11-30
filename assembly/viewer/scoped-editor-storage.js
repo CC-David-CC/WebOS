@@ -52,3 +52,104 @@
     }},
   });
 })();
+
+// JSON projects use the same Files acknowledgement protocol as binary editors.
+// Each app prepares and validates its own model before replacing the open one.
+window.mountJsonProject = function ({app, version, prepare}) {
+  let current, identity, session, revision = 0, saved = 0;
+  async function open(bytes) {
+    let payload = null;
+    if (bytes) {
+      try {
+        payload = JSON.parse(new TextDecoder('utf-8', {fatal:true}).decode(bytes));
+        if (payload?.app !== app || payload.version !== version) throw Error();
+      } catch { throw Error('Invalid ' + app + ' project.'); }
+    }
+    const id = payload?.projectId ?? crypto.randomUUID();
+    if (typeof id !== 'string' || !id) throw Error('Invalid project identifier.');
+    const next = await prepare(payload, session);
+    const changed = () => { if (current === next) revision++; };
+    current?.dispose?.();
+    current = next;
+    identity = id;
+    revision++;
+    saved = revision;
+    next.activate(changed);
+  }
+  window.webosProject = {
+    workspace_ready: () => true,
+    async startSession(value) { session = value; await open(null); },
+    async open_project(name, bytes) { await open(bytes); return true; },
+    project_identity: () => identity,
+    project_dirty: () => revision !== saved,
+    async project_snapshot() {
+      const stamp = revision, projectId = identity;
+      const data = await current.snapshot();
+      return {revision:String(stamp), bytes:new TextEncoder().encode(JSON.stringify({...data, app, version, projectId}))};
+    },
+    project_saved(value) { saved = Number(value); return revision === saved; },
+    take_file_request: () => null,
+  };
+};
+
+// App models supply their own list of live attachment references. Named blobs
+// travel in the project file and never enter a separate browser-wide vault.
+window.projectAttachments = {
+  async pack(refs, read) {
+    const files=Object.create(null);
+    for (const ref of refs) {
+      if(Object.hasOwn(files,ref.path)) continue;
+      const blob=await read(ref.path);
+      if(!blob || blob.size!==ref.size) throw Error('Missing project attachment.');
+      const bytes=new Uint8Array(await blob.arrayBuffer());
+      let binary='';
+      for(let i=0;i<bytes.length;i+=8192) binary+=String.fromCharCode(...bytes.subarray(i,i+8192));
+      files[ref.path]=btoa(binary);
+    }
+    return files;
+  },
+  unpack(refs,files={}) {
+    const blobs=new Map();
+    for (const ref of refs) {
+      if(typeof ref?.path!=='string' || !ref.path || !Object.hasOwn(files,ref.path) ||
+          typeof files[ref.path]!=='string' || !Number.isSafeInteger(ref.size) || ref.size<0) {
+        throw Error('Invalid project attachment reference.');
+      }
+      const encoded=files[ref.path],binary=atob(encoded);
+      if(btoa(binary)!==encoded || binary.length!==ref.size) throw Error('Invalid project attachment bytes.');
+      blobs.set(ref.path,new Blob([Uint8Array.from(binary,c=>c.charCodeAt(0))],{type:ref.type||''}));
+    }
+    if(blobs.size!==Object.keys(files).length) throw Error('Invalid unreferenced attachment.');
+    return blobs;
+  },
+};
+
+// Native editors with module-level stores get a fresh browsing context for
+// each candidate file. A rejected import leaves the displayed frame alive.
+window.mountFramedJsonProject = function({app,version,url}){
+  function memoryStorage(){
+    const items=new Map();
+    return {get length(){return items.size;},key:i=>[...items.keys()][i]??null,
+      getItem:k=>items.get(String(k))??null,setItem:(k,v)=>items.set(String(k),String(v)),
+      removeItem:k=>items.delete(String(k)),clear:()=>items.clear()};
+  }
+  window.mountJsonProject({app,version,async prepare(doc,identity){
+    const frame=document.createElement('iframe');
+    frame.hidden=true;frame.title=app+' workspace';frame.dataset.nativeProject='';
+    let initializedWindow;
+    frame.initializeProjectStorage=child=>{
+      if(child!==frame.contentWindow)throw Error('Invalid native frame.');
+      Object.defineProperties(child,{localStorage:{value:memoryStorage()},sessionStorage:{value:memoryStorage()},indexedDB:{value:undefined}});
+      initializedWindow=child;
+    };
+    const ready=new Promise((resolve,reject)=>{frame.onload=resolve;frame.onerror=()=>reject(Error('Could not load '+app));});
+    frame.src=url;document.body.append(frame);
+    try{
+      await ready;
+      if (initializedWindow !== frame.contentWindow) throw Error('Native project storage did not initialize.');
+      const native=await frame.contentWindow.prepareWebOSProject(doc,identity,window.projectAttachments);
+      return {activate(change){frame.hidden=false;native.activate(change);},
+        snapshot:()=>native.snapshot(),dispose(){native.dispose?.();frame.remove();}};
+    }catch(error){frame.remove();throw error;}
+  }});
+};

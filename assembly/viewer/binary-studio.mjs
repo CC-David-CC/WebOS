@@ -5,6 +5,10 @@ function create(tag, properties) {
   return Object.assign(document.createElement(tag), properties);
 }
 
+export function browserProjectIdentity(session) {
+  return Object.freeze({kind:session.kind, displayName:session.name, owner:session.sub});
+}
+
 export function suggestedProjectName(path, name, extension, saveExtensions, copy) {
   const suggested = path?.split('/').at(-1);
   const suffix = suggested && saveExtensions.find(ext => suggested.toLowerCase().endsWith(ext));
@@ -12,7 +16,7 @@ export function suggestedProjectName(path, name, extension, saveExtensions, copy
   return stem + (copy ? ' copy' : '') + (suffix ? suggested.slice(-suffix.length) : extension);
 }
 
-export function mountBinaryStudio(host, {name, extension, openExtensions, imports, mime = 'application/octet-stream', openInNewWindow, multipleProjects = false, fileExport, sourceArchive, scopedStorage = false, nativeURL = "./native/index.html?webos", saveExtensions = [extension]}) {
+export function mountBinaryStudio(host, {name, extension, openExtensions, imports, mime = 'application/octet-stream', openInNewWindow, multipleProjects = false, fileExport, sourceArchive, scopedStorage = false, browserSession = false, nativeURL = "./native/index.html?webos", saveExtensions = [extension]}) {
   const session = host.session();
   const owner = host.storage.workspaceOwner();
   const controller = new AbortController();
@@ -284,13 +288,17 @@ export function mountBinaryStudio(host, {name, extension, openExtensions, import
     const deadline = performance.now() + 90000;
     while (performance.now() < deadline) {
       check();
-      bridge = view.contentWindow?.wasmBindings;
+      bridge = browserSession ? view.contentWindow?.webosProject : view.contentWindow?.wasmBindings;
       if (bridge?.workspace_ready()) break;
       const error = view.contentDocument?.querySelector('[data-start-error]');
       if (error) throw Error(error.textContent);
       await new Promise(resolve => setTimeout(resolve, 100));
     }
     if (!bridge?.workspace_ready()) throw Error(name + ' took too long to start.');
+    if (browserSession) {
+      await bridge.startSession(browserProjectIdentity(session.public),check);
+      check();
+    }
     project = bridge.project_identity();
     unregister = context.registerFileWriter?.(async () => {
       if (pending) await pending;

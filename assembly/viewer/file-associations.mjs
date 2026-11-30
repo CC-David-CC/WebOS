@@ -70,6 +70,27 @@ export function accountFileOpenChoices(path) {
 export function accountFileApp(path, sourceApp, data) {
   if(sourceApp==='files'){
     if (/[.]ifc$/i.test(path)) return 'bimcraft';
+    if (path.toLowerCase().endsWith('.accountingbook')) return 'accounting';
+    if (path.toLowerCase().endsWith('.expensebook')) return 'expenses';
+    if (path.toLowerCase().endsWith('.invoicebook')) return 'invoicing';
+    if (path.toLowerCase().endsWith('.contractbook')) return 'contracts';
+    if (path.toLowerCase().endsWith('.helpdesk')) return 'help-desk';
+    if (path.toLowerCase().endsWith('.crmpipeline')) return 'crm';
+    if (path.toLowerCase().endsWith('.stockroom')) return 'inventory';
+    if (path.toLowerCase().endsWith('.timesheet')) return 'time-tracking';
+    if (path.toLowerCase().endsWith('.posregister')) return 'point-of-sale';
+    if (path.toLowerCase().endsWith('.captable')) return 'cap-table';
+    if (path.toLowerCase().endsWith('.fieldservice')) return 'field-service';
+    if (path.toLowerCase().endsWith('.legalcase')) return 'legal-case-management';
+    if (path.toLowerCase().endsWith('.childcare')) return 'childcare';
+    if (path.toLowerCase().endsWith('.propertymgmt')) return 'property-management';
+    if (path.toLowerCase().endsWith('.assetregister')) return 'asset-register';
+    if (path.toLowerCase().endsWith('.fleet')) return 'fleet';
+    if (path.toLowerCase().endsWith('.shifts')) return 'shifts';
+    if (path.toLowerCase().endsWith('.hiring')) return 'hiring';
+    if (path.toLowerCase().endsWith('.workspacewiki')) return 'workspace-wiki';
+    if (path.toLowerCase().endsWith('.survey')) return 'surveys';
+    if (/[.]records$/i.test(path)) return 'records';
     if (/[.]projectcraft$/i.test(path)) return 'projectcraft';
     if (isMcraftPackage(path) && isMetricCraftPackage(data)) return 'metriccraft';
     if (spiceNetlist.test(path)) return 'circuit-lab';

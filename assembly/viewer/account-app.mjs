@@ -7,7 +7,7 @@ import {pdfcraftRecovery} from './pdfcraft-recovery.mjs';
 import {accountFileApp,accountFileOpenChoices,isFpgaSource,isMcraftPackage,isTextCraftSource} from './file-associations.mjs';
 
 const restoredOfficeApps = new Set(['document-editor','spreadsheet','data-explorer']);
-const appSpecificFileOpeners = new Set(['bimcraft','align','pro-wave','oxiguitar','circuit-lab','pico-simulator','esp32sim','riscv-rust','projectcraft','metriccraft','gcode-preview','opencadstudio','sewing-pattern-drafter','prosecraft','chiralcraft','fashioncraft','clothcraft','fontcraft','diacraft']);
+const appSpecificFileOpeners = new Set(['bimcraft','accounting','expenses','invoicing','contracts','help-desk','crm','inventory','time-tracking','point-of-sale','cap-table','field-service','legal-case-management','childcare','property-management','asset-register','fleet','shifts','hiring','workspace-wiki','surveys','records','align','pro-wave','oxiguitar','circuit-lab','pico-simulator','esp32sim','riscv-rust','projectcraft','metriccraft','gcode-preview','opencadstudio','sewing-pattern-drafter','prosecraft','chiralcraft','fashioncraft','clothcraft','fontcraft','diacraft']);
 
 function gridCell(args, write) {
   return args && typeof args === 'object' && !Array.isArray(args) &&
@@ -101,7 +101,7 @@ export function mountAccountApp(mount, host, kind, officeRecovery = null, appAge
       if (target === 'bimcraft' && !window.CODI_VIEWER_PROFILE?.apps.includes(target)) target = 'text';
       if (!file.openWith && target === 'clothcraft' && !window.CODI_VIEWER_PROFILE?.apps.includes(target) &&
           openChoices(file.path).some(choice => choice.id === 'fashioncraft')) target = 'fashioncraft';
-      if (['sewing-pattern-drafter','prosecraft','chiralcraft','fashioncraft','fontcraft','diacraft'].includes(target) &&
+      if (['records','accounting','expenses','invoicing','contracts','help-desk','crm','inventory','time-tracking','point-of-sale','cap-table','field-service','legal-case-management','childcare','property-management','asset-register','fleet','shifts','hiring','workspace-wiki','surveys','sewing-pattern-drafter','prosecraft','chiralcraft','fashioncraft','fontcraft','diacraft'].includes(target) &&
           !window.CODI_VIEWER_PROFILE?.apps.includes(target)) throw Error('The editor for this file is unavailable. Use Download to keep a copy.');
       if (restoredOfficeApps.has(target) || target==='pdf-viewer' || target==='pico-simulator' || target==='gcode-preview') {
         if (!window.CODI_VIEWER_PROFILE?.apps.includes(target)) throw Error('The editor for this file is unavailable. Use Download to keep a copy.');

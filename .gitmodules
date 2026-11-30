@@ -580,3 +580,87 @@
 [submodule "bimcraft"]
 	path = apps/bimcraft
 	url = ../bimcraft.git
+[submodule "records"]
+	path = apps/records
+	url = ../records.git
+	branch = webos/integration
+[submodule "surveys"]
+	path = apps/surveys
+	url = ../surveys.git
+	branch = webos/integration
+[submodule "workspace-wiki"]
+	path = apps/workspace-wiki
+	url = ../workspace-wiki.git
+	branch = webos/integration
+[submodule "asset-register"]
+	path = apps/asset-register
+	url = ../asset-register.git
+	branch = webos/integration
+[submodule "hiring"]
+	path = apps/hiring
+	url = ../hiring.git
+	branch = webos/integration
+[submodule "shifts"]
+	path = apps/shifts
+	url = ../shifts.git
+	branch = webos/integration
+[submodule "fleet"]
+	path = apps/fleet
+	url = ../fleet.git
+	branch = webos/integration
+[submodule "property-management"]
+	path = apps/property-management
+	url = ../property-management.git
+	branch = webos/integration
+[submodule "childcare"]
+	path = apps/childcare
+	url = ../childcare.git
+	branch = webos/integration
+[submodule "legal-case-management"]
+	path = apps/legal-case-management
+	url = ../legal-case-management.git
+	branch = webos/integration
+[submodule "field-service"]
+	path = apps/field-service
+	url = ../field-service.git
+	branch = webos/integration
+[submodule "cap-table"]
+	path = apps/cap-table
+	url = ../cap-table.git
+	branch = webos/integration
+[submodule "point-of-sale"]
+	path = apps/point-of-sale
+	url = ../point-of-sale.git
+	branch = webos/integration
+[submodule "time-tracking"]
+	path = apps/time-tracking
+	url = ../time-tracking.git
+	branch = webos/integration
+[submodule "inventory"]
+	path = apps/inventory
+	url = ../inventory.git
+	branch = webos/integration
+[submodule "crm"]
+	path = apps/crm
+	url = ../crm.git
+	branch = webos/integration
+[submodule "help-desk"]
+	path = apps/help-desk
+	url = ../help-desk.git
+	branch = webos/integration
+[submodule "contracts"]
+	path = apps/contracts
+	url = ../contracts.git
+	branch = webos/integration
+[submodule "invoicing"]
+	path = apps/invoicing
+	url = ../invoicing.git
+	branch = webos/integration
+[submodule "expenses"]
+	path = apps/expenses
+	url = ../expenses.git
+	branch = webos/integration
+[submodule "accounting"]
+	path = apps/accounting
+	url = ../accounting.git
+	branch = webos/integration

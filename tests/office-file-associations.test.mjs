@@ -183,3 +183,109 @@ test('editable IFC has a distinct Files route alongside the existing CAD and dia
     assert.equal(accountFileApp(path, 'files'), app);
   }
 });
+
+test('Records uses its own project extension in Files', () => {
+  assert.equal(accountFileApp('Documents/Base.RECORDS','files'),'records');
+  assert.equal(accountFileApp('Base.records.json','files'),'text');
+  assert.equal(accountFileApp('table.csv','files'),'text');
+});
+
+test('Surveys project routing', () => {
+  assert.equal(accountFileApp('Document.SURVEY', 'files'), 'surveys');
+  assert.equal(accountFileApp('Document.survey.txt', 'files'), 'text');
+});
+
+test('Workspace Wiki project routing', () => {
+  assert.equal(accountFileApp('Document.WORKSPACEWIKI', 'files'), 'workspace-wiki');
+  assert.equal(accountFileApp('Document.workspacewiki.txt', 'files'), 'text');
+});
+
+test('Hiring project routing', () => {
+  assert.equal(accountFileApp('Document.HIRING', 'files'), 'hiring');
+  assert.equal(accountFileApp('Document.hiring.txt', 'files'), 'text');
+});
+
+test('Shifts project routing', () => {
+  assert.equal(accountFileApp('Document.SHIFTS', 'files'), 'shifts');
+  assert.equal(accountFileApp('Document.shifts.txt', 'files'), 'text');
+});
+
+test('Fleet project routing', () => {
+  assert.equal(accountFileApp('Document.FLEET', 'files'), 'fleet');
+  assert.equal(accountFileApp('Document.fleet.txt', 'files'), 'text');
+});
+
+test('Asset Register project routing', () => {
+  assert.equal(accountFileApp('Document.ASSETREGISTER', 'files'), 'asset-register');
+  assert.equal(accountFileApp('Document.assetregister.txt', 'files'), 'text');
+});
+
+test('Property Management project routing', () => {
+  assert.equal(accountFileApp('Document.PROPERTYMGMT', 'files'), 'property-management');
+  assert.equal(accountFileApp('Document.propertymgmt.txt', 'files'), 'text');
+});
+
+test('Childcare project routing', () => {
+  assert.equal(accountFileApp('Document.CHILDCARE', 'files'), 'childcare');
+  assert.equal(accountFileApp('Document.childcare.txt', 'files'), 'text');
+});
+
+test('Legal Case Management project routing', () => {
+  assert.equal(accountFileApp('Document.LEGALCASE', 'files'), 'legal-case-management');
+  assert.equal(accountFileApp('Document.legalcase.txt', 'files'), 'text');
+});
+
+test('Field Service project routing', () => {
+  assert.equal(accountFileApp('Document.FIELDSERVICE', 'files'), 'field-service');
+  assert.equal(accountFileApp('Document.fieldservice.txt', 'files'), 'text');
+});
+
+test('Cap Table project routing', () => {
+  assert.equal(accountFileApp('Document.CAPTABLE', 'files'), 'cap-table');
+  assert.equal(accountFileApp('Document.captable.txt', 'files'), 'text');
+});
+
+test('Point of Sale project routing', () => {
+  assert.equal(accountFileApp('Document.POSREGISTER', 'files'), 'point-of-sale');
+  assert.equal(accountFileApp('Document.posregister.txt', 'files'), 'text');
+});
+
+test('Time Tracking project routing', () => {
+  assert.equal(accountFileApp('Document.TIMESHEET', 'files'), 'time-tracking');
+  assert.equal(accountFileApp('Document.timesheet.txt', 'files'), 'text');
+});
+
+test('Inventory project routing', () => {
+  assert.equal(accountFileApp('Document.STOCKROOM', 'files'), 'inventory');
+  assert.equal(accountFileApp('Document.stockroom.txt', 'files'), 'text');
+});
+
+test('CRM project routing', () => {
+  assert.equal(accountFileApp('Document.CRMPIPELINE', 'files'), 'crm');
+  assert.equal(accountFileApp('Document.crmpipeline.txt', 'files'), 'text');
+});
+
+test('Help Desk project routing', () => {
+  assert.equal(accountFileApp('Document.HELPDESK', 'files'), 'help-desk');
+  assert.equal(accountFileApp('Document.helpdesk.txt', 'files'), 'text');
+});
+
+test('Contracts project routing', () => {
+  assert.equal(accountFileApp('Document.CONTRACTBOOK', 'files'), 'contracts');
+  assert.equal(accountFileApp('Document.contractbook.txt', 'files'), 'text');
+});
+
+test('Invoicing project routing', () => {
+  assert.equal(accountFileApp('Document.INVOICEBOOK', 'files'), 'invoicing');
+  assert.equal(accountFileApp('Document.invoicebook.txt', 'files'), 'text');
+});
+
+test('Expenses project routing', () => {
+  assert.equal(accountFileApp('Document.EXPENSEBOOK', 'files'), 'expenses');
+  assert.equal(accountFileApp('Document.expensebook.txt', 'files'), 'text');
+});
+
+test('Accounting project routing', () => {
+  assert.equal(accountFileApp('Document.ACCOUNTINGBOOK', 'files'), 'accounting');
+  assert.equal(accountFileApp('Document.accountingbook.txt', 'files'), 'text');
+});
