@@ -1,4 +1,6 @@
 import concurrent.futures
+import json
+import os
 import sqlite3
 import sys
 from pathlib import Path
@@ -112,51 +114,86 @@ class QueueTest(unittest.TestCase):
             ledger.initialize(treasury)
             ledger.grant(treasury, 'test', user, 1)
 
-            class Interrupted:
-                def reserve(self, *args):
-                    ledger.reserve(*args)
-                    raise sqlite3.OperationalError('test after reserve commit')
+            self.check_interrupted_payment(folder, user, request, ledger, lambda: ledger.statement(user))
 
-            jobs = Jobs(folder, lambda _: self.fail('Unconfirmed admission ran'), ledger=Interrupted(), billing='enabled')
-            try:
-                with self.assertRaises(sqlite3.OperationalError):
-                    jobs.submit(user, 'request', request_id=request)
-                self.assertEqual(jobs.status(user, request)['state'], 'reserving')
-                self.assertEqual(ledger.statement(user)['held'], '1')
-            finally:
-                jobs.close()
-                jobs.thread.join(5)
+    @unittest.skipUnless(os.getenv('WEBOS_TEST_COMPUTE_SERVICE'), 'requires a synthetic paid queue')
+    def test_postgres_payment_recovers_after_worker_restart(self):
+        from cryptography.hazmat.primitives.asymmetric import ec
+        from webos_accounts import Config, jose
+        from webos_accounts.postgres import PostgresAccountsService
+        from webos_ledger.postgres import PostgresLedgerGateway
+        from types import SimpleNamespace
 
-            class InterruptedSettlement:
-                reserve = staticmethod(ledger.reserve)
+        origin = os.environ['WEBOS_TEST_ORIGIN']
+        self.assertTrue(origin.startswith('http://127.0.0.1:'))
+        issuer = PostgresAccountsService(
+            Config(Path(os.environ['WEBOS_TEST_ISSUER_DIR']), Path(os.environ['WEBOS_TEST_PUBLIC_DIR']), origin=origin),
+            pg_service=os.environ['WEBOS_TEST_DIRECTORY_SERVICE'],
+        )
+        gateway = PostgresLedgerGateway(
+            os.environ['WEBOS_TEST_LEDGER_SERVICE'], origin, jose.thumbprint(issuer.jwk),
+            compute_service=os.environ['WEBOS_TEST_COMPUTE_SERVICE'],
+        )
+        with open(os.environ['WEBOS_TEST_LEDGER_OWNER']) as credentials:
+            operator = json.load(credentials)
+        key = jose.public_jwk(ec.generate_private_key(ec.SECP256R1()))
+        identity = issuer.enter(dict(operation='signin', username=operator['username'], password=operator['password']),
+                                key, '/api/v1/auth')['identity']
+        principal = SimpleNamespace(**identity)
+        def statement():
+            return gateway.dispatch(principal, {'resource': 'ledger', 'operation': 'statement'})
+        with TemporaryDirectory() as folder:
+            self.check_interrupted_payment(folder, principal.sub, str(uuid.uuid4()), gateway.ledger, statement)
 
-                def settle(self, *args):
-                    ledger.settle(*args)
-                    raise sqlite3.OperationalError('test after settlement commit')
+    def check_interrupted_payment(self, folder, user, request, ledger, statement):
+        starting_held = int(statement()['held'])
+        starting_balance = int(statement()['balance'])
+        class Interrupted:
+            def reserve(self, *args):
+                ledger.reserve(*args)
+                raise sqlite3.OperationalError('test after reserve commit')
 
-            calls = []
-            def render(data):
-                calls.append(data)
-                return {'text': 'answer'}
+        jobs = Jobs(folder, lambda _: self.fail('Unconfirmed admission ran'), ledger=Interrupted(), billing='enabled')
+        try:
+            with self.assertRaises(sqlite3.OperationalError):
+                jobs.submit(user, 'request', request_id=request)
+            self.assertEqual(jobs.status(user, request)['state'], 'reserving')
+            self.assertEqual(int(statement()['held']), starting_held + 1)
+        finally:
+            jobs.close()
+            jobs.thread.join(5)
 
-            jobs = Jobs(folder, render, ledger=InterruptedSettlement(), billing='paused')
-            try:
-                self.wait_for(jobs, user, request, 'settling')
-                deadline = time.monotonic() + 5
-                while ledger.statement(user)['held'] != '0':
-                    self.assertLess(time.monotonic(), deadline)
-                    time.sleep(.01)
-            finally:
-                jobs.close()
-                jobs.thread.join(5)
-            jobs = Jobs(folder, lambda _: self.fail('Recovered work ran again'), ledger=ledger, billing='paused')
-            try:
-                self.assertEqual(self.wait_for(jobs, user, request, 'done')['payment'], 'charged')
-                self.assertEqual(calls, ['request'])
-                self.assertEqual(sum(entry['delta'] == '-1' for entry in ledger.statement(user)['entries']), 1)
-            finally:
-                jobs.close()
-                jobs.thread.join(5)
+        class InterruptedSettlement:
+            reserve = staticmethod(ledger.reserve)
+
+            def settle(self, *args):
+                ledger.settle(*args)
+                raise sqlite3.OperationalError('test after settlement commit')
+
+        calls = []
+        def render(data):
+            calls.append(data)
+            return {'text': 'answer'}
+
+        jobs = Jobs(folder, render, ledger=InterruptedSettlement(), billing='paused')
+        try:
+            self.wait_for(jobs, user, request, 'settling')
+            deadline = time.monotonic() + 5
+            while int(statement()['held']) != starting_held:
+                self.assertLess(time.monotonic(), deadline)
+                time.sleep(.01)
+        finally:
+            jobs.close()
+            jobs.thread.join(5)
+        jobs = Jobs(folder, lambda _: self.fail('Recovered work ran again'), ledger=ledger, billing='paused')
+        try:
+            self.assertEqual(self.wait_for(jobs, user, request, 'done')['payment'], 'charged')
+            self.assertEqual(calls, ['request'])
+            self.assertEqual(sum(entry['reference'] == 'gpu:' + request and entry['delta'] == '-1' for entry in statement()['entries']), 1)
+        finally:
+            jobs.close()
+            jobs.thread.join(5)
+        self.assertEqual(int(statement()['balance']), starting_balance - 1)
 
     def test_request_replay_survives_result_expiry_and_restart(self):
         with TemporaryDirectory() as folder:

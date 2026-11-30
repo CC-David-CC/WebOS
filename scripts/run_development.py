@@ -52,7 +52,10 @@ def monitor_for(origin, accounts):
     return PATH, monitor
 
 
-def ledger_for(directory, accounts, postgres_service=None):
+def ledger_for(directory, accounts, postgres_service=None, compute_service=None):
+    billing = os.environ.get('WEBOS_GPU_BILLING', 'legacy')
+    if compute_service and (not postgres_service or billing == 'legacy'):
+        raise ValueError('A compute credit service requires a PostgreSQL ledger and paid queue')
     if os.environ.get('WEBOS_LEDGER') != '1':
         return None
     if postgres_service:
@@ -60,10 +63,12 @@ def ledger_for(directory, accounts, postgres_service=None):
         from webos_ledger.postgres import PostgresLedgerGateway
         if (directory / 'ledger').exists():
             raise ValueError('Use the SQL gateway volume paired with the migrated ledger')
-        if os.environ.get('WEBOS_GPU_BILLING','legacy') != 'legacy' or os.environ.get('WEBOS_CREDIT_RENEWAL') == '1':
-            raise ValueError('The configured billing workers require their ledger migration')
+        if billing != 'legacy' and not compute_service:
+            raise ValueError('Configure a separate PostgreSQL compute credit service')
+        if os.environ.get('WEBOS_CREDIT_RENEWAL') == '1':
+            raise ValueError('Account renewal requires its PostgreSQL lifecycle migration')
         return PostgresLedgerGateway(postgres_service, accounts.c.origin, jose.thumbprint(accounts.jwk),
-                                     transfers=os.environ.get('WEBOS_LEDGER_TRANSFERS') == '1')
+                                     transfers=os.environ.get('WEBOS_LEDGER_TRANSFERS') == '1', compute_service=compute_service)
     from webos_ledger import Ledger
     from webos_ledger.gateway import LedgerGateway
 
@@ -106,7 +111,7 @@ def renewal_schedule(timer):
     return {'active': 'scheduled', 'inactive': 'paused'}.get(properties.get('ActiveState'), 'unavailable')
 
 
-def compute_gateway_type(directory, monitor, chat=None, mail=None, management=None, mail_control=None, ledger=None, contracts=None, property_maintenance=None):
+def compute_gateway_type(directory, monitor, chat=None, mail=None, management=None, mail_control=None, ledger=None, contracts=None, property_maintenance=None, *, accounts=None):
     render_enabled = bool(os.environ.get('WEBOS_IMAGE_RENDER_COMMAND'))
     text_enabled = bool(os.environ.get('WEBOS_TEXT_RENDER_COMMAND'))
     monitor_enabled = os.environ.get('WEBOS_GPU_MONITOR') == '1'
@@ -189,30 +194,38 @@ def compute_gateway_type(directory, monitor, chat=None, mail=None, management=No
             if resource=='gpu-monitor' and self.fleet and op=='snapshot' and set(request)=={'operation','resource'}:
                 return self.fleet.snapshot()
             if self.jobs:
-                if billing != 'legacy' and not ledger.active_session(principal.sub, principal.sid):
-                    raise web.HTTPForbidden(text='Sign in again to use compute.')
-                try:
-                    if resource=='compute' and op=='compute-status' and set(request)=={'operation','resource','job'} and isinstance(request['job'],str):
-                        try:
-                            return self.jobs.status(principal.sub,request['job'])
-                        except Denied:
-                            raise web.HTTPNotFound(text='Job unavailable.') from None
-                    if resource=='compute' and op=='compute-price' and set(request)=={'operation','resource','kind'} and isinstance(request['kind'],str):
-                        quote = self.jobs.quote(principal.sub, request['kind'])
-                        if billing != 'legacy' and ledger.account_timing:
-                            timing = ledger.account_timing(principal.sub)
-                            if not timing['retained']:
-                                quote['renewalPrice'] = str(timing['renewalPrice'])
-                        return quote
-                    image = resource == 'image-studio' and op == 'image-render' and render_enabled
-                    text = resource == 'gpu-text' and op == 'text-render' and text_enabled
-                    if image or text:
-                        payload = {k:v for k,v in request.items() if k not in ('operation','resource','requestId')}
-                        (validate_image if image else validate_text)(payload)
-                        return self.jobs.submit(principal.sub, payload, request_id=request.get('requestId'),
-                                                kind='image' if image else 'llm')
-                except ComputeUnavailable as exc:
-                    raise web.HTTPServiceUnavailable(text=str(exc)) from None
+                if billing != 'legacy':
+                    from webos_accounts.directory import registered_directory
+                    with registered_directory(accounts) as users:
+                        if not users.active_session(principal.sub, principal.sid):
+                            raise web.HTTPForbidden(text='Sign in again to use compute.')
+                        return self._dispatch_job(principal, request, resource, op)
+                return self._dispatch_job(principal, request, resource, op)
+            raise Denied('Compute operation unavailable')
+
+        def _dispatch_job(self, principal, request, resource, op):
+            try:
+                if resource=='compute' and op=='compute-status' and set(request)=={'operation','resource','job'} and isinstance(request['job'],str):
+                    try:
+                        return self.jobs.status(principal.sub,request['job'])
+                    except Denied:
+                        raise web.HTTPNotFound(text='Job unavailable.') from None
+                if resource=='compute' and op=='compute-price' and set(request)=={'operation','resource','kind'} and isinstance(request['kind'],str):
+                    quote = self.jobs.quote(principal.sub, request['kind'])
+                    if billing != 'legacy' and ledger.account_timing:
+                        timing = ledger.account_timing(principal.sub)
+                        if not timing['retained']:
+                            quote['renewalPrice'] = str(timing['renewalPrice'])
+                    return quote
+                image = resource == 'image-studio' and op == 'image-render' and render_enabled
+                text = resource == 'gpu-text' and op == 'text-render' and text_enabled
+                if image or text:
+                    payload = {k:v for k,v in request.items() if k not in ('operation','resource','requestId')}
+                    (validate_image if image else validate_text)(payload)
+                    return self.jobs.submit(principal.sub, payload, request_id=request.get('requestId'),
+                                            kind='image' if image else 'llm')
+            except ComputeUnavailable as exc:
+                raise web.HTTPServiceUnavailable(text=str(exc)) from None
             raise Denied('Compute operation unavailable')
 
     return ComputeGateway
@@ -243,7 +256,7 @@ def private_directory(path):
     return path
 
 
-async def create_application(public_root, private_root, origin, *, account_transfers=8, shared_transfers=16, agent_operations=False, guest_network_policy=None, postgres_service=None, postgres_issuer_dir=None, postgres_management_service=None, postgres_ledger_service=None, postgres_homes_service=None, postgres_file_tree=False, postgres_admission=False):
+async def create_application(public_root, private_root, origin, *, account_transfers=8, shared_transfers=16, agent_operations=False, guest_network_policy=None, postgres_service=None, postgres_issuer_dir=None, postgres_management_service=None, postgres_ledger_service=None, postgres_compute_credit_service=None, postgres_homes_service=None, postgres_file_tree=False, postgres_admission=False):
     if type(account_transfers) is not int or not 1 <= account_transfers <= 8 or type(shared_transfers) is not int or not account_transfers <= shared_transfers <= 32:
         raise ValueError('Bounded account/shared transfer limits required')
     origin = validate_origin(origin)
@@ -373,7 +386,7 @@ async def create_application(public_root, private_root, origin, *, account_trans
             if not new and metadata.get('creditLedger','sqlite') != expected:
                 raise ValueError('Gateway volume requires its accepted credit ledger backend')
             metadata['creditLedger'] = expected
-        ledger = ledger_for(private_root, accounts, postgres_ledger_service)
+        ledger = ledger_for(private_root, accounts, postgres_ledger_service, postgres_compute_credit_service)
         if os.environ.get('WEBOS_CREDIT_RENEWAL') == '1':
             if ledger is None:
                 raise ValueError('Credit renewal requires the Ledger service')
@@ -472,7 +485,7 @@ async def create_application(public_root, private_root, origin, *, account_trans
             load_app('webos_property_backend', 'property-management')
             from webos_property_backend import dispatch as property_maintenance
         gateway_type = compute_gateway_type(private_root, monitor, chat, mail, management, mail_control,
-                                            ledger, contracts, property_maintenance)
+                                            ledger, contracts, property_maintenance, accounts=accounts)
         gateway = gateway_type(store, accounts.config()['identity'], quotas=quotas, max_requests_per_minute=4096, **gateway_options)
         app = web.Application(client_max_size=192 * 1024 * 1024)
         install_weather(app)
@@ -589,7 +602,8 @@ async def run(args):
                                        guest_network_policy=args.guest_network_policy, postgres_service=args.postgres_service,
                                        postgres_issuer_dir=args.postgres_issuer_dir,
                                        postgres_management_service=args.postgres_management_service,
-                                       postgres_ledger_service=args.postgres_ledger_service, postgres_homes_service=args.postgres_homes_service, postgres_file_tree=args.postgres_file_tree,
+                                       postgres_ledger_service=args.postgres_ledger_service, postgres_compute_credit_service=args.postgres_compute_credit_service,
+                                       postgres_homes_service=args.postgres_homes_service, postgres_file_tree=args.postgres_file_tree,
                                        postgres_admission=args.postgres_admission)
         runner = web.AppRunner(app, access_log=None); await runner.setup()
         await web.SockSite(runner, sock).start()
@@ -618,6 +632,7 @@ if __name__ == '__main__':
     parser.add_argument('--postgres-admission', action='store_true', help='Use the PostgreSQL challenge, spent-grant and transfer-quota store')
     parser.add_argument('--postgres-file-tree', action='store_true', help='Serve names, revisions and exact file bytes from PostgreSQL')
     parser.add_argument('--postgres-homes-service', help='Scoped libpq service for personal Files ownership and permissions')
+    parser.add_argument('--postgres-compute-credit-service', help='Scoped libpq service for paid compute jobs')
     parser.add_argument('--postgres-ledger-service', help='Scoped libpq service for the accepted credit ledger')
     parser.add_argument('--postgres-service', help='Use a provisioned libpq service for registered identity')
     parser.add_argument('--postgres-issuer-dir', type=Path, help='Owned private key directory bound to the PostgreSQL registry')
