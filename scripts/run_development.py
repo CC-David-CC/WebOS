@@ -238,7 +238,7 @@ def private_directory(path):
     return path
 
 
-async def create_application(public_root, private_root, origin, *, account_transfers=8, shared_transfers=16, agent_operations=False, guest_network_policy=None):
+async def create_application(public_root, private_root, origin, *, account_transfers=8, shared_transfers=16, agent_operations=False, guest_network_policy=None, postgres_service=None, postgres_issuer_dir=None):
     if type(account_transfers) is not int or not 1 <= account_transfers <= 8 or type(shared_transfers) is not int or not account_transfers <= shared_transfers <= 32:
         raise ValueError('Bounded account/shared transfer limits required')
     origin = validate_origin(origin)
@@ -260,6 +260,31 @@ async def create_application(public_root, private_root, origin, *, account_trans
         raise ValueError('Public assets and private account state must be disjoint')
     if not (public_root / 'index.html').is_file() or any(p.is_symlink() for p in (public_root, *public_root.parents)):
         raise ValueError('Direct built public asset root with index.html required')
+    issuer_type = AccountsService
+    issuer_options = {}
+    identity_root = private_root / 'identity'
+    registry = 'sqlite'
+    if (postgres_service is None) != (postgres_issuer_dir is None):
+        raise ValueError('PostgreSQL requires both its libpq service and bound issuer directory')
+    if postgres_service is not None:
+        from webos_accounts.postgres import PostgresAccountsService
+        identity_root = private_directory(postgres_issuer_dir)
+        for other in (source_root, public_root, private_root):
+            if identity_root.is_relative_to(other) or other.is_relative_to(identity_root):
+                raise ValueError('Use a separately provisioned private PostgreSQL issuer directory')
+        if (identity_root / 'accounts.sqlite3').exists():
+            raise ValueError('The PostgreSQL issuer directory must contain only its retained key material')
+        sqlite_consumers = [name for name in (
+            'WEBOS_LEDGER', 'WEBOS_ACCOUNT_MANAGEMENT', 'WEBOS_REGISTERED_CHAT',
+            'WEBOS_CREDIT_RENEWAL', 'WEBOS_MAILCRAFT_MANAGED_POLICY', 'WEBOS_MAILCRAFT_SSO'
+        ) if os.environ.get(name) == '1']
+        if os.environ.get('WEBOS_REMOTE_DESKTOP_PROFILE'):
+            sqlite_consumers.append('WEBOS_REMOTE_DESKTOP_PROFILE')
+        if sqlite_consumers:
+            raise ValueError('Account consumers still require SQLite: ' + ', '.join(sqlite_consumers))
+        issuer_type = PostgresAccountsService
+        issuer_options['pg_service'] = postgres_service
+        registry = 'postgresql'
     new = not private_root.exists()
     if new:
         private_root.mkdir(mode=0o700)
@@ -273,19 +298,22 @@ async def create_application(public_root, private_root, origin, *, account_trans
             if marker.is_symlink() or not marker.is_file():
                 raise ValueError('Unknown or incomplete development state; preserve it for review')
             metadata = json.loads(marker.read_text())
+            if metadata.get('accountRegistry', 'sqlite') != registry:
+                raise ValueError('Retained gateway state requires its original account registry')
             if metadata.get('schema') != 'webos-development-state/2' or metadata.get('status') != 'ready' or metadata.get('origin') != origin:
                 raise ValueError('Unsupported or incomplete development state')
         else:
-            metadata = {'schema': 'webos-development-state/2', 'status': 'initializing', 'instanceId': str(uuid.uuid4()), 'origin': origin}
+            metadata = {'schema': 'webos-development-state/2', 'status': 'initializing', 'instanceId': str(uuid.uuid4()), 'origin': origin, 'accountRegistry': registry}
             marker.write_text(json.dumps(metadata) + '\n'); marker.chmod(0o600)
-        for name in ('identity', 'storage-state', 'account-files'):
+        folders = ('storage-state', 'account-files') if postgres_service else ('identity', 'storage-state', 'account-files')
+        for name in folders:
             folder = private_root / name
             if new:
                 folder.mkdir(mode=0o700)
             private_directory(folder)
         credit_lifetime = None
 
-        class DevelopmentAccounts(AccountsService):
+        class DevelopmentAccounts(issuer_type):
             def account(self, data):
                 # The registration trigger also protects issuer entry points outside this gateway.
                 import sqlite3
@@ -315,7 +343,13 @@ async def create_application(public_root, private_root, origin, *, account_trans
                     from webos_ledger.ledger import SIGNUP_AMOUNT
                     value['codiCoin'] = {'signupAmount': str(SIGNUP_AMOUNT)}
                 return value
-        accounts = DevelopmentAccounts(Config(private_root / 'identity', public_root, origin=origin, rate_per_minute=1000))
+        accounts = DevelopmentAccounts(Config(identity_root, public_root, origin=origin, rate_per_minute=1000), **issuer_options)
+        if registry == 'postgresql':
+            from webos_accounts import jose
+            thumbprint = jose.thumbprint(accounts.jwk)
+            if not new and metadata.get('issuerThumbprint') != thumbprint:
+                raise ValueError('Retained gateway state belongs to a different account issuer')
+            metadata['issuerThumbprint'] = thumbprint
         ledger = ledger_for(private_root, accounts)
         if os.environ.get('WEBOS_CREDIT_RENEWAL') == '1':
             if ledger is None:
@@ -486,7 +520,8 @@ async def run(args):
     try:
         app = await create_application(args.public_root, args.private_root, origin, account_transfers=args.account_transfers,
                                        shared_transfers=args.shared_transfers, agent_operations=args.agent_operations,
-                                       guest_network_policy=args.guest_network_policy)
+                                       guest_network_policy=args.guest_network_policy, postgres_service=args.postgres_service,
+                                       postgres_issuer_dir=args.postgres_issuer_dir)
         runner = web.AppRunner(app, access_log=None); await runner.setup()
         await web.SockSite(runner, sock).start()
         print(json.dumps({'origin': origin, 'scope': 'development-only'}), flush=True)
@@ -511,4 +546,6 @@ if __name__ == '__main__':
     parser.add_argument('--shared-transfers', type=int, default=16, help='Concurrent file transfers across the test service (account limit–32)')
     parser.add_argument('--agent-operations', action='store_true', help='Enable scoped operation grants for direct loopback testing')
     parser.add_argument('--guest-network-policy', type=Path, help='Protected egress policy for the optional guest worker')
+    parser.add_argument('--postgres-service', help='Use a provisioned libpq service for registered identity')
+    parser.add_argument('--postgres-issuer-dir', type=Path, help='Owned private key directory bound to the PostgreSQL registry')
     asyncio.run(run(parser.parse_args()))
