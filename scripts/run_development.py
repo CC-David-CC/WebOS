@@ -517,13 +517,14 @@ async def create_application(public_root, private_root, origin, *, account_trans
                 raise ValueError('Lease reviews require PostgreSQL Files, identity and admission')
             load_app('webos_contracts_backend', 'contracts')
             from webos_contracts_backend import dispatch as contracts
-        native_projects = contract_books = accounting_delivery = False
+        native_projects = contract_books = accounting_delivery = records_projects = False
         if postgres_admission:
             with store.connection() as db:
-                native_projects, contract_books, accounting_delivery = db.execute("""
+                native_projects, contract_books, accounting_delivery, records_projects = db.execute("""
                     SELECT to_regprocedure('webos_property.open_native(text[],uuid,bigint)') IS NOT NULL,
                            to_regprocedure('webos_contracts.open_book(text[],uuid,bigint)') IS NOT NULL,
-                           to_regprocedure('webos_accounting.advance()') IS NOT NULL
+                           to_regprocedure('webos_accounting.advance()') IS NOT NULL,
+                           to_regprocedure('webos_records.open_native(text[],uuid,bigint)') IS NOT NULL
                 """).fetchone()
         if os.environ.get('WEBOS_PROPERTY_PROJECTS') == '1' and not native_projects:
             raise ValueError('Native Property Management requires its PostgreSQL Files migrations')
@@ -546,6 +547,10 @@ async def create_application(public_root, private_root, origin, *, account_trans
             project_readers.append(read_accounting_book)
             posting_delivery = PostingDelivery(store)
             store.on_project_activity = posting_delivery.notify
+        if records_projects:
+            load_app('webos_records_backend', 'records')
+            from webos_records_backend import read_native_project as read_records_base
+            project_readers.append(read_records_base)
         if project_readers:
             def read_registered_project(db, names, item, ordinal):
                 for reader in project_readers:

@@ -138,6 +138,7 @@ def main():
             ('contracts', 'webos_contracts_backend'),
             ('accounting', 'webos_accounting_backend'),
             ('property-management', 'webos_property_backend'),
+            ('records', 'webos_records_backend'),
             ('webos-chat', 'webos_chat_backend'),
         ):
             component = 'apps/' + app
