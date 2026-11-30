@@ -11,10 +11,8 @@ import re
 import signal
 import socket
 import stat
-import sqlite3
 import subprocess
 import sys
-from contextlib import closing
 from importlib.util import module_from_spec, spec_from_file_location
 import uuid
 from urllib.parse import urlsplit
@@ -60,35 +58,27 @@ def ledger_for(directory, accounts):
     from webos_ledger import Ledger
     from webos_ledger.gateway import LedgerGateway
 
-    def enabled_account(field, value):
-        # The field is selected by the two internal callbacks below.
-        with closing(sqlite3.connect(Path(accounts.db).as_uri() + '?mode=ro', uri=True)) as db:
-            row = db.execute(f'''SELECT subject FROM accounts JOIN account_policy USING(subject)
-                                WHERE {field}=? AND disabled=0''', (value,)).fetchone()
-        return row[0] if row is not None else None
+    from webos_accounts.directory import registered_directory
+    from webos_ledger import LedgerError
 
-    def active_session(subject, session):
-        with closing(sqlite3.connect(Path(accounts.db).as_uri() + '?mode=ro', uri=True)) as db:
-            return db.execute(
-                """SELECT 1 FROM registered_sessions s
-                   JOIN accounts a ON a.subject=json_extract(s.record,'$.sub')
-                   JOIN account_policy p USING(subject)
-                   WHERE a.subject=? AND p.disabled=0 AND s.deadline>?
-                     AND json_extract(s.record,'$.sid')=?
-                     AND json_extract(s.record,'$.kind')='registered'
-                     AND json_extract(s.record,'$.name')=a.username
-                     AND json_extract(s.record,'$._account_generation')=p.generation""",
-                (subject, accounts.now(), session),
-            ).fetchone() is not None
+    class AccountLedger:
+        account_timing = None
 
-    ledger = Ledger(directory / 'ledger')
-    transfers = os.environ.get('WEBOS_LEDGER_TRANSFERS') == '1'
-    if transfers:
-        ledger.install_transfers()
-    return LedgerGateway(ledger,
-                         lambda subject: enabled_account('subject', subject) == subject,
-                         active_session, find_recipient=lambda username: enabled_account('username', username),
-                         transfers=transfers)
+        def __init__(self):
+            self.ledger = Ledger(directory / 'ledger')
+            self.transfers = os.environ.get('WEBOS_LEDGER_TRANSFERS') == '1'
+            if self.transfers:
+                self.ledger.install_transfers()
+
+        def dispatch(self, principal, request):
+            if principal.kind != 'registered':
+                raise LedgerError('Sign in to use Ledger.')
+            with registered_directory(accounts) as users:
+                gateway = LedgerGateway(self.ledger, users.has_subject, users.active_session,
+                                        self.account_timing, users.subject_for_username, transfers=self.transfers)
+                return gateway.dispatch(principal, request)
+
+    return AccountLedger()
 
 
 def renewal_schedule(timer):
@@ -290,7 +280,7 @@ async def create_application(public_root, private_root, origin, *, account_trans
         if (identity_root / 'accounts.sqlite3').exists():
             raise ValueError('The PostgreSQL issuer directory must contain only its retained key material')
         sqlite_consumers = [name for name in (
-            'WEBOS_LEDGER', 'WEBOS_REGISTERED_CHAT',
+            'WEBOS_REGISTERED_CHAT',
             'WEBOS_CREDIT_RENEWAL', 'WEBOS_MAILCRAFT_MANAGED_POLICY', 'WEBOS_MAILCRAFT_SSO'
         ) if os.environ.get(name) == '1']
         if os.environ.get('WEBOS_REMOTE_DESKTOP_PROFILE'):

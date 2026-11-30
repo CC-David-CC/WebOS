@@ -119,7 +119,7 @@ def main():
     (out / 'run_development.py').write_bytes(server)
     owner = 'platform/accounts'
     management_pin = git('.', 'rev-parse', 'HEAD:' + owner).decode().strip()
-    for name in ('management.py', 'credit_lifetime.py'):
+    for name in ('management.py', 'credit_lifetime.py', 'directory.py'):
         module = 'webos_accounts/' + name
         (out / 'packages' / module).write_bytes(git(owner, 'show', management_pin + ':src/' + module))
     if args.pinned_components:
@@ -151,6 +151,12 @@ def main():
         target = out / 'packages/webos_ledger' / name
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(git(owner, 'show', ledger_pin + ':src/webos_ledger/' + name))
+    if args.pinned_components:
+        prefix = 'migrations/postgres'
+        for source in git(owner, 'ls-tree', '-r', '--name-only', ledger_pin, '--', prefix).decode().splitlines():
+            target = out / 'migrations/ledger' / Path(source).relative_to('migrations')
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(git(owner, 'show', ledger_pin + ':' + source))
     (out / 'account_management_http.py').write_bytes(git('.', 'show', 'HEAD:scripts/account_management_http.py'))
     # The reset timer imports the same operator as the detached mail lifecycle test.
     for name in ("policy", "subject_mailboxes"):
