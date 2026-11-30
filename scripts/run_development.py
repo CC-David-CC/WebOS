@@ -65,8 +65,6 @@ def ledger_for(directory, accounts, postgres_service=None, compute_service=None)
             raise ValueError('Use the SQL gateway volume paired with the migrated ledger')
         if billing != 'legacy' and not compute_service:
             raise ValueError('Configure a separate PostgreSQL compute credit service')
-        if os.environ.get('WEBOS_CREDIT_RENEWAL') == '1':
-            raise ValueError('Account renewal requires its PostgreSQL lifecycle migration')
         return PostgresLedgerGateway(postgres_service, accounts.c.origin, jose.thumbprint(accounts.jwk),
                                      transfers=os.environ.get('WEBOS_LEDGER_TRANSFERS') == '1', compute_service=compute_service)
     from webos_ledger import Ledger
@@ -309,7 +307,7 @@ async def create_application(public_root, private_root, origin, *, account_trans
             raise ValueError('The PostgreSQL issuer directory must contain only its retained key material')
         sqlite_consumers = [name for name in (
             'WEBOS_REGISTERED_CHAT',
-            'WEBOS_CREDIT_RENEWAL', 'WEBOS_MAILCRAFT_MANAGED_POLICY', 'WEBOS_MAILCRAFT_SSO'
+            'WEBOS_MAILCRAFT_MANAGED_POLICY', 'WEBOS_MAILCRAFT_SSO'
         ) if os.environ.get(name) == '1']
         if os.environ.get('WEBOS_REMOTE_DESKTOP_PROFILE'):
             sqlite_consumers.append('WEBOS_REMOTE_DESKTOP_PROFILE')
@@ -391,12 +389,22 @@ async def create_application(public_root, private_root, origin, *, account_trans
                 raise ValueError('Gateway volume requires its accepted credit ledger backend')
             metadata['creditLedger'] = expected
         ledger = ledger_for(private_root, accounts, postgres_ledger_service, postgres_compute_credit_service)
-        if os.environ.get('WEBOS_CREDIT_RENEWAL') == '1':
+        renew_credit = os.environ.get('WEBOS_CREDIT_RENEWAL') == '1'
+        if metadata.get('accountCreditRenewal') == 'postgresql' and not renew_credit:
+            raise ValueError('Gateway volume requires the accepted PostgreSQL account credit policy')
+        if renew_credit:
             if ledger is None:
                 raise ValueError('Credit renewal requires the Ledger service')
-            from webos_accounts.credit_lifetime import CreditLifetime
-            credit_lifetime = CreditLifetime(accounts.db, ledger.ledger, accounts.now)
-            credit_lifetime.install()
+            if postgres_service:
+                if not postgres_ledger_service:
+                    raise ValueError('Account renewal requires identity and credits in the same PostgreSQL database')
+                from webos_accounts.postgres_lifetime import PostgresCreditLifetime
+                credit_lifetime = PostgresCreditLifetime(accounts, ledger)
+                metadata.update(accountCreditRenewal='postgresql', creditPolicyDatabase=ledger.database[0])
+            else:
+                from webos_accounts.credit_lifetime import CreditLifetime
+                credit_lifetime = CreditLifetime(accounts.db, ledger.ledger, accounts.now)
+                credit_lifetime.install()
             renewal_timer = os.environ.get('WEBOS_CREDIT_RENEWAL_TIMER')
             if renewal_timer is not None and not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_.@-]*\.timer', renewal_timer):
                 raise ValueError('Invalid CodiCoin renewal timer name')

@@ -143,6 +143,7 @@ def main():
                 target = out / package / Path(source).relative_to('server')
                 target.parent.mkdir(parents=True, exist_ok=True)
                 target.write_bytes(git(component, 'show', pin + ':' + source))
+        (out / 'reset-test-accounts.py').write_bytes(git('.', 'show', 'HEAD:deploy/test-maintenance/reset-test-accounts.py'))
         (out / 'backend-requirements.lock').write_bytes(git('.', 'show', 'HEAD:deploy/backend-requirements.lock'))
     owner = 'platform/ledger'
     ledger_pin = git('.', 'rev-parse', 'HEAD:' + owner).decode().strip()

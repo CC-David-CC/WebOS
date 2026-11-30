@@ -336,6 +336,20 @@ def main():
     parser.add_argument("--cleanup-files", action="store_true")
     args = parser.parse_args()
     try:
+        marker_path = args.database.parent.parent / "development.json"
+        marker = {}
+        if marker_path.exists():
+            assert_private(marker_path, is_dir=False)
+            marker = json.loads(marker_path.read_text())
+        renewal_service = os.environ.get("WEBOS_POSTGRES_RENEWAL_SERVICE")
+        if renewal_service or marker.get("accountRegistry") == "postgresql":
+            if not renewal_service:
+                raise ValueError("Configure the PostgreSQL renewal maintenance service")
+            from webos_accounts.postgres_lifetime import run_maintenance
+            result = run_maintenance(renewal_service, marker, args.operation)
+            print(json.dumps(result))
+            incomplete = result["failed"] or result["deferred"] or result["pending_service_cleanup"]
+            return 75 if args.operation == "reset" and incomplete else 0
         retire_mailbox = None
         mail_control = None
         credit_lifetime = None

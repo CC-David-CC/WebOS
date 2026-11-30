@@ -19,10 +19,17 @@ base=${WEBOS_TEST_ROOT:?Set the installation root for this test site}
 driver=/usr/local/libexec/webos-ksu-test-maintenance/reset-test-accounts.py
 database="$base/private/account-state/identity/accounts.sqlite3"
 packages=${WEBOS_TEST_RESET_PACKAGES:-}
-if (( ${#args[@]} )) && [[ -n "$packages" ]]; then
+if [[ -n ${WEBOS_POSTGRES_RENEWAL_SERVICE:-} && -z "$packages" ]]; then
+    echo 'Configure the accepted PostgreSQL backend package path.' >&2
+    exit 78
+fi
+if [[ -n "$packages" ]] && { (( ${#args[@]} )) || [[ -n ${WEBOS_POSTGRES_RENEWAL_SERVICE:-} ]]; }; then
     if [[ ! "$packages" =~ ^/srv/webos-guest-network/releases/[0-9a-f]{64}/packages$ || ! -d "$packages" || -L "$packages" ]]; then
         echo 'Expected the installed WebOS backend packages.' >&2
         exit 78
+    fi
+    if [[ -n ${WEBOS_POSTGRES_RENEWAL_SERVICE:-} ]]; then
+        driver="${packages%/packages}/reset-test-accounts.py"
     fi
     exec "$base/environment/bin/python" -I -B -c \
         'import runpy, sys; from pathlib import Path; sys.path[:0] = [sys.argv[1], str(Path(sys.argv[1]).parent)]; sys.argv = sys.argv[2:]; runpy.run_path(sys.argv[0], run_name="__main__")' \
