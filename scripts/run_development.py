@@ -342,6 +342,7 @@ async def create_application(public_root, private_root, origin, *, account_trans
     private_directory(private_root)
     lock = os.open(private_root / '.development.lock', os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
     gateway = None
+    posting_delivery = None
     try:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         marker = private_root / 'development.json'
@@ -514,12 +515,13 @@ async def create_application(public_root, private_root, origin, *, account_trans
                 raise ValueError('Lease reviews require PostgreSQL Files, identity and admission')
             load_app('webos_contracts_backend', 'contracts')
             from webos_contracts_backend import dispatch as contracts
-        native_projects = contract_books = False
+        native_projects = contract_books = accounting_delivery = False
         if postgres_admission:
             with store.connection() as db:
-                native_projects, contract_books = db.execute("""
+                native_projects, contract_books, accounting_delivery = db.execute("""
                     SELECT to_regprocedure('webos_property.open_native(text[],uuid,bigint)') IS NOT NULL,
-                           to_regprocedure('webos_contracts.open_book(text[],uuid,bigint)') IS NOT NULL
+                           to_regprocedure('webos_contracts.open_book(text[],uuid,bigint)') IS NOT NULL,
+                           to_regprocedure('webos_accounting.advance()') IS NOT NULL
                 """).fetchone()
         if os.environ.get('WEBOS_PROPERTY_PROJECTS') == '1' and not native_projects:
             raise ValueError('Native Property Management requires its PostgreSQL Files migrations')
@@ -532,6 +534,12 @@ async def create_application(public_root, private_root, origin, *, account_trans
             load_app('webos_contracts_backend', 'contracts')
             from webos_contracts_backend import read_native_project as read_contract_book
             project_readers.append(read_contract_book)
+        if accounting_delivery:
+            load_app('webos_accounting_backend', 'accounting')
+            from webos_accounting_backend import PostingDelivery, read_native_project as read_accounting_book
+            project_readers.append(read_accounting_book)
+            posting_delivery = PostingDelivery(store)
+            store.on_project_activity = posting_delivery.notify
         if project_readers:
             def read_registered_project(db, names, item, ordinal):
                 for reader in project_readers:
@@ -648,6 +656,12 @@ async def create_application(public_root, private_root, origin, *, account_trans
                     await asyncio.to_thread(jobs.thread.join)
             finally:
                 os.close(lock)
+        if posting_delivery:
+            async def close_postings(_app):
+                posting_delivery.close()
+                await asyncio.to_thread(posting_delivery.thread.join)
+            app.on_shutdown.append(close_postings)
+            posting_delivery.thread.start()
         app.on_cleanup.append(release)
         return app
     except BaseException:

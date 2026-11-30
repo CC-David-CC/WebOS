@@ -136,6 +136,7 @@ def main():
             target.write_bytes(git('platform/storage', 'show', storage_pin + ':' + source))
         for app, package in (
             ('contracts', 'webos_contracts_backend'),
+            ('accounting', 'webos_accounting_backend'),
             ('property-management', 'webos_property_backend'),
             ('webos-chat', 'webos_chat_backend'),
         ):
