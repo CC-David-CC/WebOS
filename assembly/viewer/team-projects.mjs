@@ -9,7 +9,7 @@ function field(label, input) {
   return node;
 }
 
-export async function installTeamProjects(studio, context, signal, {id,extension}) {
+export async function installTeamProjects(studio, context, signal, {id,extension,teamProjectHint}) {
   function current() {
     if (signal.aborted || !context.valid()) throw new DOMException('The account session ended.','AbortError');
   }
@@ -32,6 +32,7 @@ export async function installTeamProjects(studio, context, signal, {id,extension
     dialog.style.cssText='width:min(36rem,90vw);max-height:85dvh;overflow:auto;overflow-wrap:anywhere';
     status.setAttribute('role','status');
     dialog.append(element('h2','Team projects'),element('p','Your WebOS account ID is '+context.owner),body,status,close);
+    if (teamProjectHint) body.before(element('p',teamProjectHint));
     studio.element.append(dialog);dialog.showModal();
     let busy=false, selectedBusiness;
     function end() {dialog.close();}
