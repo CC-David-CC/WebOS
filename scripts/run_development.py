@@ -514,16 +514,32 @@ async def create_application(public_root, private_root, origin, *, account_trans
                 raise ValueError('Lease reviews require PostgreSQL Files, identity and admission')
             load_app('webos_contracts_backend', 'contracts')
             from webos_contracts_backend import dispatch as contracts
-        native_projects = False
+        native_projects = contract_books = False
         if postgres_admission:
             with store.connection() as db:
-                native_projects, = db.execute("SELECT to_regprocedure('webos_property.open_native(text[],uuid,bigint)') IS NOT NULL").fetchone()
+                native_projects, contract_books = db.execute("""
+                    SELECT to_regprocedure('webos_property.open_native(text[],uuid,bigint)') IS NOT NULL,
+                           to_regprocedure('webos_contracts.open_book(text[],uuid,bigint)') IS NOT NULL
+                """).fetchone()
         if os.environ.get('WEBOS_PROPERTY_PROJECTS') == '1' and not native_projects:
             raise ValueError('Native Property Management requires its PostgreSQL Files migrations')
+        project_readers = []
         if native_projects:
             load_app('webos_property_backend', 'property-management')
             from webos_property_backend import read_native_project
-            store.native_project_reader = read_native_project
+            project_readers.append(read_native_project)
+        if contract_books:
+            load_app('webos_contracts_backend', 'contracts')
+            from webos_contracts_backend import read_native_project as read_contract_book
+            project_readers.append(read_contract_book)
+        if project_readers:
+            def read_registered_project(db, names, item, ordinal):
+                for reader in project_readers:
+                    model = reader(db, names, item, ordinal)
+                    if model is not None:
+                        return model
+                return None
+            store.native_project_reader = read_registered_project
         property_maintenance = None
         if os.environ.get('WEBOS_PROPERTY_MAINTENANCE') == '1':
             if not postgres_admission:
