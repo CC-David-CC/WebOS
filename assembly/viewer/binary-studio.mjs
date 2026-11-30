@@ -16,7 +16,7 @@ export function suggestedProjectName(path, name, extension, saveExtensions, copy
   return stem + (copy ? ' copy' : '') + (suffix ? suggested.slice(-suffix.length) : extension);
 }
 
-export function mountBinaryStudio(host, {name, extension, openExtensions, imports, mime = 'application/octet-stream', openInNewWindow, multipleProjects = false, fileExport, sourceArchive, scopedStorage = false, browserSession = false, nativeURL = "./native/index.html?webos", saveExtensions = [extension]}) {
+export function mountBinaryStudio(host, {name, extension, openExtensions, imports, mime = 'application/octet-stream', openInNewWindow, multipleProjects = false, fileExport, sourceArchive, savedProjectCommand, scopedStorage = false, browserSession = false, nativeURL = "./native/index.html?webos", saveExtensions = [extension]}) {
   const session = host.session();
   const owner = host.storage.workspaceOwner();
   const controller = new AbortController();
@@ -282,6 +282,35 @@ export function mountBinaryStudio(host, {name, extension, openExtensions, import
     bind(path, receipt.sha256, receipt.acceptedRevision);
     const clean = bridge.project_saved(snapshot.revision, fileName);
     notify('Saved ' + fileName + (clean ? '' : ' · New edits are unsaved'));
+  }
+
+  if (savedProjectCommand && session.public.kind === 'registered') {
+    view.runSavedProjectCommand = async values => {
+      check();
+      if (!initialized || pending) throw Error('Wait for the current Files operation.');
+      currentProject();
+      if (!binding?.acceptedRevision) return false;
+      const saved = binding;
+      pending = Promise.resolve().then(async () => {
+        check();
+        const receipt = await savedProjectCommand({files:context.files, path:saved.path,
+          acceptedRevision:saved.acceptedRevision, dirty:bridge.project_dirty(), signal}, values);
+        check();
+        if (receipt === null) return false;
+        if (typeof receipt !== 'string' || !receipt || binding !== saved || bridge.project_dirty()) {
+          throw Error('Reopen the file to see the accepted change. Your current edits are still here.');
+        }
+        await load(saved.path, null, receipt);
+        return true;
+      });
+      controls();
+      try {
+        return await pending;
+      } finally {
+        pending = null;
+        controls();
+      }
+    };
   }
 
   const ready = (async () => {
