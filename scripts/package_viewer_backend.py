@@ -133,7 +133,11 @@ def main():
             target = out / 'migrations/storage' / Path(source).relative_to('migrations')
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(git('platform/storage', 'show', storage_pin + ':' + source))
-        for app, package in [('contracts','webos_contracts_backend'), ('property-management','webos_property_backend')]:
+        for app, package in (
+            ('contracts', 'webos_contracts_backend'),
+            ('property-management', 'webos_property_backend'),
+            ('webos-chat', 'webos_chat_backend'),
+        ):
             component = 'apps/' + app
             pin = git('.', 'rev-parse', 'HEAD:' + component).decode().strip()
             versions[component] = pin
