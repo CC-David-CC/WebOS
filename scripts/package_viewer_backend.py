@@ -117,6 +117,7 @@ def main():
     server = git('.', 'show', 'HEAD:scripts/run_development.py')
     assert server == (ROOT / 'scripts/run_development.py').read_bytes()
     (out / 'run_development.py').write_bytes(server)
+    (out / 'app_previews.py').write_bytes(git('.', 'show', 'HEAD:scripts/app_previews.py'))
     owner = 'platform/accounts'
     management_pin = git('.', 'rev-parse', 'HEAD:' + owner).decode().strip()
     for name in ('management.py', 'credit_lifetime.py', 'directory.py'):

@@ -17,6 +17,7 @@ from importlib.util import module_from_spec, spec_from_file_location
 import uuid
 from urllib.parse import urlsplit
 from aiohttp import web
+from app_previews import ACTIVATE, AppPreviews, configured_apps
 from webos_weather import install as install_weather
 from webos_accounts import AccountsService, Config
 from webos_accounts.file_authority import FileAuthority
@@ -109,7 +110,7 @@ def renewal_schedule(timer):
     return {'active': 'scheduled', 'inactive': 'paused'}.get(properties.get('ActiveState'), 'unavailable')
 
 
-def compute_gateway_type(directory, monitor, chat=None, mail=None, management=None, mail_control=None, ledger=None, contracts=None, property_maintenance=None, *, accounts=None):
+def compute_gateway_type(directory, monitor, chat=None, mail=None, management=None, mail_control=None, ledger=None, contracts=None, property_maintenance=None, *, accounts=None, previews=None):
     render_enabled = bool(os.environ.get('WEBOS_IMAGE_RENDER_COMMAND'))
     text_enabled = bool(os.environ.get('WEBOS_TEXT_RENDER_COMMAND'))
     monitor_enabled = os.environ.get('WEBOS_GPU_MONITOR') == '1'
@@ -118,7 +119,7 @@ def compute_gateway_type(directory, monitor, chat=None, mail=None, management=No
         raise ValueError('GPU billing requires enabled or paused mode and an initialized Ledger')
     if text_enabled and billing == 'legacy':
         raise ValueError('The text worker requires an explicit GPU billing mode')
-    if not (monitor_enabled or render_enabled or text_enabled or monitor or chat or mail or management or ledger or contracts or property_maintenance):
+    if not (monitor_enabled or render_enabled or text_enabled or monitor or chat or mail or management or ledger or contracts or property_maintenance or previews):
         return FileGateway
     from webos_compute.jobs import ComputeUnavailable, Jobs
     from webos_storage.policy import Denied
@@ -151,6 +152,11 @@ def compute_gateway_type(directory, monitor, chat=None, mail=None, management=No
 
         def _dispatch(self,principal,request):
             resource = request.get('resource')
+            if previews and isinstance(resource, str):
+                if resource == 'app-previews':
+                    return previews.dispatch(principal, request)
+                if resource in previews.apps:
+                    previews.require(principal, resource)
             if resource == 'property-management' and property_maintenance is not None:
                 return property_maintenance(self.store, principal, request)
             if resource == 'contracts' and contracts is not None:
@@ -280,6 +286,9 @@ async def create_application(public_root, private_root, origin, *, account_trans
         raise ValueError('Public assets and private account state must be disjoint')
     if not (public_root / 'index.html').is_file() or any(p.is_symlink() for p in (public_root, *public_root.parents)):
         raise ValueError('Direct built public asset root with index.html required')
+    preview_apps = configured_apps(public_root, os.environ.get('WEBOS_ACCOUNT_CANARIES', ''))
+    if preview_apps and not postgres_admission:
+        raise ValueError('Designated-account previews require the PostgreSQL signed gateway')
     issuer_type = AccountsService
     issuer_options = {}
     identity_root = private_root / 'identity'
@@ -512,8 +521,13 @@ async def create_application(public_root, private_root, origin, *, account_trans
                 raise ValueError('Property maintenance requires PostgreSQL Files, identity and admission')
             load_app('webos_property_backend', 'property-management')
             from webos_property_backend import dispatch as property_maintenance
+        previews = AppPreviews(preview_apps, store, origin) if preview_apps else None
+        if previews:
+            with store.connection() as db:
+                if db.execute("SELECT has_function_privilege(current_user, 'webos_files.preview_available(text)', 'EXECUTE')").fetchone() != (True,):
+                    raise ValueError('The gateway requires the scoped app enrollment check')
         gateway_type = compute_gateway_type(private_root, monitor, chat, mail, management, mail_control,
-                                            ledger, contracts, property_maintenance, accounts=accounts)
+                                            ledger, contracts, property_maintenance, accounts=accounts, previews=previews)
         gateway = gateway_type(store, accounts.config()['identity'], quotas=quotas, max_requests_per_minute=4096, **gateway_options)
         app = web.Application(client_max_size=192 * 1024 * 1024)
         install_weather(app)
@@ -569,6 +583,8 @@ async def create_application(public_root, private_root, origin, *, account_trans
         if management:
             from account_management_http import install as install_account_management
             install_account_management(app, management, origin)
+        if previews:
+            app.router.add_post(ACTIVATE, previews.activate)
         app.router.add_route('*', '/api/{tail:.*}', account_request)
         app.router.add_get('/config.json', account_request)
         app.router.add_get('/.well-known/codi-issuer.json', account_request)
@@ -577,6 +593,8 @@ async def create_application(public_root, private_root, origin, *, account_trans
             name = request.match_info.get('tail') or 'index.html'
             if not re.fullmatch(r'(?:[A-Za-z0-9_@+-][A-Za-z0-9_@+.-]*/)*[A-Za-z0-9_@+-][A-Za-z0-9_@+.-]*', name):
                 raise web.HTTPNotFound()
+            if previews:
+                name = await previews.asset(request, name)
             current = public_root
             for part in name.split('/'):
                 current = current / part
@@ -592,7 +610,8 @@ async def create_application(public_root, private_root, origin, *, account_trans
                 csp = csp.replace("default-src 'self';", "default-src 'self'; media-src 'self' blob:;")
             if name == 'index.html':
                 csp = csp.replace("connect-src 'self'", "connect-src 'self' https://noaa-gfs-bdp-pds.s3.amazonaws.com https://noaa-gefs-pds.s3.amazonaws.com https://noaa-cfs-pds.s3.amazonaws.com https://data.ecmwf.int https://opengeo.ncep.noaa.gov https://nowcoast.noaa.gov https://mapservices.weather.noaa.gov https://gibs.earthdata.nasa.gov https://api.weather.gov https://tiles.openfreemap.org https://www.gdacs.org https://mesonet.agron.iastate.edu https://eonet.gsfc.nasa.gov").replace("img-src 'self' data: blob:", "img-src 'self' data: blob: https://radar.weather.gov https://opengeo.ncep.noaa.gov https://nowcoast.noaa.gov https://tiles.openfreemap.org https://gibs.earthdata.nasa.gov https://mapservices.weather.noaa.gov")
-            return web.FileResponse(current, headers={'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff',
+            preview_headers = {'Referrer-Policy': 'no-referrer'} if request.path.startswith('/app-previews/') else {}
+            return web.FileResponse(current, headers={**preview_headers, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff',
                 'Cross-Origin-Opener-Policy': 'same-origin', 'Cross-Origin-Embedder-Policy': 'require-corp',
                 'Content-Security-Policy': csp.replace("frame-src 'self'", "frame-src 'self' blob:") if name == 'wordcraft/index.html' else csp})
         app.router.add_get('/{tail:.*}', asset)

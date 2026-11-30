@@ -88,8 +88,8 @@ export function mountAccountApp(mount, host, kind, officeRecovery = null, appAge
       }
       return !!host.desktop.activateAccountFile({path: file.path, owner: context.owner});
     };
-    const openChoices = path => accountFileOpenChoices(path)
-      .filter(app=>window.CODI_VIEWER_PROFILE?.apps.includes(app.id));
+    const appAvailable = id => host.desktop.appAvailable?.(id) ?? window.CODI_VIEWER_PROFILE?.apps.includes(id);
+    const openChoices = path => accountFileOpenChoices(path).filter(app=>appAvailable(app.id));
     const openFile = async file => {
       if (!valid()) throw new DOMException('Account view closed.', 'AbortError');
       // A second Files instance may have opened it while this read waited.
@@ -98,6 +98,9 @@ export function mountAccountApp(mount, host, kind, officeRecovery = null, appAge
         throw Error('That app is unavailable for this file.');
       }
       let target = file.openWith ?? accountFileApp(file.path,kind,file.data);
+      if (window.CODI_VIEWER_PROFILE?.accountCanaries?.includes(target) && !appAvailable(target)) {
+        throw Error('This app preview is unavailable for your account. Use Download to keep a copy.');
+      }
       if (target === 'bimcraft' && !window.CODI_VIEWER_PROFILE?.apps.includes(target)) target = 'text';
       if (!file.openWith && target === 'clothcraft' && !window.CODI_VIEWER_PROFILE?.apps.includes(target) &&
           openChoices(file.path).some(choice => choice.id === 'fashioncraft')) target = 'fashioncraft';
