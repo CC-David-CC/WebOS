@@ -143,6 +143,8 @@ def main():
             versions[component] = pin
             sources = ['server/__init__.py', *git(component, 'ls-tree', '-r', '--name-only', pin,
                                                   '--', 'server/migrations').decode().splitlines()]
+            if app == 'webos-chat':
+                sources.append('server/postgres.py')
             for source in sources:
                 target = out / package / Path(source).relative_to('server')
                 target.parent.mkdir(parents=True, exist_ok=True)

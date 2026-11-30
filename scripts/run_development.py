@@ -258,7 +258,7 @@ def private_directory(path):
     return path
 
 
-async def create_application(public_root, private_root, origin, *, account_transfers=8, shared_transfers=16, agent_operations=False, guest_network_policy=None, postgres_service=None, postgres_issuer_dir=None, postgres_management_service=None, postgres_ledger_service=None, postgres_compute_credit_service=None, postgres_homes_service=None, postgres_file_tree=False, postgres_admission=False):
+async def create_application(public_root, private_root, origin, *, account_transfers=8, shared_transfers=16, agent_operations=False, guest_network_policy=None, postgres_service=None, postgres_issuer_dir=None, postgres_management_service=None, postgres_ledger_service=None, postgres_compute_credit_service=None, postgres_chat_service=None, postgres_homes_service=None, postgres_file_tree=False, postgres_admission=False):
     if type(account_transfers) is not int or not 1 <= account_transfers <= 8 or type(shared_transfers) is not int or not account_transfers <= shared_transfers <= 32:
         raise ValueError('Bounded account/shared transfer limits required')
     origin = validate_origin(origin)
@@ -295,7 +295,12 @@ async def create_application(public_root, private_root, origin, *, account_trans
         raise ValueError('PostgreSQL Files requires the PostgreSQL issuer')
     if postgres_management_service and not (postgres_service and manage_accounts):
         raise ValueError('PostgreSQL management requires the PostgreSQL issuer and enabled Account Management')
+    registered_chat = os.environ.get('WEBOS_REGISTERED_CHAT') == '1'
+    if postgres_chat_service and not (postgres_service and registered_chat):
+        raise ValueError('The PostgreSQL Chat service requires the PostgreSQL issuer and enabled Chat')
     if postgres_service is not None:
+        if registered_chat and not postgres_chat_service:
+            raise ValueError('Configure a separate PostgreSQL registered Chat service')
         if manage_accounts and not postgres_management_service:
             raise ValueError('Configure a separate PostgreSQL management service')
         from webos_accounts.postgres import PostgresAccountsService
@@ -306,7 +311,6 @@ async def create_application(public_root, private_root, origin, *, account_trans
         if (identity_root / 'accounts.sqlite3').exists():
             raise ValueError('The PostgreSQL issuer directory must contain only its retained key material')
         sqlite_consumers = [name for name in (
-            'WEBOS_REGISTERED_CHAT',
             'WEBOS_MAILCRAFT_MANAGED_POLICY', 'WEBOS_MAILCRAFT_SSO'
         ) if os.environ.get(name) == '1']
         if os.environ.get('WEBOS_REMOTE_DESKTOP_PROFILE'):
@@ -443,11 +447,23 @@ async def create_application(public_root, private_root, origin, *, account_trans
         quotas = quota_type(store, concurrent_uses=account_transfers, shared_concurrent_uses=shared_transfers)
         monitor_path, monitor = monitor_for(origin, accounts)
         chat = None
-        if os.environ.get('WEBOS_REGISTERED_CHAT') == '1':
+        if registered_chat:
             load_app('webos_chat_backend', 'webos-chat')
-            from webos_chat_backend.chat import ChatStore
             from webos_chat_backend.live import LiveChat, PATH as chat_stream
-            chat = LiveChat(ChatStore(private_root / 'chat-state', accounts.db), origin)
+            if postgres_chat_service:
+                from webos_chat_backend.postgres import PostgresChatStore
+                if (private_root / 'chat-state').exists() or (
+                    (private_root / 'chat-before-postgres').exists() and not metadata.get('registeredChatDigest')
+                ):
+                    raise ValueError('Activate the retained Chat snapshot before serving PostgreSQL Chat')
+                chat_store = PostgresChatStore(postgres_chat_service, accounts, metadata.get('registeredChatDigest'))
+                metadata['registeredChat'] = 'postgresql'
+            else:
+                from webos_chat_backend.chat import ChatStore
+                if metadata.get('registeredChat') == 'postgresql' or (private_root / 'chat-before-postgres').exists():
+                    raise ValueError('The gateway requires its PostgreSQL Chat backend')
+                chat_store = ChatStore(private_root / 'chat-state', accounts.db)
+            chat = LiveChat(chat_store, origin)
         mail = None
         mail_control = None
         if os.environ.get('WEBOS_MAILCRAFT_MANAGED_POLICY') == '1':
@@ -615,6 +631,7 @@ async def run(args):
                                        postgres_issuer_dir=args.postgres_issuer_dir,
                                        postgres_management_service=args.postgres_management_service,
                                        postgres_ledger_service=args.postgres_ledger_service, postgres_compute_credit_service=args.postgres_compute_credit_service,
+                                       postgres_chat_service=args.postgres_chat_service,
                                        postgres_homes_service=args.postgres_homes_service, postgres_file_tree=args.postgres_file_tree,
                                        postgres_admission=args.postgres_admission)
         runner = web.AppRunner(app, access_log=None); await runner.setup()
@@ -645,6 +662,7 @@ if __name__ == '__main__':
     parser.add_argument('--postgres-file-tree', action='store_true', help='Serve names, revisions and exact file bytes from PostgreSQL')
     parser.add_argument('--postgres-homes-service', help='Scoped libpq service for personal Files ownership and permissions')
     parser.add_argument('--postgres-compute-credit-service', help='Scoped libpq service for paid compute jobs')
+    parser.add_argument('--postgres-chat-service', help='Scoped libpq service for registered Chat')
     parser.add_argument('--postgres-ledger-service', help='Scoped libpq service for the accepted credit ledger')
     parser.add_argument('--postgres-service', help='Use a provisioned libpq service for registered identity')
     parser.add_argument('--postgres-issuer-dir', type=Path, help='Owned private key directory bound to the PostgreSQL registry')
