@@ -2,6 +2,7 @@
 
 import asyncio
 from base64 import urlsafe_b64encode
+from contextlib import contextmanager
 from hmac import digest
 import json
 import logging
@@ -40,6 +41,9 @@ class MailControl:
         self.auto_provision = self.provision_key is not None if auto_provision is None else auto_provision
         if self.auto_provision and self.provision_key is None:
             raise ValueError("Mailbox provisioning requires its credential key")
+
+    def transaction(self, write=True):
+        return transaction(self.database, write)
 
     def view(self, db, subject):
         requested = self.requested(db, subject)
@@ -168,13 +172,13 @@ class MailControl:
         apply(self.registry, desired, roles, current=previous,
               isolate_return_path=self.legacy_queue is not None)
         for sub, grants in claims.items():
-            db.execute("INSERT OR IGNORE INTO am_mail_projected VALUES(?)", (sub,))
+            db.execute("INSERT INTO am_mail_projected VALUES(?) ON CONFLICT(subject) DO NOTHING", (sub,))
             db.execute("DELETE FROM am_applied_mail WHERE subject=?", (sub,))
-            db.executemany("INSERT INTO am_applied_mail VALUES(?,?)",
-                           ((sub, setting) for setting in sorted(grants)))
+            for setting in sorted(grants):
+                db.execute("INSERT INTO am_applied_mail VALUES(?,?)", (sub, setting))
 
     def reconcile(self, *, force=False):
-        with transaction(self.database) as db:
+        with self.transaction() as db:
             if force or self.pending(db):
                 self.install(db, force=force)
 
@@ -186,7 +190,7 @@ class MailControl:
         return f"{name}@{DOMAIN}", urlsafe_b64encode(secret).decode().rstrip("=")
 
     def binding_details(self, subject):
-        with transaction(self.database, write=False) as db:
+        with self.transaction(write=False) as db:
             username, = db.execute("SELECT username FROM accounts WHERE subject=?", (subject,)).fetchone()
         login, password = self.credential(subject)
         return f"{username}@{DOMAIN}", password, login
@@ -207,11 +211,11 @@ class MailControl:
 
     def provision(self, subject):
         _, secret = self.credential(subject)
-        with transaction(self.database) as db:
+        with self.transaction() as db:
             if not self.eligible(db, subject):
                 return
-            db.execute("INSERT OR IGNORE INTO am_mail_creating VALUES(?)", (subject,))
-        with transaction(self.database) as db:
+            db.execute("INSERT INTO am_mail_creating VALUES(?) ON CONFLICT(subject) DO NOTHING", (subject,))
+        with self.transaction() as db:
             # The reset may have acquired the write lock between these transactions.
             if not self.eligible(db, subject):
                 return
@@ -247,7 +251,7 @@ class MailControl:
     def eligible(db, subject):
         return db.execute("""
             SELECT 1 FROM am_requested_mail JOIN account_policy USING(subject)
-            WHERE subject=? AND setting='mailbox' AND disabled=0
+            WHERE subject=? AND setting='mailbox' AND NOT disabled
               AND NOT EXISTS (SELECT 1 FROM am_mail_binding WHERE subject=?)
               AND NOT EXISTS (SELECT 1 FROM am_retiring WHERE subject=?)
         """, (subject, subject, subject)).fetchone() is not None
@@ -255,11 +259,11 @@ class MailControl:
     def provision_one_pending(self):
         if not self.auto_provision:
             return
-        with transaction(self.database, write=False) as db:
+        with self.transaction(write=False) as db:
             subjects = [row[0] for row in db.execute("""
                 SELECT a.subject FROM accounts a JOIN am_requested_mail m USING(subject)
                 JOIN account_policy USING(subject)
-                WHERE m.setting='mailbox' AND disabled=0
+                WHERE m.setting='mailbox' AND NOT disabled
                   AND NOT EXISTS (SELECT 1 FROM am_mail_binding WHERE subject=a.subject)
                   AND NOT EXISTS (SELECT 1 FROM am_retiring WHERE subject=a.subject)
                 ORDER BY a.created DESC, a.subject LIMIT 8
@@ -271,7 +275,7 @@ class MailControl:
                 logging.getLogger(__name__).warning("Mailbox provisioning will retry (%s)", type(error).__name__)
 
     def authorized_mailbox(self, subject, *, create=False):
-        with transaction(self.database, write=False) as db:
+        with self.transaction(write=False) as db:
             available = self.applied(db, subject)
             requested = "mailbox" in self.requested(db, subject)
             can_provision = self.auto_provision and self.eligible(db, subject)
@@ -310,12 +314,18 @@ class MailControl:
             return False
         return True
 
+    def maintain_policy(self):
+        self.try_reconcile()
+        self.provision_one_pending()
+
     async def retry_pending(self, _app):
         async def worker():
             while True:
                 await asyncio.sleep(5 if self.auto_provision else 20)
-                await asyncio.to_thread(self.try_reconcile)
-                await asyncio.to_thread(self.provision_one_pending)
+                try:
+                    await asyncio.to_thread(self.maintain_policy)
+                except (KeyError, OSError, sqlite3.Error, ValueError) as error:
+                    logging.getLogger(__name__).warning("Mail maintenance will retry (%s)", type(error).__name__)
 
         task = asyncio.create_task(worker())
         try:
@@ -367,7 +377,7 @@ class MailControl:
         db.execute("INSERT INTO am_applied_mail SELECT subject,name FROM am_mail_projected CROSS JOIN am_mail_setting")
 
     def initialize(self):
-        with transaction(self.database) as db:
+        with self.transaction() as db:
             existing = db.execute("SELECT 1 FROM sqlite_schema WHERE name='am_mail_projected'").fetchone()
             migrate_mail_projection(db)
             if self.provision_key is not None:
@@ -375,3 +385,69 @@ class MailControl:
             if not existing:
                 self.adopt_legacy(db)
         self.reconcile(force=True)
+
+
+class PostgresMailControl(MailControl):
+    def __init__(self, service, issuer, *args, **kwargs):
+        import secrets
+        super().__init__(None, *args, **kwargs)
+        self.service = service
+        with issuer.transaction() as authority, self.transaction() as db:
+            lock = secrets.randbits(62)
+            authority.execute("SELECT pg_advisory_xact_lock(%s::bigint)", (lock,))
+            if db.execute("SELECT pg_try_advisory_xact_lock(?::bigint)", (lock,)).fetchone()[0]:
+                raise ValueError("Mail control must share the issuer database")
+            if db.execute("""SELECT
+                has_table_privilege(current_user,'webos_management.am_mail_binding','INSERT')
+                AND NOT has_table_privilege(current_user,'webos_management.am_requested_mail','INSERT')
+                AND NOT has_schema_privilege(current_user,'webos_identity','USAGE')
+                AND NOT (SELECT rolsuper OR rolbypassrls FROM pg_roles WHERE rolname=current_user)
+            """).fetchone() != (True,):
+                raise ValueError("Use the restricted mail control service")
+
+    @contextmanager
+    def transaction(self, write=True):
+        import psycopg
+        from webos_accounts.postgres_management import ManagementQueries
+        try:
+            with psycopg.connect(service=self.service, connect_timeout=4,
+                                 options="-c search_path=pg_catalog,webos_mail,webos_management -c lock_timeout=4000 -c statement_timeout=15000") as db:
+                # Account management and scheduled retirement take this lock too.
+                db.execute("SELECT pg_advisory_xact_lock(4820,0)")
+                yield ManagementQueries(db)
+        except psycopg.Error as exc:
+            raise OSError("Mail policy database temporarily unavailable") from exc
+
+    def initialize(self):
+        # Migrations create these relations. The registry import accepts the
+        # original bindings, including applied projections with zero grants.
+        with self.transaction(False) as db:
+            db.execute("SELECT subject FROM am_mail_projected LIMIT 0")
+            db.execute("SELECT subject FROM webos_mail.pending_retirements() LIMIT 0")
+            domain = local_domain(self.registry)
+            known = dict(db.execute("SELECT subject,account_id FROM am_mail_binding"))
+            creating = {row[0] for row in db.execute("SELECT subject FROM am_mail_creating")}
+            for row in self.registry.get("Account", properties=["id","domainId","description","name"]):
+                description = row.get("description") or ""
+                if row["domainId"] != domain or not description.startswith("WebOS account "):
+                    continue
+                subject = description.removeprefix("WebOS account ")
+                if known.get(subject) != row["id"] and not (subject in creating and row["name"] == native_name(subject)):
+                    raise ValueError("Mailbox provider and accepted WebOS bindings differ")
+        self.reconcile(force=True)
+
+    def maintain_policy(self):
+        with self.transaction() as db:
+            subjects = [r[0] for r in db.execute("SELECT subject FROM webos_mail.pending_retirements()")]
+        for subject in subjects:
+            try:
+                with self.transaction() as db:
+                    row = db.execute("SELECT account_id,creating FROM webos_mail.pending_retirements() WHERE subject=?", (subject,)).fetchone()
+                    if row:
+                        account_id, creating = row
+                        if account_id or creating:
+                            self.retire(db, subject, account_id)
+                        db.execute("SELECT webos_mail.finish_retirement(?)", (subject,))
+            except (OSError, ValueError, KeyError) as error:
+                logging.getLogger(__name__).warning("Mailbox retirement will retry (%s)", type(error).__name__)
+        super().maintain_policy()

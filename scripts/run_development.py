@@ -34,6 +34,17 @@ def load_app(name, slug):
     sys.modules[name] = package
     spec.loader.exec_module(package)
 
+def relay_sessions(accounts):
+    if getattr(accounts, 'pg_service', None):
+        from webos_accounts.directory import registered_directory
+        def active(subject, sid):
+            with registered_directory(accounts) as directory:
+                return directory.active_session(subject, sid)
+        return active
+    from remote_desktop_backend.sessions import active_session
+    return lambda subject, sid: active_session(accounts, subject, sid)
+
+
 def monitor_for(origin, accounts):
     value = os.environ.get('WEBOS_REMOTE_DESKTOP_PROFILE')
     if value is None:
@@ -47,9 +58,7 @@ def monitor_for(origin, accounts):
         raise ValueError('Exact monitor profile required')
     load_app('remote_desktop_backend', 'remote-desktop')
     from remote_desktop_backend.relay import OwnerRelay, PATH
-    from remote_desktop_backend.sessions import active_session
-    monitor = OwnerRelay(origin, profile['owner'], profile['command'],
-                         lambda owner, sid: active_session(accounts, owner, sid))
+    monitor = OwnerRelay(origin, profile['owner'], profile['command'], relay_sessions(accounts))
     return PATH, monitor
 
 
@@ -264,7 +273,7 @@ def private_directory(path):
     return path
 
 
-async def create_application(public_root, private_root, origin, *, account_transfers=8, shared_transfers=16, agent_operations=False, guest_network_policy=None, postgres_service=None, postgres_issuer_dir=None, postgres_management_service=None, postgres_ledger_service=None, postgres_compute_credit_service=None, postgres_chat_service=None, postgres_homes_service=None, postgres_file_tree=False, postgres_admission=False):
+async def create_application(public_root, private_root, origin, *, account_transfers=8, shared_transfers=16, agent_operations=False, guest_network_policy=None, postgres_service=None, postgres_issuer_dir=None, postgres_management_service=None, postgres_ledger_service=None, postgres_compute_credit_service=None, postgres_chat_service=None, postgres_mail_service=None, postgres_homes_service=None, postgres_file_tree=False, postgres_admission=False):
     if type(account_transfers) is not int or not 1 <= account_transfers <= 8 or type(shared_transfers) is not int or not account_transfers <= shared_transfers <= 32:
         raise ValueError('Bounded account/shared transfer limits required')
     origin = validate_origin(origin)
@@ -305,6 +314,11 @@ async def create_application(public_root, private_root, origin, *, account_trans
     if postgres_management_service and not (postgres_service and manage_accounts):
         raise ValueError('PostgreSQL management requires the PostgreSQL issuer and enabled Account Management')
     registered_chat = os.environ.get('WEBOS_REGISTERED_CHAT') == '1'
+    managed_mail = os.environ.get('WEBOS_MAILCRAFT_MANAGED_POLICY') == '1'
+    if postgres_mail_service and not (postgres_service and managed_mail):
+        raise ValueError('PostgreSQL mail control requires a PostgreSQL issuer and managed mail policy')
+    if postgres_service and managed_mail and not postgres_mail_service:
+        raise ValueError('Configure the PostgreSQL mail control service')
     if postgres_chat_service and not (postgres_service and registered_chat):
         raise ValueError('The PostgreSQL Chat service requires the PostgreSQL issuer and enabled Chat')
     if postgres_service is not None:
@@ -319,13 +333,6 @@ async def create_application(public_root, private_root, origin, *, account_trans
                 raise ValueError('Use a separately provisioned private PostgreSQL issuer directory')
         if (identity_root / 'accounts.sqlite3').exists():
             raise ValueError('The PostgreSQL issuer directory must contain only its retained key material')
-        sqlite_consumers = [name for name in (
-            'WEBOS_MAILCRAFT_MANAGED_POLICY', 'WEBOS_MAILCRAFT_SSO'
-        ) if os.environ.get(name) == '1']
-        if os.environ.get('WEBOS_REMOTE_DESKTOP_PROFILE'):
-            sqlite_consumers.append('WEBOS_REMOTE_DESKTOP_PROFILE')
-        if sqlite_consumers:
-            raise ValueError('Account consumers still require SQLite: ' + ', '.join(sqlite_consumers))
         issuer_type = PostgresAccountsService
         issuer_options['pg_service'] = postgres_service
         registry = 'postgresql'
@@ -475,27 +482,29 @@ async def create_application(public_root, private_root, origin, *, account_trans
             chat = LiveChat(chat_store, origin)
         mail = None
         mail_control = None
-        if os.environ.get('WEBOS_MAILCRAFT_MANAGED_POLICY') == '1':
-            from mail_control import MailControl
+        if metadata.get('managedMail') == 'postgresql' and not postgres_mail_service:
+            raise ValueError('The retained volume requires its PostgreSQL mail control service')
+        if managed_mail:
+            from mail_control import MailControl, PostgresMailControl
             credential = Path(os.environ['CREDENTIALS_DIRECTORY']) / 'mail-lifecycle-operator'
             auto = os.environ.get('WEBOS_MAILCRAFT_AUTO_PROVISION') == '1'
             provision_key = credential.with_name('mail-provision-key')
-            mail_control = MailControl(
-                accounts.db, credential, provision_key if provision_key.exists() else None,
-                auto_provision=auto,
-                legacy_queue=os.environ.get('WEBOS_MAILCRAFT_LEGACY_QUEUE'),
-            )
+            key = provision_key if provision_key.exists() else None
+            options = dict(auto_provision=auto, legacy_queue=os.environ.get('WEBOS_MAILCRAFT_LEGACY_QUEUE'))
+            if postgres_mail_service:
+                mail_control = PostgresMailControl(postgres_mail_service, accounts, credential, key, **options)
+                metadata['managedMail'] = 'postgresql'
+            else:
+                mail_control = MailControl(accounts.db, credential, key, **options)
             await asyncio.to_thread(mail_control.initialize)
         if os.environ.get('WEBOS_MAILCRAFT_SSO') == '1':
             from mailcraft_sso import MailGateway
-            from remote_desktop_backend.sessions import active_session
             binding_file = Path(os.environ['CREDENTIALS_DIRECTORY']) / 'mailcraft-bindings'
-            mail = MailGateway(origin, binding_file, lambda subject, sid: active_session(accounts, subject, sid),
-                               control=mail_control)
+            mail = MailGateway(origin, binding_file, relay_sessions(accounts), control=mail_control)
         management = None
         if postgres_management_service:
             from webos_accounts.postgres_management import PostgresAccountManagement
-            management = PostgresAccountManagement(accounts, postgres_management_service)
+            management = PostgresAccountManagement(accounts, postgres_management_service, chat.store if chat else None, mail_control)
         elif manage_accounts:
             from webos_accounts.management import AccountManagement
             management = AccountManagement(accounts, chat.store if chat else None, mail_control)
@@ -651,6 +660,7 @@ async def run(args):
                                        postgres_management_service=args.postgres_management_service,
                                        postgres_ledger_service=args.postgres_ledger_service, postgres_compute_credit_service=args.postgres_compute_credit_service,
                                        postgres_chat_service=args.postgres_chat_service,
+                                       postgres_mail_service=args.postgres_mail_service,
                                        postgres_homes_service=args.postgres_homes_service, postgres_file_tree=args.postgres_file_tree,
                                        postgres_admission=args.postgres_admission)
         runner = web.AppRunner(app, access_log=None); await runner.setup()
@@ -682,6 +692,7 @@ if __name__ == '__main__':
     parser.add_argument('--postgres-homes-service', help='Scoped libpq service for personal Files ownership and permissions')
     parser.add_argument('--postgres-compute-credit-service', help='Scoped libpq service for paid compute jobs')
     parser.add_argument('--postgres-chat-service', help='Scoped libpq service for registered Chat')
+    parser.add_argument('--postgres-mail-service', help='Scoped libpq service for managed mailbox bindings and applied policy')
     parser.add_argument('--postgres-ledger-service', help='Scoped libpq service for the accepted credit ledger')
     parser.add_argument('--postgres-service', help='Use a provisioned libpq service for registered identity')
     parser.add_argument('--postgres-issuer-dir', type=Path, help='Owned private key directory bound to the PostgreSQL registry')
