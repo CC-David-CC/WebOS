@@ -238,7 +238,7 @@ def private_directory(path):
     return path
 
 
-async def create_application(public_root, private_root, origin, *, account_transfers=8, shared_transfers=16, agent_operations=False, guest_network_policy=None, postgres_service=None, postgres_issuer_dir=None, postgres_management_service=None, postgres_homes_service=None, postgres_file_tree=False):
+async def create_application(public_root, private_root, origin, *, account_transfers=8, shared_transfers=16, agent_operations=False, guest_network_policy=None, postgres_service=None, postgres_issuer_dir=None, postgres_management_service=None, postgres_homes_service=None, postgres_file_tree=False, postgres_admission=False):
     if type(account_transfers) is not int or not 1 <= account_transfers <= 8 or type(shared_transfers) is not int or not account_transfers <= shared_transfers <= 32:
         raise ValueError('Bounded account/shared transfer limits required')
     origin = validate_origin(origin)
@@ -267,6 +267,8 @@ async def create_application(public_root, private_root, origin, *, account_trans
     if (postgres_service is None) != (postgres_issuer_dir is None):
         raise ValueError('PostgreSQL requires both its libpq service and bound issuer directory')
     manage_accounts = os.environ.get('WEBOS_ACCOUNT_MANAGEMENT') == '1'
+    if postgres_admission and not postgres_file_tree:
+        raise ValueError('PostgreSQL gateway admission requires the PostgreSQL file tree')
     if postgres_file_tree and not postgres_homes_service:
         raise ValueError('PostgreSQL file revisions require the PostgreSQL home service')
     if postgres_homes_service and not postgres_service:
@@ -380,21 +382,28 @@ async def create_application(public_root, private_root, origin, *, account_trans
         if network is not None:
             authority = network.authority(accounts, authority)
         store_paths = (private_root / 'storage-state', private_root / 'account-files')
+        quota_type = Quotas
+        gateway_options = {}
         if postgres_homes_service:
             from webos_storage.postgres_homes import PostgresHomeStore
             personal_store = PostgresHomeStore
             if postgres_file_tree:
                 from webos_storage.postgres_tree import PostgresTreeStore
                 personal_store = PostgresTreeStore
+            if postgres_admission:
+                from webos_storage.postgres_admission import PostgresAdmissionStore, PostgresGatekeeper, PostgresQuotas
+                personal_store = PostgresAdmissionStore
+                quota_type = PostgresQuotas
+                gateway_options['gatekeeper_type'] = PostgresGatekeeper
             store = personal_store(*store_paths, issuer=accounts, service=postgres_homes_service,
                                       instance_id=metadata['instanceId'], new_volume=new, initial_folders=DEFAULT_ACCOUNT_FOLDERS)
         else:
             store = UserStore(*store_paths, initial_folders=DEFAULT_ACCOUNT_FOLDERS)
-        if new:
+        if new and not postgres_admission:
             # Only explicitly new development state is initialized. Retained
             # state is validated by FileGateway and never silently repaired.
             initialize_ledger(store); initialize_transfers(store)
-        quotas = Quotas(store, concurrent_uses=account_transfers, shared_concurrent_uses=shared_transfers)
+        quotas = quota_type(store, concurrent_uses=account_transfers, shared_concurrent_uses=shared_transfers)
         monitor_path, monitor = monitor_for(origin, accounts)
         chat = None
         if os.environ.get('WEBOS_REGISTERED_CHAT') == '1':
@@ -429,7 +438,7 @@ async def create_application(public_root, private_root, origin, *, account_trans
             from webos_accounts.management import AccountManagement
             management = AccountManagement(accounts, chat.store if chat else None, mail_control)
         gateway_type = compute_gateway_type(private_root, monitor, chat, mail, management, mail_control, ledger)
-        gateway = gateway_type(store, accounts.config()['identity'], quotas=quotas, max_requests_per_minute=4096)
+        gateway = gateway_type(store, accounts.config()['identity'], quotas=quotas, max_requests_per_minute=4096, **gateway_options)
         app = web.Application(client_max_size=192 * 1024 * 1024)
         install_weather(app)
         app.add_subapp('/gateway', gateway.app())
@@ -545,7 +554,8 @@ async def run(args):
                                        guest_network_policy=args.guest_network_policy, postgres_service=args.postgres_service,
                                        postgres_issuer_dir=args.postgres_issuer_dir,
                                        postgres_management_service=args.postgres_management_service,
-                                       postgres_homes_service=args.postgres_homes_service, postgres_file_tree=args.postgres_file_tree)
+                                       postgres_homes_service=args.postgres_homes_service, postgres_file_tree=args.postgres_file_tree,
+                                       postgres_admission=args.postgres_admission)
         runner = web.AppRunner(app, access_log=None); await runner.setup()
         await web.SockSite(runner, sock).start()
         print(json.dumps({'origin': origin, 'scope': 'development-only'}), flush=True)
@@ -570,6 +580,7 @@ if __name__ == '__main__':
     parser.add_argument('--shared-transfers', type=int, default=16, help='Concurrent file transfers across the test service (account limit–32)')
     parser.add_argument('--agent-operations', action='store_true', help='Enable scoped operation grants for direct loopback testing')
     parser.add_argument('--guest-network-policy', type=Path, help='Protected egress policy for the optional guest worker')
+    parser.add_argument('--postgres-admission', action='store_true', help='Use the PostgreSQL challenge, spent-grant and transfer-quota store')
     parser.add_argument('--postgres-file-tree', action='store_true', help='Serve names, revisions and exact file bytes from PostgreSQL')
     parser.add_argument('--postgres-homes-service', help='Scoped libpq service for personal Files ownership and permissions')
     parser.add_argument('--postgres-service', help='Use a provisioned libpq service for registered identity')
