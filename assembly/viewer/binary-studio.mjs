@@ -113,9 +113,9 @@ export function mountBinaryStudio(host, {name, extension, openExtensions, import
     return path;
   }
 
-  function bind(path, sha256) {
+  function bind(path, sha256, acceptedRevision = null) {
     if (path !== null && !digest.test(sha256)) throw Error('Files did not confirm the project revision.');
-    binding = path === null ? null : {path, sha256};
+    binding = path === null ? null : {path, sha256, acceptedRevision};
     if (projectBindings) {
       if (binding) projectBindings.set(project, binding);
       else projectBindings.delete(project);
@@ -128,7 +128,7 @@ export function mountBinaryStudio(host, {name, extension, openExtensions, import
     if (next !== project) {
       project = next;
       const restored = projectBindings?.get(project);
-      if (binding || restored) bind(restored?.path ?? null, restored?.sha256);
+      if (binding || restored) bind(restored?.path ?? null, restored?.sha256, restored?.acceptedRevision);
     }
     return next;
   }
@@ -164,7 +164,7 @@ export function mountBinaryStudio(host, {name, extension, openExtensions, import
     }
     check();
     project = bridge.project_identity();
-    bind(path, file.sha256);
+    bind(path, file.sha256, file.acceptedRevision);
     notify('Opened ' + fileName);
     focusEditor();
   }
@@ -269,14 +269,17 @@ export function mountBinaryStudio(host, {name, extension, openExtensions, import
     if (!ArrayBuffer.isView(snapshot.bytes) || typeof snapshot.revision !== 'string' ||
         snapshot.bytes.byteLength === 0) throw Error(name + ' could not prepare a project to save.');
     const data = new Blob([snapshot.bytes], {type:mime});
-    const receipt = await context.files.write(path, data, path === binding?.path ? binding.sha256 : null, {signal});
+    const previous = path === binding?.path ? binding : null;
+    const receipt = await context.files.write(path, data, previous?.sha256 ?? null, {
+      signal, previousRevision:previous?.acceptedRevision ?? null
+    });
     check();
     const fileName = path.split('/').at(-1);
     if (copy || savedProject !== currentProject()) {
       notify('Saved ' + fileName);
       return;
     }
-    bind(path, receipt.sha256);
+    bind(path, receipt.sha256, receipt.acceptedRevision);
     const clean = bridge.project_saved(snapshot.revision, fileName);
     notify('Saved ' + fileName + (clean ? '' : ' · New edits are unsaved'));
   }
