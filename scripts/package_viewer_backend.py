@@ -128,6 +128,11 @@ def main():
             target = out / source
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(git(owner, 'show', management_pin + ':' + source))
+        storage_pin = versions['platform/storage']
+        for source in git('platform/storage', 'ls-tree', '-r', '--name-only', storage_pin, '--', migration_dir).decode().splitlines():
+            target = out / 'migrations/storage' / Path(source).relative_to('migrations')
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(git('platform/storage', 'show', storage_pin + ':' + source))
         (out / 'backend-requirements.lock').write_bytes(git('.', 'show', 'HEAD:deploy/backend-requirements.lock'))
     owner = 'platform/ledger'
     ledger_pin = git('.', 'rev-parse', 'HEAD:' + owner).decode().strip()
