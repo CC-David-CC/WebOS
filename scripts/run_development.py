@@ -238,7 +238,7 @@ def private_directory(path):
     return path
 
 
-async def create_application(public_root, private_root, origin, *, account_transfers=8, shared_transfers=16, agent_operations=False, guest_network_policy=None, postgres_service=None, postgres_issuer_dir=None):
+async def create_application(public_root, private_root, origin, *, account_transfers=8, shared_transfers=16, agent_operations=False, guest_network_policy=None, postgres_service=None, postgres_issuer_dir=None, postgres_management_service=None):
     if type(account_transfers) is not int or not 1 <= account_transfers <= 8 or type(shared_transfers) is not int or not account_transfers <= shared_transfers <= 32:
         raise ValueError('Bounded account/shared transfer limits required')
     origin = validate_origin(origin)
@@ -266,7 +266,12 @@ async def create_application(public_root, private_root, origin, *, account_trans
     registry = 'sqlite'
     if (postgres_service is None) != (postgres_issuer_dir is None):
         raise ValueError('PostgreSQL requires both its libpq service and bound issuer directory')
+    manage_accounts = os.environ.get('WEBOS_ACCOUNT_MANAGEMENT') == '1'
+    if postgres_management_service and not (postgres_service and manage_accounts):
+        raise ValueError('PostgreSQL management requires the PostgreSQL issuer and enabled Account Management')
     if postgres_service is not None:
+        if manage_accounts and not postgres_management_service:
+            raise ValueError('Configure a separate PostgreSQL management service')
         from webos_accounts.postgres import PostgresAccountsService
         identity_root = private_directory(postgres_issuer_dir)
         for other in (source_root, public_root, private_root):
@@ -275,7 +280,7 @@ async def create_application(public_root, private_root, origin, *, account_trans
         if (identity_root / 'accounts.sqlite3').exists():
             raise ValueError('The PostgreSQL issuer directory must contain only its retained key material')
         sqlite_consumers = [name for name in (
-            'WEBOS_LEDGER', 'WEBOS_ACCOUNT_MANAGEMENT', 'WEBOS_REGISTERED_CHAT',
+            'WEBOS_LEDGER', 'WEBOS_REGISTERED_CHAT',
             'WEBOS_CREDIT_RENEWAL', 'WEBOS_MAILCRAFT_MANAGED_POLICY', 'WEBOS_MAILCRAFT_SSO'
         ) if os.environ.get(name) == '1']
         if os.environ.get('WEBOS_REMOTE_DESKTOP_PROFILE'):
@@ -403,7 +408,10 @@ async def create_application(public_root, private_root, origin, *, account_trans
             mail = MailGateway(origin, binding_file, lambda subject, sid: active_session(accounts, subject, sid),
                                control=mail_control)
         management = None
-        if os.environ.get('WEBOS_ACCOUNT_MANAGEMENT') == '1':
+        if postgres_management_service:
+            from webos_accounts.postgres_management import PostgresAccountManagement
+            management = PostgresAccountManagement(accounts, postgres_management_service)
+        elif manage_accounts:
             from webos_accounts.management import AccountManagement
             management = AccountManagement(accounts, chat.store if chat else None, mail_control)
         gateway_type = compute_gateway_type(private_root, monitor, chat, mail, management, mail_control, ledger)
@@ -521,7 +529,8 @@ async def run(args):
         app = await create_application(args.public_root, args.private_root, origin, account_transfers=args.account_transfers,
                                        shared_transfers=args.shared_transfers, agent_operations=args.agent_operations,
                                        guest_network_policy=args.guest_network_policy, postgres_service=args.postgres_service,
-                                       postgres_issuer_dir=args.postgres_issuer_dir)
+                                       postgres_issuer_dir=args.postgres_issuer_dir,
+                                       postgres_management_service=args.postgres_management_service)
         runner = web.AppRunner(app, access_log=None); await runner.setup()
         await web.SockSite(runner, sock).start()
         print(json.dumps({'origin': origin, 'scope': 'development-only'}), flush=True)
@@ -548,4 +557,5 @@ if __name__ == '__main__':
     parser.add_argument('--guest-network-policy', type=Path, help='Protected egress policy for the optional guest worker')
     parser.add_argument('--postgres-service', help='Use a provisioned libpq service for registered identity')
     parser.add_argument('--postgres-issuer-dir', type=Path, help='Owned private key directory bound to the PostgreSQL registry')
+    parser.add_argument('--postgres-management-service', help='Scoped libpq service for the enabled Account Management app')
     asyncio.run(run(parser.parse_args()))

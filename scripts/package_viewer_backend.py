@@ -27,6 +27,8 @@ def main():
                         help='Retain backend package versions from this release receipt and add the pinned guest modules')
     packaging.add_argument('--retained-backend', type=Path,
                            help='Retain verified packages and guest runtime from this installed backend directory')
+    packaging.add_argument('--pinned-components', action='store_true',
+                           help='Build the platform packages, guest worker and database migrations from the parent gitlinks')
     args = parser.parse_args()
     retained = None
     if args.guest_network_base:
@@ -67,6 +69,8 @@ def main():
     for name in (() if running else ('accounts', 'runtime', 'storage')):
         owner = 'platform/' + name
         commit = ACCOUNTS_BACKEND if name == 'accounts' else git(owner, 'rev-parse', 'HEAD').decode().strip()
+        if args.pinned_components:
+            commit = git('.', 'rev-parse', 'HEAD:' + owner).decode().strip()
         if retained:
             commit = retained['components'][owner]
             if not isinstance(commit, str) or not re.fullmatch('[0-9a-f]{40}', commit):
@@ -88,6 +92,7 @@ def main():
         if set(old) != set(actual) or any(hashlib.sha256(p.read_bytes()).hexdigest() != old[n]['sha256']
                                           for n, p in actual.items()):
             raise ValueError('Retained package content differs from the running release')
+    if retained or args.pinned_components:
         for owner, prefix, paths in (
             ('platform/accounts', 'src', ['webos_accounts/guest_authority.py']),
             ('apps/linux', 'server', [f'guest_service/{name}.py' for name in (
@@ -100,10 +105,13 @@ def main():
             extensions[owner] = entry[2]
             for source in paths:
                 target = out / 'packages' / source
+                selected = git(owner, 'show', entry[2] + ':' + prefix + '/' + source)
+                if args.pinned_components and target.is_file() and target.read_bytes() == selected:
+                    continue
                 if target.exists():
                     raise ValueError(f'Guest extension would replace {source}')
                 target.parent.mkdir(parents=True, exist_ok=True)
-                target.write_bytes(git(owner, 'show', entry[2] + ':' + prefix + '/' + source))
+                target.write_bytes(selected)
         worker = git('apps/linux', 'show', extensions['apps/linux'] + ':scripts/serve-viewer-wire.py')
         (out / 'serve-viewer-wire.py').write_bytes(worker)
     server = git('.', 'show', 'HEAD:scripts/run_development.py')
@@ -114,6 +122,13 @@ def main():
     for name in ('management.py', 'credit_lifetime.py'):
         module = 'webos_accounts/' + name
         (out / 'packages' / module).write_bytes(git(owner, 'show', management_pin + ':src/' + module))
+    if args.pinned_components:
+        migration_dir = 'migrations/postgres'
+        for source in git(owner, 'ls-tree', '-r', '--name-only', management_pin, '--', migration_dir).decode().splitlines():
+            target = out / source
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(git(owner, 'show', management_pin + ':' + source))
+        (out / 'backend-requirements.lock').write_bytes(git('.', 'show', 'HEAD:deploy/backend-requirements.lock'))
     owner = 'platform/ledger'
     ledger_pin = git('.', 'rev-parse', 'HEAD:' + owner).decode().strip()
     versions[owner] = ledger_pin
@@ -157,6 +172,9 @@ def main():
              'components': versions, 'accountsPolicy': 'Exact retained source matching the current installed Accounts backend; no delegation-policy upgrade',
              'concurrentTransfers': 8, 'sharedConcurrentTransfers': 16, 'files': records}
     value['accountManagementSource'] = management_pin
+    if args.pinned_components:
+        value['accountsPolicy'] = 'Accounts and its PostgreSQL migrations built from the parent gitlink'
+        value['guestNetworkComponents'] = extensions
     if retained:
         value['guestNetworkComponents'] = extensions
         value['baseBackendParent'] = retained['parentCommit']
