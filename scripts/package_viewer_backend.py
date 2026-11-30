@@ -133,6 +133,12 @@ def main():
             target = out / 'migrations/storage' / Path(source).relative_to('migrations')
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(git('platform/storage', 'show', storage_pin + ':' + source))
+        contracts_pin = git('.', 'rev-parse', 'HEAD:apps/contracts').decode().strip()
+        versions['apps/contracts'] = contracts_pin
+        for relative in ('__init__.py', 'migrations/001_lease_reviews.sql', 'migrations/002_review_grants.psql'):
+            target = out / 'webos_contracts_backend' / relative
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(git('apps/contracts', 'show', contracts_pin + ':server/' + relative))
         (out / 'backend-requirements.lock').write_bytes(git('.', 'show', 'HEAD:deploy/backend-requirements.lock'))
     owner = 'platform/ledger'
     ledger_pin = git('.', 'rev-parse', 'HEAD:' + owner).decode().strip()

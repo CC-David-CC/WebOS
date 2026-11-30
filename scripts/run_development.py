@@ -107,7 +107,7 @@ def renewal_schedule(timer):
     return {'active': 'scheduled', 'inactive': 'paused'}.get(properties.get('ActiveState'), 'unavailable')
 
 
-def compute_gateway_type(directory, monitor, chat=None, mail=None, management=None, mail_control=None, ledger=None):
+def compute_gateway_type(directory, monitor, chat=None, mail=None, management=None, mail_control=None, ledger=None, contracts=None):
     render_enabled = bool(os.environ.get('WEBOS_IMAGE_RENDER_COMMAND'))
     text_enabled = bool(os.environ.get('WEBOS_TEXT_RENDER_COMMAND'))
     monitor_enabled = os.environ.get('WEBOS_GPU_MONITOR') == '1'
@@ -116,7 +116,7 @@ def compute_gateway_type(directory, monitor, chat=None, mail=None, management=No
         raise ValueError('GPU billing requires enabled or paused mode and an initialized Ledger')
     if text_enabled and billing == 'legacy':
         raise ValueError('The text worker requires an explicit GPU billing mode')
-    if not (monitor_enabled or render_enabled or text_enabled or monitor or chat or mail or management or ledger):
+    if not (monitor_enabled or render_enabled or text_enabled or monitor or chat or mail or management or ledger or contracts):
         return FileGateway
     from webos_compute.jobs import ComputeUnavailable, Jobs
     from webos_storage.policy import Denied
@@ -149,6 +149,8 @@ def compute_gateway_type(directory, monitor, chat=None, mail=None, management=No
 
         def _dispatch(self,principal,request):
             resource = request.get('resource')
+            if resource == 'contracts' and contracts is not None:
+                return contracts(self.store, principal, request)
             if resource == 'ledger' and ledger is not None:
                 from webos_ledger import LedgerError
                 try:
@@ -437,7 +439,13 @@ async def create_application(public_root, private_root, origin, *, account_trans
         elif manage_accounts:
             from webos_accounts.management import AccountManagement
             management = AccountManagement(accounts, chat.store if chat else None, mail_control)
-        gateway_type = compute_gateway_type(private_root, monitor, chat, mail, management, mail_control, ledger)
+        contracts = None
+        if os.environ.get('WEBOS_CONTRACT_REVIEWS') == '1':
+            if not postgres_admission:
+                raise ValueError('Lease reviews require PostgreSQL Files, identity and admission')
+            load_app('webos_contracts_backend', 'contracts')
+            from webos_contracts_backend import dispatch as contracts
+        gateway_type = compute_gateway_type(private_root, monitor, chat, mail, management, mail_control, ledger, contracts)
         gateway = gateway_type(store, accounts.config()['identity'], quotas=quotas, max_requests_per_minute=4096, **gateway_options)
         app = web.Application(client_max_size=192 * 1024 * 1024)
         install_weather(app)
