@@ -147,7 +147,7 @@ def main():
     owner = 'platform/ledger'
     ledger_pin = git('.', 'rev-parse', 'HEAD:' + owner).decode().strip()
     versions[owner] = ledger_pin
-    for name in ('__init__.py', '__main__.py', 'gateway.py', 'ledger.py'):
+    for name in ('__init__.py', '__main__.py', 'gateway.py', 'ledger.py', 'postgres.py'):
         target = out / 'packages/webos_ledger' / name
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(git(owner, 'show', ledger_pin + ':src/webos_ledger/' + name))

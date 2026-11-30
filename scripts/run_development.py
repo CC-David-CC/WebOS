@@ -52,9 +52,18 @@ def monitor_for(origin, accounts):
     return PATH, monitor
 
 
-def ledger_for(directory, accounts):
+def ledger_for(directory, accounts, postgres_service=None):
     if os.environ.get('WEBOS_LEDGER') != '1':
         return None
+    if postgres_service:
+        from webos_accounts import jose
+        from webos_ledger.postgres import PostgresLedgerGateway
+        if (directory / 'ledger').exists():
+            raise ValueError('Use the SQL gateway volume paired with the migrated ledger')
+        if os.environ.get('WEBOS_GPU_BILLING','legacy') != 'legacy' or os.environ.get('WEBOS_CREDIT_RENEWAL') == '1':
+            raise ValueError('The configured billing workers require their ledger migration')
+        return PostgresLedgerGateway(postgres_service, accounts.c.origin, jose.thumbprint(accounts.jwk),
+                                     transfers=os.environ.get('WEBOS_LEDGER_TRANSFERS') == '1')
     from webos_ledger import Ledger
     from webos_ledger.gateway import LedgerGateway
 
@@ -144,9 +153,11 @@ def compute_gateway_type(directory, monitor, chat=None, mail=None, management=No
             if resource == 'contracts' and contracts is not None:
                 return contracts(self.store, principal, request)
             if resource == 'ledger' and ledger is not None:
-                from webos_ledger import LedgerError
+                from webos_ledger import LedgerError, LedgerUnavailable
                 try:
                     return ledger.dispatch(principal, request)
+                except LedgerUnavailable as exc:
+                    raise web.HTTPServiceUnavailable(text=str(exc)) from None
                 except LedgerError as exc:
                     raise web.HTTPForbidden(text=str(exc)) from None
             if resource == 'account-management' and management is not None:
@@ -232,7 +243,7 @@ def private_directory(path):
     return path
 
 
-async def create_application(public_root, private_root, origin, *, account_transfers=8, shared_transfers=16, agent_operations=False, guest_network_policy=None, postgres_service=None, postgres_issuer_dir=None, postgres_management_service=None, postgres_homes_service=None, postgres_file_tree=False, postgres_admission=False):
+async def create_application(public_root, private_root, origin, *, account_transfers=8, shared_transfers=16, agent_operations=False, guest_network_policy=None, postgres_service=None, postgres_issuer_dir=None, postgres_management_service=None, postgres_ledger_service=None, postgres_homes_service=None, postgres_file_tree=False, postgres_admission=False):
     if type(account_transfers) is not int or not 1 <= account_transfers <= 8 or type(shared_transfers) is not int or not account_transfers <= shared_transfers <= 32:
         raise ValueError('Bounded account/shared transfer limits required')
     origin = validate_origin(origin)
@@ -355,7 +366,14 @@ async def create_application(public_root, private_root, origin, *, account_trans
             if not new and metadata.get('issuerThumbprint') != thumbprint:
                 raise ValueError('Retained gateway state belongs to a different account issuer')
             metadata['issuerThumbprint'] = thumbprint
-        ledger = ledger_for(private_root, accounts)
+        if postgres_ledger_service and (not postgres_service or os.environ.get('WEBOS_LEDGER') != '1'):
+            raise ValueError('The SQL Ledger service requires the registered PostgreSQL issuer and enabled Ledger')
+        if os.environ.get('WEBOS_LEDGER') == '1':
+            expected = 'postgresql' if postgres_ledger_service else 'sqlite'
+            if not new and metadata.get('creditLedger','sqlite') != expected:
+                raise ValueError('Gateway volume requires its accepted credit ledger backend')
+            metadata['creditLedger'] = expected
+        ledger = ledger_for(private_root, accounts, postgres_ledger_service)
         if os.environ.get('WEBOS_CREDIT_RENEWAL') == '1':
             if ledger is None:
                 raise ValueError('Credit renewal requires the Ledger service')
@@ -571,7 +589,7 @@ async def run(args):
                                        guest_network_policy=args.guest_network_policy, postgres_service=args.postgres_service,
                                        postgres_issuer_dir=args.postgres_issuer_dir,
                                        postgres_management_service=args.postgres_management_service,
-                                       postgres_homes_service=args.postgres_homes_service, postgres_file_tree=args.postgres_file_tree,
+                                       postgres_ledger_service=args.postgres_ledger_service, postgres_homes_service=args.postgres_homes_service, postgres_file_tree=args.postgres_file_tree,
                                        postgres_admission=args.postgres_admission)
         runner = web.AppRunner(app, access_log=None); await runner.setup()
         await web.SockSite(runner, sock).start()
@@ -600,6 +618,7 @@ if __name__ == '__main__':
     parser.add_argument('--postgres-admission', action='store_true', help='Use the PostgreSQL challenge, spent-grant and transfer-quota store')
     parser.add_argument('--postgres-file-tree', action='store_true', help='Serve names, revisions and exact file bytes from PostgreSQL')
     parser.add_argument('--postgres-homes-service', help='Scoped libpq service for personal Files ownership and permissions')
+    parser.add_argument('--postgres-ledger-service', help='Scoped libpq service for the accepted credit ledger')
     parser.add_argument('--postgres-service', help='Use a provisioned libpq service for registered identity')
     parser.add_argument('--postgres-issuer-dir', type=Path, help='Owned private key directory bound to the PostgreSQL registry')
     parser.add_argument('--postgres-management-service', help='Scoped libpq service for the enabled Account Management app')
