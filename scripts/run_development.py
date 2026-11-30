@@ -447,6 +447,16 @@ async def create_application(public_root, private_root, origin, *, account_trans
                 raise ValueError('Lease reviews require PostgreSQL Files, identity and admission')
             load_app('webos_contracts_backend', 'contracts')
             from webos_contracts_backend import dispatch as contracts
+        native_projects = False
+        if postgres_admission:
+            with store.connection() as db:
+                native_projects, = db.execute("SELECT to_regprocedure('webos_property.open_native(text[],uuid,bigint)') IS NOT NULL").fetchone()
+        if os.environ.get('WEBOS_PROPERTY_PROJECTS') == '1' and not native_projects:
+            raise ValueError('Native Property Management requires its PostgreSQL Files migrations')
+        if native_projects:
+            load_app('webos_property_backend', 'property-management')
+            from webos_property_backend import read_native_project
+            store.native_project_reader = read_native_project
         property_maintenance = None
         if os.environ.get('WEBOS_PROPERTY_MAINTENANCE') == '1':
             if not postgres_admission:
