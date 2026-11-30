@@ -196,10 +196,14 @@ def compute_gateway_type(directory, monitor, chat=None, mail=None, management=No
             if self.jobs:
                 if billing != 'legacy':
                     from webos_accounts.directory import registered_directory
+                    from webos_ledger import LedgerUnavailable
                     with registered_directory(accounts) as users:
                         if not users.active_session(principal.sub, principal.sid):
                             raise web.HTTPForbidden(text='Sign in again to use compute.')
-                        return self._dispatch_job(principal, request, resource, op)
+                        try:
+                            return self._dispatch_job(principal, request, resource, op)
+                        except LedgerUnavailable as exc:
+                            raise web.HTTPServiceUnavailable(text=str(exc)) from None
                 return self._dispatch_job(principal, request, resource, op)
             raise Denied('Compute operation unavailable')
 
