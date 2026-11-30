@@ -291,7 +291,9 @@ for (const id of browserProjects) {
     bundle.push({name:'native/'+file.path,bytes:packaged});
   }
   if (!names.has('index.html') || !names.has('legal/LICENSE')) throw Error('Incomplete '+id+' package');
+  const manifest = JSON.parse(git(checkout,'show','HEAD:webos/app.json'));
   for (const [name,relative] of Object.entries({
+    ...(manifest.teamProjects === true ? {'team-projects.mjs':'assembly/viewer/team-projects.mjs'} : {}),
     'index.mjs':'apps/'+id+'/webos/index.mjs','app.json':'apps/'+id+'/webos/app.json',
     'binary-studio.mjs':'assembly/viewer/binary-studio.mjs','workspace.css':'assembly/viewer/binary-studio.css',
     ...(names.has('native.html') ? {'project-frame-storage.js':'assembly/viewer/project-frame-storage.js'} : {}),
