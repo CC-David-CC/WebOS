@@ -354,7 +354,7 @@ export function mountBinaryStudio(host, {name, extension, openExtensions, import
     element,
     ready,
     focus:focusEditor,
-    inspect:() => ({path:binding?.path ?? null, dirty:initialized && bridge.project_dirty()}),
+    inspect:() => ({path:binding?.path ?? null, acceptedRevision:binding?.acceptedRevision ?? null, dirty:initialized && bridge.project_dirty()}),
     async requestClose() {
       if (pending) await pending.catch(() => {});
       return acceptDiscard(true);
