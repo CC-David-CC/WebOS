@@ -107,7 +107,7 @@ def renewal_schedule(timer):
     return {'active': 'scheduled', 'inactive': 'paused'}.get(properties.get('ActiveState'), 'unavailable')
 
 
-def compute_gateway_type(directory, monitor, chat=None, mail=None, management=None, mail_control=None, ledger=None, contracts=None):
+def compute_gateway_type(directory, monitor, chat=None, mail=None, management=None, mail_control=None, ledger=None, contracts=None, property_maintenance=None):
     render_enabled = bool(os.environ.get('WEBOS_IMAGE_RENDER_COMMAND'))
     text_enabled = bool(os.environ.get('WEBOS_TEXT_RENDER_COMMAND'))
     monitor_enabled = os.environ.get('WEBOS_GPU_MONITOR') == '1'
@@ -116,7 +116,7 @@ def compute_gateway_type(directory, monitor, chat=None, mail=None, management=No
         raise ValueError('GPU billing requires enabled or paused mode and an initialized Ledger')
     if text_enabled and billing == 'legacy':
         raise ValueError('The text worker requires an explicit GPU billing mode')
-    if not (monitor_enabled or render_enabled or text_enabled or monitor or chat or mail or management or ledger or contracts):
+    if not (monitor_enabled or render_enabled or text_enabled or monitor or chat or mail or management or ledger or contracts or property_maintenance):
         return FileGateway
     from webos_compute.jobs import ComputeUnavailable, Jobs
     from webos_storage.policy import Denied
@@ -149,6 +149,8 @@ def compute_gateway_type(directory, monitor, chat=None, mail=None, management=No
 
         def _dispatch(self,principal,request):
             resource = request.get('resource')
+            if resource == 'property-management' and property_maintenance is not None:
+                return property_maintenance(self.store, principal, request)
             if resource == 'contracts' and contracts is not None:
                 return contracts(self.store, principal, request)
             if resource == 'ledger' and ledger is not None:
@@ -445,7 +447,14 @@ async def create_application(public_root, private_root, origin, *, account_trans
                 raise ValueError('Lease reviews require PostgreSQL Files, identity and admission')
             load_app('webos_contracts_backend', 'contracts')
             from webos_contracts_backend import dispatch as contracts
-        gateway_type = compute_gateway_type(private_root, monitor, chat, mail, management, mail_control, ledger, contracts)
+        property_maintenance = None
+        if os.environ.get('WEBOS_PROPERTY_MAINTENANCE') == '1':
+            if not postgres_admission:
+                raise ValueError('Property maintenance requires PostgreSQL Files, identity and admission')
+            load_app('webos_property_backend', 'property-management')
+            from webos_property_backend import dispatch as property_maintenance
+        gateway_type = compute_gateway_type(private_root, monitor, chat, mail, management, mail_control,
+                                            ledger, contracts, property_maintenance)
         gateway = gateway_type(store, accounts.config()['identity'], quotas=quotas, max_requests_per_minute=4096, **gateway_options)
         app = web.Application(client_max_size=192 * 1024 * 1024)
         install_weather(app)

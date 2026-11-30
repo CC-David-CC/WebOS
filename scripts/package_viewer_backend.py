@@ -133,12 +133,16 @@ def main():
             target = out / 'migrations/storage' / Path(source).relative_to('migrations')
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(git('platform/storage', 'show', storage_pin + ':' + source))
-        contracts_pin = git('.', 'rev-parse', 'HEAD:apps/contracts').decode().strip()
-        versions['apps/contracts'] = contracts_pin
-        for relative in ('__init__.py', 'migrations/001_lease_reviews.sql', 'migrations/002_review_grants.psql'):
-            target = out / 'webos_contracts_backend' / relative
-            target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_bytes(git('apps/contracts', 'show', contracts_pin + ':server/' + relative))
+        for app, package in [('contracts','webos_contracts_backend'), ('property-management','webos_property_backend')]:
+            component = 'apps/' + app
+            pin = git('.', 'rev-parse', 'HEAD:' + component).decode().strip()
+            versions[component] = pin
+            sources = ['server/__init__.py', *git(component, 'ls-tree', '-r', '--name-only', pin,
+                                                  '--', 'server/migrations').decode().splitlines()]
+            for source in sources:
+                target = out / package / Path(source).relative_to('server')
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes(git(component, 'show', pin + ':' + source))
         (out / 'backend-requirements.lock').write_bytes(git('.', 'show', 'HEAD:deploy/backend-requirements.lock'))
     owner = 'platform/ledger'
     ledger_pin = git('.', 'rev-parse', 'HEAD:' + owner).decode().strip()
