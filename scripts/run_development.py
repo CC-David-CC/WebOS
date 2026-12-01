@@ -182,7 +182,7 @@ def compute_gateway_type(directory, monitor, chat=None, mail=None, management=No
                 return result
             if resource == 'invoicing' and invoicing is not None:
                 result = invoicing(self.store, principal, request)
-                if posting_delivery and request['operation'] in ('route-time', 'time-status'):
+                if posting_delivery and request['operation'] in ('route-time', 'time-status', 'ledger-route', 'ledger-status'):
                     posting_delivery.notify(principal)
                 return result
             if resource == 'shifts' and shifts is not None:
