@@ -470,8 +470,10 @@ async def create_application(public_root, private_root, origin, *, account_trans
         if postgres_guest_network_reader is not None:
             from guest_service.usage_postgres import PostgresPermissions
             from guest_service.viewer import ViewerNetwork
+            with accounts.transaction() as issuer_db:
+                database, = issuer_db.execute('SELECT current_database()').fetchone()
             network = ViewerNetwork.installed(origin, guest_network_policy,
-                permissions=PostgresPermissions(accounts.database[0], postgres_guest_network_reader))
+                permissions=PostgresPermissions(database, postgres_guest_network_reader))
         if registry == 'postgresql':
             from webos_accounts import jose
             thumbprint = jose.thumbprint(accounts.jwk)
