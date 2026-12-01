@@ -341,12 +341,14 @@ def private_directory(path):
     return path
 
 
-async def create_application(public_root, private_root, origin, *, account_transfers=8, shared_transfers=16, agent_operations=False, guest_network_policy=None, postgres_service=None, postgres_issuer_dir=None, postgres_management_service=None, postgres_ledger_service=None, postgres_compute_credit_service=None, postgres_compute_queue_service=None, postgres_chat_service=None, postgres_mail_service=None, postgres_homes_service=None, postgres_file_tree=False, postgres_admission=False):
+async def create_application(public_root, private_root, origin, *, account_transfers=8, shared_transfers=16, agent_operations=False, guest_network_policy=None, postgres_guest_network_reader=None, postgres_service=None, postgres_issuer_dir=None, postgres_management_service=None, postgres_ledger_service=None, postgres_compute_credit_service=None, postgres_compute_queue_service=None, postgres_chat_service=None, postgres_mail_service=None, postgres_homes_service=None, postgres_file_tree=False, postgres_admission=False):
     if type(account_transfers) is not int or not 1 <= account_transfers <= 8 or type(shared_transfers) is not int or not account_transfers <= shared_transfers <= 32:
         raise ValueError('Bounded account/shared transfer limits required')
     origin = validate_origin(origin)
     network = None
-    if guest_network_policy is not None:
+    if postgres_guest_network_reader is not None and not (postgres_service and guest_network_policy):
+        raise ValueError('PostgreSQL guest networking requires its protected policy and PostgreSQL issuer')
+    if guest_network_policy is not None and postgres_guest_network_reader is None:
         from guest_service.viewer import ViewerNetwork
         network = ViewerNetwork.installed(origin, guest_network_policy)
     address = urlsplit(origin)
@@ -465,6 +467,11 @@ async def create_application(public_root, private_root, origin, *, account_trans
                     value['codiCoin'] = {'signupAmount': str(SIGNUP_AMOUNT)}
                 return value
         accounts = DevelopmentAccounts(Config(identity_root, public_root, origin=origin, rate_per_minute=1000), **issuer_options)
+        if postgres_guest_network_reader is not None:
+            from guest_service.usage_postgres import PostgresPermissions
+            from guest_service.viewer import ViewerNetwork
+            network = ViewerNetwork.installed(origin, guest_network_policy,
+                permissions=PostgresPermissions(accounts.database[0], postgres_guest_network_reader))
         if registry == 'postgresql':
             from webos_accounts import jose
             thumbprint = jose.thumbprint(accounts.jwk)
@@ -882,7 +889,9 @@ async def run(args):
     try:
         app = await create_application(args.public_root, args.private_root, origin, account_transfers=args.account_transfers,
                                        shared_transfers=args.shared_transfers, agent_operations=args.agent_operations,
-                                       guest_network_policy=args.guest_network_policy, postgres_service=args.postgres_service,
+                                       guest_network_policy=args.guest_network_policy,
+                                       postgres_guest_network_reader=args.postgres_guest_network_reader,
+                                       postgres_service=args.postgres_service,
                                        postgres_issuer_dir=args.postgres_issuer_dir,
                                        postgres_management_service=args.postgres_management_service,
                                        postgres_ledger_service=args.postgres_ledger_service, postgres_compute_credit_service=args.postgres_compute_credit_service,
@@ -915,6 +924,7 @@ if __name__ == '__main__':
     parser.add_argument('--shared-transfers', type=int, default=16, help='Concurrent file transfers across the test service (account limit–32)')
     parser.add_argument('--agent-operations', action='store_true', help='Enable scoped operation grants for direct loopback testing')
     parser.add_argument('--guest-network-policy', type=Path, help='Protected egress policy for the optional guest worker')
+    parser.add_argument('--postgres-guest-network-reader', help='Local peer login for registered guest-network policy')
     parser.add_argument('--postgres-admission', action='store_true', help='Use the PostgreSQL challenge, spent-grant and transfer-quota store')
     parser.add_argument('--postgres-file-tree', action='store_true', help='Serve names, revisions and exact file bytes from PostgreSQL')
     parser.add_argument('--postgres-homes-service', help='Scoped libpq service for personal Files ownership and permissions')

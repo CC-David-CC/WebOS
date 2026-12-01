@@ -97,7 +97,7 @@ def main():
             ('platform/accounts', 'src', ['webos_accounts/guest_authority.py']),
             ('apps/linux', 'server', [f'guest_service/{name}.py' for name in (
                 '__init__', 'authorization', 'coordinator', 'egress', 'frames', 'installation',
-                'runtime', 'unix_transport', 'usage', 'viewer', 'worker')]),
+                'runtime', 'unix_transport', 'usage', 'usage_migration', 'usage_postgres', 'viewer', 'worker')]),
         ):
             entry = git('.', 'ls-tree', 'HEAD', '--', owner).decode().split()
             if len(entry) != 4 or entry[:2] != ['160000', 'commit'] or entry[3] != owner:
@@ -114,6 +114,11 @@ def main():
                 target.write_bytes(selected)
         worker = git('apps/linux', 'show', extensions['apps/linux'] + ':scripts/serve-viewer-wire.py')
         (out / 'serve-viewer-wire.py').write_bytes(worker)
+        for path in git('apps/linux', 'ls-tree', '-r', '--name-only', extensions['apps/linux'],
+                        '--', 'server/guest_service/migrations').decode().splitlines():
+            target = out / 'migrations' / 'guest-network' / Path(path).name
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(git('apps/linux', 'show', extensions['apps/linux'] + ':' + path))
     server = git('.', 'show', 'HEAD:scripts/run_development.py')
     assert server == (ROOT / 'scripts/run_development.py').read_bytes()
     (out / 'run_development.py').write_bytes(server)

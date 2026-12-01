@@ -74,6 +74,16 @@ class ProxyOriginTests(unittest.IsolatedAsyncioTestCase):
                 await server.create_application(base / 'public', state, 'https://ksu.codes', agent_operations=True)
             self.assertFalse(state.exists())
 
+    async def test_guest_network_reader_requires_protected_policy_and_sql_identity(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            base = Path(temporary)
+            state = base / 'private'
+            for options in ({}, {'guest_network_policy': base / 'policy.json'}, {'postgres_service': 'issuer'}):
+                with self.assertRaisesRegex(ValueError, 'protected policy and PostgreSQL issuer'):
+                    await server.create_application(base / 'public', state, 'https://ksu.codes',
+                        postgres_guest_network_reader='guest_reader', **options)
+            self.assertFalse(state.exists())
+
 
 if __name__ == '__main__':
     unittest.main()
