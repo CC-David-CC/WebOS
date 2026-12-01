@@ -64,6 +64,12 @@ test('JSON project rejects bad imports before replacement and acknowledges the c
   await project.open_project('example',snapshot.bytes);
   assert.equal(project.project_identity(),first);
   assert.equal(project.project_dirty(),false);
+  await project.import_project(snapshot.bytes);
+  assert.equal(project.project_identity(),first);
+  assert.equal(project.project_dirty(),true);
+  await project.new_project();
+  assert.notEqual(project.project_identity(),first);
+  assert.equal(project.project_dirty(),false);
 });
 
 test('attached files round trip exact binary content and reject missing, changed or extra bytes', async()=>{

@@ -79,6 +79,8 @@ window.mountJsonProject = function ({app, version, prepare}) {
   window.webosProject = {
     workspace_ready: () => true,
     async startSession(value) { session = value; await open(null); },
+    async new_project() { await open(null); },
+    async import_project(bytes) { await open(bytes); revision++; },
     async open_project(name, bytes) { await open(bytes); return true; },
     project_identity: () => identity,
     project_dirty: () => revision !== saved,

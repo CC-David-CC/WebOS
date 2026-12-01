@@ -16,9 +16,10 @@ export function suggestedProjectName(path, name, extension, saveExtensions, copy
   return stem + (copy ? ' copy' : '') + (suffix ? suggested.slice(-suffix.length) : extension);
 }
 
-export function mountBinaryStudio(host, {name, extension, openExtensions, imports, mime = 'application/octet-stream', openInNewWindow, multipleProjects = false, fileExport, sourceArchive, savedProjectCommand, scopedStorage = false, browserSession = false, nativeURL = "./native/index.html?webos", saveExtensions = [extension]}) {
+export function mountBinaryStudio(host, {name, extension, openExtensions, imports, mime = 'application/octet-stream', openInNewWindow, multipleProjects = false, fileExport, sourceArchive, savedProjectCommand, projectStore, scopedStorage = false, browserSession = false, nativeURL = "./native/index.html?webos", saveExtensions = [extension]}) {
   const session = host.session();
   const owner = host.storage.workspaceOwner();
+  const appProjects = session.public.kind === 'registered' ? projectStore : null;
   const controller = new AbortController();
   const {signal} = controller;
   const element = create('section', {className:'window-content binary-studio'});
@@ -44,7 +45,7 @@ export function mountBinaryStudio(host, {name, extension, openExtensions, import
   element.append(styles, tools, view, status);
   const buttons = [];
   let bridge, context, binding, pending, unregister, poll, project;
-  let pendingExport;
+  let pendingExport, createAttempt;
   const exportSpec = fileExport ?? {
     label:'Save WAV', title:'Save WAV export', extension:'.wav', mime:'audio/wav',
     take:'take_audio_export',
@@ -87,10 +88,18 @@ export function mountBinaryStudio(host, {name, extension, openExtensions, import
   }
 
   for (const [label, action] of [
-    ['Open', open],
-    ...(imports ? [['Import', importFile]] : []),
+    ...(appProjects ? [
+      ['New', newProject],
+      ['Open', openProject],
+      ['Import', importProject],
+      ['Open from My files', open],
+    ] : [
+      ['Open', open],
+      ...(imports ? [['Import', importFile]] : []),
+    ]),
     ['Save', () => save(false, false)],
     ['Save as', () => save(true, false)],
+    ...(appProjects ? [['Download', downloadProject]] : []),
   ]) {
     const button = create('button', {type:'button', textContent:label, disabled:true});
     button.addEventListener('click', () => invoke(action), {signal});
@@ -115,12 +124,21 @@ export function mountBinaryStudio(host, {name, extension, openExtensions, import
 
   function bind(path, sha256, acceptedRevision = null) {
     if (path !== null && !digest.test(sha256)) throw Error('Files did not confirm the project revision.');
-    binding = path === null ? null : {path, sha256, acceptedRevision};
+    setBinding(path === null ? null : {path, sha256, acceptedRevision});
+  }
+
+  function setBinding(value) {
+    binding = value;
+    createAttempt = null;
     if (projectBindings) {
       if (binding) projectBindings.set(project, binding);
       else projectBindings.delete(project);
     }
-    host.desktop.updateAccountFileBinding(host.w, {owner, path, sha256, acceptedRevision});
+    const file = binding?.path ? binding : null;
+    host.desktop.updateAccountFileBinding(host.w, {
+      owner, path:file?.path ?? null, sha256:file?.sha256 ?? null,
+      acceptedRevision:file?.acceptedRevision ?? null,
+    });
   }
 
   function currentProject() {
@@ -128,7 +146,7 @@ export function mountBinaryStudio(host, {name, extension, openExtensions, import
     if (next !== project) {
       project = next;
       const restored = projectBindings?.get(project);
-      if (binding || restored) bind(restored?.path ?? null, restored?.sha256, restored?.acceptedRevision);
+      if (binding || restored || createAttempt) setBinding(restored ?? null);
     }
     return next;
   }
@@ -185,6 +203,136 @@ export function mountBinaryStudio(host, {name, extension, openExtensions, import
       return;
     }
     await load(path);
+  }
+
+  async function newProject() {
+    check();
+    if (!await acceptDiscard()) return;
+    check();
+    await bridge.new_project();
+    check();
+    project = bridge.project_identity();
+    setBinding(null);
+    notify('New ' + name + ' project');
+    focusEditor();
+  }
+
+  async function pickProject() {
+    let page = await appProjects.list(context.files, null);
+    check();
+    const dialog = create('dialog', {className:'binary-studio-project-picker', ariaLabel:'Open ' + name + ' project'});
+    const heading = create('h2', {textContent:'Open ' + name + ' project'});
+    const entries = create('div', {className:'binary-studio-project-list'});
+    const feedback = create('p', {role:'status'});
+    const more = create('button', {type:'button', textContent:'Load more'});
+    const cancel = create('button', {type:'button', textContent:'Cancel'});
+    dialog.append(heading, entries, feedback, more, cancel);
+    element.append(dialog);
+    let picked;
+    const closed = new Promise(resolve => dialog.addEventListener('close', resolve, {once:true}));
+    const close = () => dialog.close();
+    const append = () => {
+      for (const entry of page.projects) {
+        const option = create('button', {type:'button', textContent:entry.title});
+        option.addEventListener('click', () => { picked = entry; close(); });
+        entries.append(option);
+      }
+      more.hidden = page.next === null;
+      feedback.textContent = entries.childElementCount ? '' : 'No saved projects yet.';
+    };
+    more.addEventListener('click', async () => {
+      more.disabled = true;
+      try {
+        page = await appProjects.list(context.files, page.next);
+        check();
+        if (dialog.open) append();
+      } catch (error) {
+        if (dialog.open) feedback.textContent = error.message;
+      } finally {
+        more.disabled = false;
+      }
+    });
+    cancel.addEventListener('click', close);
+    signal.addEventListener('abort', close, {once:true});
+    try {
+      append();
+      dialog.showModal();
+      await closed;
+      return picked;
+    } finally {
+      signal.removeEventListener('abort', close);
+      dialog.remove();
+    }
+  }
+
+  async function openProject() {
+    check();
+    const picked = await pickProject();
+    if (!picked || !await acceptDiscard()) return;
+    check();
+    // A list entry identifies the book. Load its latest accepted revision.
+    const {data, ...receipt} = await appProjects.open(context.files, picked.id, null);
+    check();
+    if (!await bridge.open_project(receipt.title, data)) throw Error(name + ' could not open this project.');
+    check();
+    project = bridge.project_identity();
+    setBinding(receipt);
+    notify('Opened ' + receipt.title);
+    focusEditor();
+  }
+
+  async function importProject() {
+    check();
+    const input = create('input', {type:'file', accept:openExtensions.join(','), hidden:true});
+    element.append(input);
+    let finish;
+    const selected = new Promise(resolve => { finish = resolve; });
+    const cancel = () => finish(null);
+    input.addEventListener('change', () => finish(input.files[0]), {once:true});
+    input.addEventListener('cancel', cancel, {once:true});
+    signal.addEventListener('abort', cancel, {once:true});
+    let file;
+    try {
+      input.click();
+      file = await selected;
+    } finally {
+      signal.removeEventListener('abort', cancel);
+      input.remove();
+    }
+    if (!file || !await acceptDiscard()) return;
+    check();
+    const suffix = openExtensions.find(ext => file.name.toLowerCase().endsWith(ext));
+    if (!suffix) throw Error('Choose a supported ' + name + ' project file.');
+    const data = new Uint8Array(await file.arrayBuffer());
+    check();
+    await bridge.import_project(data);
+    check();
+    project = bridge.project_identity();
+    setBinding(null);
+    createAttempt = {id:crypto.randomUUID(), title:file.name.slice(0, -suffix.length).trim() || name};
+    notify('Imported ' + file.name + ' · Save to add it to ' + name);
+    focusEditor();
+  }
+
+  async function downloadProject() {
+    check();
+    currentProject();
+    const saved = binding;
+    if (!saved?.acceptedRevision) throw Error('Save the project before downloading it.');
+    const file = saved.path ? await read(saved.path)
+      : await appProjects.open(context.files, saved.id, saved.acceptedRevision);
+    check();
+    if (file.sha256 !== saved.sha256 || file.acceptedRevision !== saved.acceptedRevision) {
+      throw Error('Reopen the project to download its current revision.');
+    }
+    const fileName = saved.path?.split('/').at(-1) ?? (saved.title.replace(/[\/\\\x00-\x1f]/g, '_') + extension);
+    const url = URL.createObjectURL(new Blob([file.data], {type:mime}));
+    const link = create('a', {href:url, download:fileName, hidden:true});
+    element.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+    notify('Downloaded the saved revision of ' + fileName);
   }
 
   async function importFile() {
@@ -244,9 +392,63 @@ export function mountBinaryStudio(host, {name, extension, openExtensions, import
     notify('Exported ' + fileName);
   }
 
+  async function snapshotProject(path) {
+    const snapshot = await bridge.project_snapshot(path);
+    check();
+    if (!ArrayBuffer.isView(snapshot.bytes) || typeof snapshot.revision !== 'string' ||
+        snapshot.bytes.byteLength === 0) throw Error(name + ' could not prepare a project to save.');
+    return snapshot;
+  }
+
+  async function saveProject(saveAs, copy) {
+    const savedProject = currentProject();
+    const previous = saveAs ? null : binding;
+    let title = previous?.title;
+    if (!title) {
+      const chosen = await host.ui.prompt('Project name', {
+        title:'Save ' + name + ' project',
+        value:createAttempt?.title ?? (binding ? binding.title + ' copy' : name),
+        confirmLabel:'Save', signal,
+      });
+      if (chosen == null) return;
+      title = chosen.trim();
+      if (!title || [...title].length > 120 || /[\x00-\x1f]/.test(title)) {
+        throw Error('Enter a project name up to 120 characters.');
+      }
+    }
+    check();
+    if (savedProject !== currentProject()) throw Error('The open project changed. Save the current project again.');
+    if (!previous && createAttempt?.title !== title) createAttempt = {id:crypto.randomUUID(), title};
+    const id = previous?.id ?? createAttempt.id;
+    const snapshot = await snapshotProject(title);
+    let receipt;
+    try {
+      receipt = await appProjects.save(context.files, {
+        id, title, expectedRevision:previous?.acceptedRevision ?? null, data:snapshot.bytes,
+      });
+    } catch (error) {
+      if (error?.status === 409) {
+        throw Error(previous
+          ? 'The project changed. Use Save as to keep your edits in a separate project.'
+          : 'The first save could not be confirmed. Save under a different name to keep these edits.');
+      }
+      throw error;
+    }
+    check();
+    if (copy || savedProject !== currentProject()) {
+      createAttempt = null;
+      notify('Saved ' + title);
+      return;
+    }
+    setBinding(receipt);
+    const clean = bridge.project_saved(snapshot.revision, title);
+    notify('Saved ' + title + (clean ? '' : ' · New edits are unsaved'));
+  }
+
   async function save(saveAs, copy) {
     check();
     const savedProject = currentProject();
+    if (appProjects && !binding?.path) return saveProject(saveAs, copy);
     let path = binding?.path;
     if (saveAs || !path || !saveExtensions.some(suffix => path.toLowerCase().endsWith(suffix))) {
       const folder = await host.storage.pickWorkspaceFile({foldersOnly:true, signal});
@@ -264,10 +466,7 @@ export function mountBinaryStudio(host, {name, extension, openExtensions, import
     check();
     if (savedProject !== currentProject()) throw Error('The open project changed. Save the current project again.');
     if (copy && path === binding?.path) throw Error('Choose a different file name for the copy.');
-    const snapshot = await bridge.project_snapshot(path);
-    check();
-    if (!ArrayBuffer.isView(snapshot.bytes) || typeof snapshot.revision !== 'string' ||
-        snapshot.bytes.byteLength === 0) throw Error(name + ' could not prepare a project to save.');
+    const snapshot = await snapshotProject(path);
     const data = new Blob([snapshot.bytes], {type:mime});
     const previous = path === binding?.path ? binding : null;
     const receipt = await context.files.write(path, data, previous?.sha256 ?? null, {
@@ -289,7 +488,7 @@ export function mountBinaryStudio(host, {name, extension, openExtensions, import
       check();
       if (!initialized || pending) throw Error('Wait for the current Files operation.');
       currentProject();
-      if (!binding?.acceptedRevision) return false;
+      if (!binding?.path || !binding.acceptedRevision) return false;
       const saved = binding;
       pending = Promise.resolve().then(async () => {
         check();
@@ -358,8 +557,9 @@ export function mountBinaryStudio(host, {name, extension, openExtensions, import
         check();
         currentProject();
         const request = bridge.take_file_request();
-        if (request === 'open') invoke(open);
-        if (request === 'import' && imports) invoke(importFile);
+        if (request === 'open') invoke(appProjects ? openProject : open);
+        if (request === 'import' && appProjects) invoke(importProject);
+        else if (request === 'import' && imports) invoke(importFile);
         if (request === 'save') invoke(() => save(false, false));
         if (request === 'save-as') invoke(() => save(true, false));
         if (request === 'save-copy') invoke(() => save(true, true));
@@ -383,7 +583,10 @@ export function mountBinaryStudio(host, {name, extension, openExtensions, import
     element,
     ready,
     focus:focusEditor,
-    inspect:() => ({path:binding?.path ?? null, acceptedRevision:binding?.acceptedRevision ?? null, dirty:initialized && bridge.project_dirty()}),
+    inspect:() => ({
+      path:binding?.path ?? null, acceptedRevision:binding?.acceptedRevision ?? null, dirty:initialized && bridge.project_dirty(),
+      ...(binding?.id ? {project:binding.id, title:binding.title} : {}),
+    }),
     async requestClose() {
       if (pending) await pending.catch(() => {});
       return acceptDiscard(true);
