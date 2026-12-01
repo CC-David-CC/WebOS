@@ -273,6 +273,9 @@ for (const id of browserProjects) {
   if (receipt.component !== id || receipt.sourceCommit !== pin || git(checkout,'rev-parse','HEAD') !== pin ||
       receipt.sourceTree !== git(checkout,'rev-parse','HEAD^{tree}') ||
       receipt.lockSHA256 !== hash(await readFile(path.join(checkout,'package-lock.json')))) throw Error('Invalid '+id+' source receipt');
+  if (id === 'asset-register' && receipt.cargoLockSHA256 !== hash(await readFile(path.join(checkout,'craft/Cargo.lock')))) {
+    throw Error('Invalid Asset Register Cargo.lock receipt');
+  }
   const names = new Set(), bundle = [];
   for (const file of receipt.files) {
     if (!safe(file.path) || !/^[-A-Za-z0-9_./]+$/.test(file.path) || names.has(file.path)) throw Error('Invalid package path');

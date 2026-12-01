@@ -523,16 +523,17 @@ async def create_application(public_root, private_root, origin, *, account_trans
                 raise ValueError('Lease reviews require PostgreSQL Files, identity and admission')
             load_app('webos_contracts_backend', 'contracts')
             from webos_contracts_backend import dispatch as contracts
-        native_projects = contract_books = accounting_delivery = records_projects = survey_projects = wiki_projects = False
+        native_projects = contract_books = accounting_delivery = records_projects = survey_projects = wiki_projects = asset_projects = False
         if postgres_admission:
             with store.connection() as db:
-                native_projects, contract_books, accounting_delivery, records_projects, survey_projects, wiki_projects = db.execute("""
+                native_projects, contract_books, accounting_delivery, records_projects, survey_projects, wiki_projects, asset_projects = db.execute("""
                     SELECT to_regprocedure('webos_property.open_native(text[],uuid,bigint)') IS NOT NULL,
                            to_regprocedure('webos_contracts.open_book(text[],uuid,bigint)') IS NOT NULL,
                            to_regprocedure('webos_accounting.advance()') IS NOT NULL,
                            to_regprocedure('webos_records.open_native(text[],uuid,bigint)') IS NOT NULL,
                            to_regprocedure('webos_surveys.open_native(text[],uuid,bigint)') IS NOT NULL,
-                           to_regprocedure('webos_wiki.open_native(text[],uuid,bigint)') IS NOT NULL
+                           to_regprocedure('webos_wiki.open_native(text[],uuid,bigint)') IS NOT NULL,
+                           to_regprocedure('webos_assets.open_native(text[],uuid,bigint)') IS NOT NULL
                 """).fetchone()
         if os.environ.get('WEBOS_PROPERTY_PROJECTS') == '1' and not native_projects:
             raise ValueError('Native Property Management requires its PostgreSQL Files migrations')
@@ -579,6 +580,10 @@ async def create_application(public_root, private_root, origin, *, account_trans
             with store.connection() as db:
                 if db.execute("SELECT to_regprocedure('webos_wiki.procedure_status(uuid,text[],text)') IS NOT NULL").fetchone()[0]:
                     from webos_wiki_backend import dispatch as wiki
+        if asset_projects:
+            load_app('webos_assets_backend', 'asset-register')
+            from webos_assets_backend import read_native_project as read_assets
+            project_readers.append(read_assets)
         if project_readers:
             def read_registered_project(db, names, item, ordinal):
                 for reader in project_readers:
