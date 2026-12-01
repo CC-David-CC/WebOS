@@ -153,6 +153,7 @@ def main():
             ('invoicing', 'webos_invoice_backend'),
             ('expenses', 'webos_expense_backend'),
             ('childcare', 'webos_childcare_backend'),
+            ('field-service', 'webos_field_service_backend'),
             ('webos-chat', 'webos_chat_backend'),
         ):
             component = 'apps/' + app
