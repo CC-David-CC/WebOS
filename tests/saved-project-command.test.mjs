@@ -87,3 +87,80 @@ test('a signed document command uses its bound edition, serializes requests and 
   assert.equal(studio.inspect().acceptedRevision,'file.2');
   assert.equal(reads,2);
 });
+
+test('a signed catalog command reloads its accepted edition and preserves edits during reload', async t => {
+  const id = 'e5d2fb72-dce5-46ff-a141-27e42708f427';
+  const owner = 'test-owner';
+  const calls = [];
+  let frame, openButton, dirty = false, hold;
+  const bridge = {
+    workspace_ready:()=>true, startSession:()=>{}, project_identity:()=>1,
+    project_dirty:()=>dirty, take_file_request:()=>null,
+    open_project:(_title, data)=>{ calls.push(['mounted', data[0]]); return true; },
+  };
+  class Node extends EventTarget {
+    constructor(tag) {
+      super();
+      this.tag = tag;
+      this.children = [];
+    }
+    append(...children) { this.children.push(...children); }
+    setAttribute() {}
+    focus() {}
+    remove() {}
+    showModal() { this.children[1].children[0].dispatchEvent(new Event('click')); }
+    close() { this.dispatchEvent(new Event('close')); }
+  }
+  t.mock.method(globalThis,'setInterval',()=>0);
+  globalThis.document = {createElement(tag) {
+    const node = new Node(tag);
+    if (tag==='iframe') {
+      frame = node;
+      node.contentWindow = {webosProject:bridge};
+      node.contentDocument = {querySelector:()=>null};
+    }
+    return node;
+  }};
+  t.after(()=>delete globalThis.document);
+  const session = {public:{kind:'registered',sub:owner}};
+  const context = {owner,valid:()=>true,files:{}};
+  const host = {w:{id:1},session:()=>session,storage:{
+    workspaceOwner:()=>owner,workspaceFileContext:async()=>context,
+  },desktop:{updateAccountFileBinding(){}}};
+  const studio = mountBinaryStudio(host,{name:'Books',extension:'.book',openExtensions:['.book'],browserSession:true,
+    projectStore:{
+      list:async()=>({projects:[{id,title:'June'}],next:null}),
+      open:async (_files, project, revision)=>{
+        calls.push(['open',project,revision]);
+        if (hold) await hold;
+        return {id,title:'June',acceptedRevision:revision ?? id+'.1',data:Uint8Array.of(revision ? 2 : 1)};
+      },
+    },
+    savedProjectCommand:async ({project,path,acceptedRevision,dirty})=>{
+      calls.push(['command',project,path,acceptedRevision,dirty]);
+      return id+'.2';
+    }});
+  t.after(()=>studio.dispose());
+  await studio.ready;
+  openButton = studio.element.children[1].children.find(node=>node.textContent==='Open');
+  openButton.dispatchEvent(new Event('click'));
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(studio.inspect().acceptedRevision,id+'.1');
+
+  const {promise, resolve} = Promise.withResolvers();
+  hold = promise;
+  const command = frame.runSavedProjectCommand({});
+  await new Promise(done=>setImmediate(done));
+  dirty = true;
+  resolve();
+  await assert.rejects(command,/edits are still here/);
+  assert.equal(studio.inspect().acceptedRevision,id+'.1');
+  assert.deepEqual(calls,[
+    ['open',id,null],['mounted',1],['command',id,undefined,id+'.1',false],['open',id,id+'.2'],
+  ]);
+
+  dirty = false;
+  assert.equal(await frame.runSavedProjectCommand({}),true);
+  assert.equal(studio.inspect().acceptedRevision,id+'.2');
+  assert.deepEqual(calls.slice(-2),[['open',id,id+'.2'],['mounted',2]]);
+});

@@ -332,10 +332,16 @@ export function mountBinaryStudio(host, {name, extension, openExtensions, import
     check();
     const picked = await pickProject();
     if (!picked || !await acceptDiscard()) return;
+    await loadProject(picked.id);
+  }
+
+  async function loadProject(id, expectedRevision = null) {
     check();
-    // A list entry identifies the book. Load its latest accepted revision.
-    const {data, ...receipt} = await appProjects.open(context.files, picked.id, null);
+    const {data, ...receipt} = await appProjects.open(context.files, id, expectedRevision);
     check();
+    if (expectedRevision && bridge.project_dirty()) {
+      throw Error('Reopen the project to see the accepted change. Your current edits are still here.');
+    }
     if (!await bridge.open_project(receipt.title, data)) throw Error(name + ' could not open this project.');
     check();
     project = bridge.project_identity();
@@ -551,18 +557,20 @@ export function mountBinaryStudio(host, {name, extension, openExtensions, import
       check();
       if (!initialized || pending) throw Error('Wait for the current Files operation.');
       currentProject();
-      if (!binding?.path || !binding.acceptedRevision) return false;
+      if (!binding?.acceptedRevision) return false;
       const saved = binding;
       pending = Promise.resolve().then(async () => {
         check();
-        const receipt = await savedProjectCommand({files:context.files, path:saved.path,
+        const receipt = await savedProjectCommand({files:context.files,
+          ...(saved.id ? {project:saved.id} : {path:saved.path}),
           acceptedRevision:saved.acceptedRevision, dirty:bridge.project_dirty(), signal}, values);
         check();
         if (receipt === null) return false;
         if (typeof receipt !== 'string' || !receipt || binding !== saved || bridge.project_dirty()) {
-          throw Error('Reopen the file to see the accepted change. Your current edits are still here.');
+          throw Error('Reopen the project to see the accepted change. Your current edits are still here.');
         }
-        await load(saved.path, null, receipt);
+        if (saved.id) await loadProject(saved.id, receipt);
+        else await load(saved.path, null, receipt);
         return true;
       });
       controls();
