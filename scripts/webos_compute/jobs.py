@@ -24,6 +24,10 @@ class ComputeUnavailable(ValueError):
     pass
 
 
+class QueueUnavailable(OSError):
+    pass
+
+
 class Jobs:
     def __init__(self, directory, render=None, *, text_render=None, worker="llm-49/nvidia:0",
                  text_worker=None, ledger=None, billing="legacy"):
@@ -41,6 +45,11 @@ class Jobs:
         self.billing = billing
         self.wake = threading.Event()
         self.stop = threading.Event()
+        self._initialize()
+        self.thread = threading.Thread(target=self.run, daemon=True, name="webos-compute-worker")
+        self.thread.start()
+
+    def _initialize(self):
         with self.db(write=True) as db:
             db.execute("""CREATE TABLE IF NOT EXISTS jobs(
                 id TEXT PRIMARY KEY, owner TEXT NOT NULL, state TEXT NOT NULL,
@@ -60,12 +69,10 @@ class Jobs:
                 state TEXT NOT NULL CHECK(state IN ('reserving','held','charged','released','declined'))
             ) STRICT""")
             db.execute("CREATE INDEX IF NOT EXISTS compute_payment_state ON compute_payments(state, id)")
-            if billing == "legacy" and db.execute("SELECT 1 FROM compute_payments LIMIT 1").fetchone():
+            if self.billing == "legacy" and db.execute("SELECT 1 FROM compute_payments LIMIT 1").fetchone():
                 raise ValueError("Use paused or enabled billing for an existing paid queue")
             db.execute("UPDATE compute_requests SET outcome='uncertain' WHERE outcome='running'")
             db.execute("UPDATE jobs SET state='uncertain' WHERE state='running'")
-        self.thread = threading.Thread(target=self.run, daemon=True, name="webos-compute-worker")
-        self.thread.start()
 
     @contextmanager
     def db(self, *, write=False):
@@ -101,6 +108,18 @@ class Jobs:
         job = request_id or secrets.token_urlsafe(18)
         data = json.dumps(payload, sort_keys=True, separators=(",", ":"))
         fingerprint = sha256(data.encode()).hexdigest()
+        accepted = self._admit(owner, job, kind, data, fingerprint)
+        # A crash after this commit is recoverable. The worker cannot run the
+        # request until the exact same hold has been confirmed in the ledger.
+        try:
+            if accepted and self.billing == "legacy":
+                return {"job": job, "state": "queued"}
+            self._advance_payment(job)
+            return self._status(owner, job, include_result=False)
+        finally:
+            self.wake.set()
+
+    def _admit(self, owner, job, kind, data, fingerprint):
         with self.db(write=True) as db:
             prior = db.execute("SELECT owner,kind,fingerprint FROM compute_requests WHERE id=?", (job,)).fetchone()
             if prior is not None:
@@ -125,15 +144,7 @@ class Jobs:
                            VALUES(?,?,?,?,?,?,'queued')""", (job, owner, kind, fingerprint, self.routes[kind][1], time.time()))
                 if self.billing == "enabled":
                     db.execute("INSERT INTO compute_payments VALUES(?,?,'reserving')", (job, PRICES[kind]))
-        # A crash after this commit is recoverable. The worker cannot run the
-        # request until the exact same hold has been confirmed in the ledger.
-        try:
-            if prior is None and self.billing == "legacy":
-                return {"job": job, "state": "queued"}
-            self._advance_payment(job)
-            return self._status(owner, job, include_result=False)
-        finally:
-            self.wake.set()
+        return prior is None
 
     def _advance_payment(self, job):
         if self.ledger is None:
@@ -141,8 +152,7 @@ class Jobs:
         from webos_ledger import InsufficientCredits, RetiredAccount
 
         with self.db(write=True) as db:
-            payment = db.execute("""SELECT r.owner,r.kind,r.outcome,p.price,p.state FROM compute_payments p
-                                  JOIN compute_requests r USING(id) WHERE id=?""", (job,)).fetchone()
+            payment = self._payment(db, job)
             if payment is None:
                 return
             owner, kind, outcome, price, state = payment
@@ -165,47 +175,67 @@ class Jobs:
                 state = "released"
             else:
                 return
-            db.execute("UPDATE compute_payments SET state=? WHERE id=?", (state, job))
+            self._record_payment(db, job, state)
 
     def _reconcile_payments(self):
         if self.ledger is None:
             return
         from webos_ledger import LedgerError
 
-        with self.db() as db:
-            pending = db.execute("""SELECT p.id FROM compute_payments p JOIN compute_requests r USING(id)
-                                  WHERE p.state='reserving' OR (p.state='held' AND r.outcome IN ('done','failed'))""").fetchall()
+        pending = self._pending_payments()
         for job, in pending:
             try:
                 self._advance_payment(job)
             except (LedgerError, OSError, sqlite3.Error) as exc:
                 LOG.warning("Compute payment reconciliation will retry (%s)", type(exc).__name__)
 
+    @staticmethod
+    def _payment(db, job):
+        return db.execute("""SELECT r.owner,r.kind,r.outcome,p.price,p.state FROM compute_payments p
+                                  JOIN compute_requests r USING(id) WHERE id=?""", (job,)).fetchone()
+
+    @staticmethod
+    def _record_payment(db, job, state):
+        db.execute("UPDATE compute_payments SET state=? WHERE id=?", (state, job))
+
+    def _pending_payments(self):
+        with self.db() as db:
+            return db.execute("""SELECT p.id FROM compute_payments p JOIN compute_requests r USING(id)
+                                  WHERE p.state='reserving' OR (p.state='held' AND r.outcome IN ('done','failed'))""").fetchall()
+
     def status(self, owner, job):
         return self._status(owner, job, include_result=True)
 
     def _status(self, owner, job, *, include_result):
         with self.db() as db:
-            row = db.execute("""SELECT r.outcome,p.state,j.output FROM compute_requests r
-                               LEFT JOIN compute_payments p USING(id) LEFT JOIN jobs j USING(id)
-                               WHERE r.owner=? AND r.id=?""", (owner, job)).fetchone()
-            if row is not None:
-                state, payment, output = row
-                if payment is not None and state in ("done", "failed") and payment == "held":
-                    state = "settling"
-                if payment == "reserving":
-                    state = "reserving"
-                status = {"job": job, "state": state}
-                if payment is not None:
-                    status["payment"] = payment
-                if include_result and state == "done":
-                    status.update(json.loads(output) if output else {"resultExpired": True})
-                return status
-            legacy = db.execute("SELECT state,output FROM jobs WHERE owner=? AND id=?", (owner, job)).fetchone()
+            row = self._request_status(db, owner, job)
+            legacy = self._legacy_status(db, owner, job) if row is None else None
+        if row is not None:
+            state, payment, output = row
+            if payment is not None and state in ("done", "failed") and payment == "held":
+                state = "settling"
+            if payment == "reserving":
+                state = "reserving"
+            status = {"job": job, "state": state}
+            if payment is not None:
+                status["payment"] = payment
+            if include_result and state == "done":
+                status.update(json.loads(output) if output else {"resultExpired": True})
+            return status
         if legacy is None:
             raise Denied("Job unavailable")
         state, output = legacy
         return {"job": job, "state": state, **(json.loads(output) if include_result and output else {})}
+
+    @staticmethod
+    def _request_status(db, owner, job):
+        return db.execute("""SELECT r.outcome,p.state,j.output FROM compute_requests r
+                               LEFT JOIN compute_payments p USING(id) LEFT JOIN jobs j USING(id)
+                               WHERE r.owner=? AND r.id=?""", (owner, job)).fetchone()
+
+    @staticmethod
+    def _legacy_status(db, owner, job):
+        return db.execute("SELECT state,output FROM jobs WHERE owner=? AND id=?", (owner, job)).fetchone()
 
     def counts(self):
         with self.db() as db:

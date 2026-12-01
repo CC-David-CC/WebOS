@@ -1,0 +1,207 @@
+BEGIN;
+
+CREATE SCHEMA webos_compute;
+CREATE TABLE webos_compute.request (
+    id text PRIMARY KEY CHECK (id ~ '^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$'),
+    owner text NOT NULL REFERENCES webos_identity.subject(subject),
+    kind text NOT NULL CHECK (kind IN ('image','llm')),
+    fingerprint text NOT NULL CHECK (fingerprint ~ '^[0-9a-f]{64}$'),
+    worker text NOT NULL CHECK (worker<>''),
+    submitted_at timestamptz NOT NULL DEFAULT clock_timestamp()
+);
+CREATE INDEX compute_request_owner ON webos_compute.request(owner,id);
+
+CREATE TABLE webos_compute.execution (
+    id text PRIMARY KEY REFERENCES webos_compute.request(id),
+    outcome text NOT NULL CHECK (outcome IN ('queued','running','uncertain','done','failed')),
+    started_at timestamptz,
+    finished_at timestamptz,
+    worker_seconds double precision CHECK (worker_seconds >= 0 AND worker_seconds < 'Infinity'::double precision),
+    CHECK ((outcome IN ('done','failed')) = (finished_at IS NOT NULL)),
+    CHECK (outcome NOT IN ('running','uncertain','done') OR started_at IS NOT NULL),
+    CHECK (worker_seconds IS NULL OR (started_at IS NOT NULL AND finished_at IS NOT NULL))
+);
+CREATE INDEX compute_execution_state ON webos_compute.execution(outcome,id);
+
+CREATE TABLE webos_compute.payment (
+    id text PRIMARY KEY REFERENCES webos_compute.request(id),
+    price bigint NOT NULL CHECK (price>0),
+    state text NOT NULL CHECK (state IN ('reserving','held','charged','released','declined'))
+);
+CREATE INDEX compute_payment_state ON webos_compute.payment(state,id);
+
+-- Execution and payment history outlive the prompt and result.
+CREATE TABLE webos_compute.payload (
+    id text PRIMARY KEY REFERENCES webos_compute.request(id),
+    input text,
+    output text,
+    CHECK ((input IS NULL) <> (output IS NULL))
+);
+CREATE TABLE webos_compute.coordinator (
+    singleton boolean PRIMARY KEY DEFAULT true CHECK (singleton),
+    token uuid NOT NULL
+);
+ALTER TABLE webos_compute.request ENABLE ROW LEVEL SECURITY;
+ALTER TABLE webos_compute.execution ENABLE ROW LEVEL SECURITY;
+ALTER TABLE webos_compute.payment ENABLE ROW LEVEL SECURITY;
+ALTER TABLE webos_compute.payload ENABLE ROW LEVEL SECURITY;
+ALTER TABLE webos_compute.coordinator ENABLE ROW LEVEL SECURITY;
+
+CREATE FUNCTION webos_compute.start_queue(token uuid) RETURNS void
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
+BEGIN
+    PERFORM pg_advisory_xact_lock(4831,9);
+    INSERT INTO webos_compute.coordinator AS c VALUES (true,token)
+        ON CONFLICT (singleton) DO UPDATE SET token=excluded.token;
+    DELETE FROM webos_compute.payload p USING webos_compute.execution e WHERE p.id=e.id AND e.outcome='running';
+    UPDATE webos_compute.execution SET outcome='uncertain' WHERE outcome='running';
+END;
+$$;
+
+CREATE FUNCTION webos_compute.lock_queue(expected uuid) RETURNS void
+LANGUAGE plpgsql SET search_path=pg_catalog AS $$
+BEGIN
+    PERFORM pg_advisory_xact_lock(4831,9);
+    IF NOT EXISTS (SELECT FROM webos_compute.coordinator WHERE singleton AND token=expected) THEN
+        RAISE EXCEPTION 'Compute coordinator was replaced' USING ERRCODE='WQ001';
+    END IF;
+END;
+$$;
+
+CREATE FUNCTION webos_compute.prune_results() RETURNS void
+LANGUAGE sql SET search_path=pg_catalog AS $$
+    DELETE FROM webos_compute.payload target WHERE id IN (
+        SELECT expired.id FROM (
+            SELECT e.id,e.finished_at,row_number() OVER (ORDER BY e.finished_at DESC,e.id) AS position
+            FROM webos_compute.execution e JOIN webos_compute.payload p USING(id)
+            JOIN webos_compute.payment t USING(id)
+            WHERE e.finished_at IS NOT NULL AND t.state NOT IN ('reserving','held')
+        ) expired WHERE expired.position>32 OR expired.finished_at<clock_timestamp()-interval '10 minutes'
+    );
+$$;
+
+CREATE FUNCTION webos_compute.admit(expected uuid, request_id text, who text, request_kind text,
+    input_digest text, worker_name text, body text, amount bigint, paused boolean) RETURNS text
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
+DECLARE prior webos_compute.request;
+BEGIN
+    PERFORM webos_compute.lock_queue(expected);
+    SELECT * INTO prior FROM webos_compute.request WHERE id=request_id;
+    IF FOUND THEN
+        IF prior.owner<>who THEN RETURN 'owner_conflict'; END IF;
+        IF (prior.kind,prior.fingerprint) IS DISTINCT FROM (request_kind,input_digest) THEN RETURN 'request_conflict'; END IF;
+        RETURN 'existing';
+    END IF;
+    IF paused THEN RETURN 'paused'; END IF;
+    IF worker_name IS NULL THEN RETURN 'unavailable'; END IF;
+    IF EXISTS (SELECT FROM webos_compute.request r JOIN webos_compute.execution e USING(id)
+        JOIN webos_compute.payment p USING(id) WHERE r.owner=who AND
+        (e.outcome IN ('queued','running','uncertain') OR p.state IN ('reserving','held'))) THEN
+        RETURN 'owner_busy';
+    END IF;
+    IF (SELECT count(*) FROM webos_compute.execution WHERE outcome='queued')>=16 THEN RETURN 'queue_full'; END IF;
+    PERFORM webos_compute.prune_results();
+    INSERT INTO webos_compute.request(id,owner,kind,fingerprint,worker) VALUES(request_id,who,request_kind,input_digest,worker_name);
+    INSERT INTO webos_compute.execution(id,outcome) VALUES(request_id,'queued');
+    INSERT INTO webos_compute.payload(id,input) VALUES(request_id,body);
+    INSERT INTO webos_compute.payment VALUES(request_id,amount,'reserving');
+    RETURN 'queued';
+END;
+$$;
+
+CREATE FUNCTION webos_compute.claim(expected uuid,kinds text[]) RETURNS TABLE(id text,input text,kind text)
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
+BEGIN
+    PERFORM webos_compute.lock_queue(expected);
+    PERFORM webos_compute.prune_results();
+    IF EXISTS (SELECT FROM webos_compute.execution WHERE outcome='uncertain') THEN RETURN; END IF;
+    -- The coordinator's single worker retries a claim whose commit response
+    -- was lost. A different coordinator converts running executions to uncertain.
+    RETURN QUERY SELECT r.id,p.input,r.kind FROM webos_compute.execution e
+        JOIN webos_compute.request r ON r.id=e.id JOIN webos_compute.payload p ON p.id=e.id
+        WHERE e.outcome='running';
+    IF FOUND THEN RETURN; END IF;
+    SELECT r.id,p.input,r.kind INTO id,input,kind
+        FROM webos_compute.request r JOIN webos_compute.execution e USING(id)
+        JOIN webos_compute.payload p USING(id) JOIN webos_compute.payment t USING(id)
+        WHERE e.outcome='queued' AND t.state='held' AND r.kind=ANY(kinds)
+        ORDER BY r.submitted_at,r.id LIMIT 1;
+    IF FOUND THEN
+        UPDATE webos_compute.execution e SET outcome='running',started_at=clock_timestamp() WHERE e.id=claim.id;
+        RETURN NEXT;
+    END IF;
+END;
+$$;
+
+CREATE FUNCTION webos_compute.finish(expected uuid,request_id text,new_outcome text,result text,elapsed double precision) RETURNS void
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
+BEGIN
+    PERFORM webos_compute.lock_queue(expected);
+    UPDATE webos_compute.execution SET outcome=new_outcome,worker_seconds=elapsed,
+        finished_at=CASE WHEN new_outcome IN ('done','failed') THEN clock_timestamp() END
+        WHERE id=request_id AND (
+            (outcome='running' AND new_outcome IN ('done','failed','uncertain')) OR
+            (outcome='queued' AND new_outcome='failed' AND EXISTS (
+                SELECT FROM webos_compute.payment WHERE id=request_id AND state='reserving')));
+    IF NOT FOUND THEN
+        IF EXISTS (SELECT FROM webos_compute.execution e LEFT JOIN webos_compute.payload p USING(id)
+                   WHERE e.id=request_id AND (e.outcome,e.worker_seconds,p.output) IS NOT DISTINCT FROM
+                       (new_outcome,elapsed,result)) THEN RETURN; END IF;
+        RAISE EXCEPTION 'Compute execution changed' USING ERRCODE='WQ001';
+    END IF;
+    IF result IS NULL THEN
+        DELETE FROM webos_compute.payload WHERE id=request_id;
+    ELSE
+        UPDATE webos_compute.payload SET input=NULL,output=result WHERE id=request_id;
+    END IF;
+END;
+$$;
+
+CREATE FUNCTION webos_compute.payment_for(expected uuid,request_id text)
+RETURNS TABLE(owner text,kind text,outcome text,price bigint,state text)
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
+BEGIN
+    PERFORM webos_compute.lock_queue(expected);
+    RETURN QUERY SELECT r.owner,r.kind,e.outcome,p.price,p.state FROM webos_compute.request r
+        JOIN webos_compute.execution e USING(id) JOIN webos_compute.payment p USING(id) WHERE r.id=request_id;
+END;
+$$;
+
+CREATE FUNCTION webos_compute.record_payment(expected uuid,request_id text,next_state text) RETURNS void
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
+BEGIN
+    PERFORM webos_compute.lock_queue(expected);
+    UPDATE webos_compute.payment p SET state=next_state FROM webos_compute.execution e WHERE (p.id,e.id)=(request_id,request_id)
+    AND ((p.state='reserving' AND (next_state,e.outcome) IN (('held','queued'),('declined','failed')))
+        OR (p.state='held' AND (next_state,e.outcome) IN (('charged','done'),('released','failed'))));
+    IF NOT FOUND THEN RAISE EXCEPTION 'Compute payment changed' USING ERRCODE='WQ001'; END IF;
+END;
+$$;
+
+CREATE FUNCTION webos_compute.pending_payments() RETURNS SETOF text
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog AS $$
+    SELECT p.id FROM webos_compute.payment p JOIN webos_compute.execution e USING(id)
+    WHERE p.state='reserving' OR (p.state='held' AND e.outcome IN ('done','failed')) ORDER BY p.id;
+$$;
+
+CREATE FUNCTION webos_compute.status(who text,request_id text) RETURNS TABLE(outcome text,state text,output text)
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog AS $$
+    SELECT e.outcome,p.state,b.output FROM webos_compute.request r JOIN webos_compute.execution e USING(id)
+    JOIN webos_compute.payment p USING(id) LEFT JOIN webos_compute.payload b USING(id)
+    WHERE r.owner=who AND r.id=request_id;
+$$;
+
+CREATE FUNCTION webos_compute.counts() RETURNS TABLE(outcome text,total bigint)
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog AS $$
+    SELECT e.outcome,count(*) FROM webos_compute.execution e
+    WHERE e.outcome IN ('queued','running','uncertain') GROUP BY e.outcome;
+$$;
+
+REVOKE ALL ON ALL FUNCTIONS IN SCHEMA webos_compute FROM PUBLIC;
+GRANT USAGE ON SCHEMA webos_compute TO :"queue_role";
+GRANT EXECUTE ON FUNCTION webos_compute.start_queue(uuid),webos_compute.admit(uuid,text,text,text,text,text,text,bigint,boolean),
+    webos_compute.claim(uuid,text[]),webos_compute.finish(uuid,text,text,text,double precision),
+    webos_compute.payment_for(uuid,text),webos_compute.record_payment(uuid,text,text),webos_compute.pending_payments(),
+    webos_compute.status(text,text),webos_compute.counts() TO :"queue_role";
+
+COMMIT;

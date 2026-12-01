@@ -120,18 +120,26 @@ def renewal_schedule(timer):
     return {'active': 'scheduled', 'inactive': 'paused'}.get(properties.get('ActiveState'), 'unavailable')
 
 
-def compute_gateway_type(directory, monitor, chat=None, mail=None, management=None, mail_control=None, ledger=None, contracts=None, property_maintenance=None, *, accounting=None, records=None, surveys=None, wiki=None, assets=None, hiring=None, shifts=None, fleet=None, crm=None, helpdesk=None, legal=None, time_tracking=None, invoicing=None, expenses=None, childcare=None, field_service=None, cap_table=None, point_of_sale=None, inventory=None, posting_delivery=None, accounts=None, previews=None):
+def compute_gateway_type(directory, monitor, chat=None, mail=None, management=None, mail_control=None, ledger=None, contracts=None, property_maintenance=None, *, accounting=None, records=None, surveys=None, wiki=None, assets=None, hiring=None, shifts=None, fleet=None, crm=None, helpdesk=None, legal=None, time_tracking=None, invoicing=None, expenses=None, childcare=None, field_service=None, cap_table=None, point_of_sale=None, inventory=None, posting_delivery=None, accounts=None, previews=None, compute_queue_service=None):
     render_enabled = bool(os.environ.get('WEBOS_IMAGE_RENDER_COMMAND'))
     text_enabled = bool(os.environ.get('WEBOS_TEXT_RENDER_COMMAND'))
     monitor_enabled = os.environ.get('WEBOS_GPU_MONITOR') == '1'
     billing = os.environ.get('WEBOS_GPU_BILLING', 'legacy')
     if billing not in ('legacy', 'enabled', 'paused') or (billing != 'legacy' and ledger is None):
         raise ValueError('GPU billing requires enabled or paused mode and an initialized Ledger')
+    if compute_queue_service and (billing == 'legacy' or ledger is None):
+        raise ValueError('The PostgreSQL compute queue requires bound credit billing')
     if text_enabled and billing == 'legacy':
         raise ValueError('The text worker requires an explicit GPU billing mode')
     if not (monitor_enabled or render_enabled or text_enabled or monitor or chat or mail or management or ledger or contracts or property_maintenance or accounting or records or surveys or wiki or assets or hiring or shifts or fleet or crm or helpdesk or legal or time_tracking or invoicing or expenses or childcare or field_service or cap_table or point_of_sale or inventory or previews):
         return FileGateway
-    from webos_compute.jobs import ComputeUnavailable, Jobs
+    from webos_compute.jobs import ComputeUnavailable, Jobs, QueueUnavailable
+    queue_type = Jobs
+    queue_options = {}
+    if compute_queue_service:
+        from webos_compute.postgres import PostgresJobs
+        queue_type = PostgresJobs
+        queue_options['service'] = compute_queue_service
     from webos_storage.policy import Denied
 
     render_image = render_text = None
@@ -147,16 +155,19 @@ def compute_gateway_type(directory, monitor, chat=None, mail=None, management=No
     class ComputeGateway(FileGateway):
         def __init__(self,*args,**kwargs):
             super().__init__(*args,**kwargs)
-            self.jobs = Jobs(directory, render_image, text_render=render_text,
+            self.jobs = queue_type(directory, render_image, text_render=render_text,
                              ledger=ledger.ledger if billing != 'legacy' else None, billing=billing,
                              worker=os.environ.get('WEBOS_IMAGE_WORKER_ID', 'llm-49/nvidia:0'),
-                             text_worker=os.environ.get('WEBOS_TEXT_WORKER_ID')) if (
+                             text_worker=os.environ.get('WEBOS_TEXT_WORKER_ID'), **queue_options) if (
                                  render_enabled or text_enabled or billing != 'legacy') else None
             self.fleet = FleetCache(self.queue_counts) if monitor_enabled else None
 
         def queue_counts(self):
             if self.jobs:
-                counts=self.jobs.counts()
+                try:
+                    counts = self.jobs.counts()
+                except QueueUnavailable as exc:
+                    raise web.HTTPServiceUnavailable(text=str(exc)) from None
                 return {**counts,'workers':{'llm-49':{'nvidia:0':counts}}}
             return {'waiting':0,'running':0,'uncertain':0,'workers':{}}
 
@@ -298,7 +309,7 @@ def compute_gateway_type(directory, monitor, chat=None, mail=None, management=No
                     (validate_image if image else validate_text)(payload)
                     return self.jobs.submit(principal.sub, payload, request_id=request.get('requestId'),
                                             kind='image' if image else 'llm')
-            except ComputeUnavailable as exc:
+            except (ComputeUnavailable, QueueUnavailable) as exc:
                 raise web.HTTPServiceUnavailable(text=str(exc)) from None
             raise Denied('Compute operation unavailable')
 
@@ -330,7 +341,7 @@ def private_directory(path):
     return path
 
 
-async def create_application(public_root, private_root, origin, *, account_transfers=8, shared_transfers=16, agent_operations=False, guest_network_policy=None, postgres_service=None, postgres_issuer_dir=None, postgres_management_service=None, postgres_ledger_service=None, postgres_compute_credit_service=None, postgres_chat_service=None, postgres_mail_service=None, postgres_homes_service=None, postgres_file_tree=False, postgres_admission=False):
+async def create_application(public_root, private_root, origin, *, account_transfers=8, shared_transfers=16, agent_operations=False, guest_network_policy=None, postgres_service=None, postgres_issuer_dir=None, postgres_management_service=None, postgres_ledger_service=None, postgres_compute_credit_service=None, postgres_compute_queue_service=None, postgres_chat_service=None, postgres_mail_service=None, postgres_homes_service=None, postgres_file_tree=False, postgres_admission=False):
     if type(account_transfers) is not int or not 1 <= account_transfers <= 8 or type(shared_transfers) is not int or not account_transfers <= shared_transfers <= 32:
         raise ValueError('Bounded account/shared transfer limits required')
     origin = validate_origin(origin)
@@ -467,6 +478,12 @@ async def create_application(public_root, private_root, origin, *, account_trans
             if not new and metadata.get('creditLedger','sqlite') != expected:
                 raise ValueError('Gateway volume requires its accepted credit ledger backend')
             metadata['creditLedger'] = expected
+        if metadata.get('computeQueue') == 'postgresql' and not postgres_compute_queue_service:
+            raise ValueError('Gateway volume requires its accepted PostgreSQL compute queue')
+        if postgres_compute_queue_service:
+            if not postgres_compute_credit_service:
+                raise ValueError('A PostgreSQL compute queue requires its scoped credit service')
+            metadata['computeQueue'] = 'postgresql'
         ledger = ledger_for(private_root, accounts, postgres_ledger_service, postgres_compute_credit_service)
         renew_credit = os.environ.get('WEBOS_CREDIT_RENEWAL') == '1'
         if metadata.get('accountCreditRenewal') == 'postgresql' and not renew_credit:
@@ -740,7 +757,7 @@ async def create_application(public_root, private_root, origin, *, account_trans
                 if db.execute("SELECT has_function_privilege(current_user, 'webos_files.preview_available(text)', 'EXECUTE')").fetchone() != (True,):
                     raise ValueError('The gateway requires the scoped app enrollment check')
         gateway_type = compute_gateway_type(private_root, monitor, chat, mail, management, mail_control,
-                                            ledger, contracts, property_maintenance, accounting=accounting, records=records, surveys=surveys, wiki=wiki, assets=assets, hiring=hiring, shifts=shifts, fleet=fleet, crm=crm, helpdesk=helpdesk, legal=legal, time_tracking=time_tracking, invoicing=invoicing, expenses=expenses, childcare=childcare, field_service=field_service, cap_table=cap_table, point_of_sale=point_of_sale, inventory=inventory, posting_delivery=posting_delivery, accounts=accounts, previews=previews)
+                                            ledger, contracts, property_maintenance, accounting=accounting, records=records, surveys=surveys, wiki=wiki, assets=assets, hiring=hiring, shifts=shifts, fleet=fleet, crm=crm, helpdesk=helpdesk, legal=legal, time_tracking=time_tracking, invoicing=invoicing, expenses=expenses, childcare=childcare, field_service=field_service, cap_table=cap_table, point_of_sale=point_of_sale, inventory=inventory, posting_delivery=posting_delivery, accounts=accounts, previews=previews, compute_queue_service=postgres_compute_queue_service)
         gateway = gateway_type(store, accounts.config()['identity'], quotas=quotas, max_requests_per_minute=4096, **gateway_options)
         app = web.Application(client_max_size=192 * 1024 * 1024)
         install_weather(app)
@@ -869,6 +886,7 @@ async def run(args):
                                        postgres_issuer_dir=args.postgres_issuer_dir,
                                        postgres_management_service=args.postgres_management_service,
                                        postgres_ledger_service=args.postgres_ledger_service, postgres_compute_credit_service=args.postgres_compute_credit_service,
+                                       postgres_compute_queue_service=args.postgres_compute_queue_service,
                                        postgres_chat_service=args.postgres_chat_service,
                                        postgres_mail_service=args.postgres_mail_service,
                                        postgres_homes_service=args.postgres_homes_service, postgres_file_tree=args.postgres_file_tree,
@@ -901,6 +919,7 @@ if __name__ == '__main__':
     parser.add_argument('--postgres-file-tree', action='store_true', help='Serve names, revisions and exact file bytes from PostgreSQL')
     parser.add_argument('--postgres-homes-service', help='Scoped libpq service for personal Files ownership and permissions')
     parser.add_argument('--postgres-compute-credit-service', help='Scoped libpq service for paid compute jobs')
+    parser.add_argument('--postgres-compute-queue-service', help='Scoped libpq service for the compute queue')
     parser.add_argument('--postgres-chat-service', help='Scoped libpq service for registered Chat')
     parser.add_argument('--postgres-mail-service', help='Scoped libpq service for managed mailbox bindings and applied policy')
     parser.add_argument('--postgres-ledger-service', help='Scoped libpq service for the accepted credit ledger')
