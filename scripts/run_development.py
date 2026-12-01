@@ -119,7 +119,7 @@ def renewal_schedule(timer):
     return {'active': 'scheduled', 'inactive': 'paused'}.get(properties.get('ActiveState'), 'unavailable')
 
 
-def compute_gateway_type(directory, monitor, chat=None, mail=None, management=None, mail_control=None, ledger=None, contracts=None, property_maintenance=None, *, accounting=None, records=None, surveys=None, wiki=None, assets=None, hiring=None, accounts=None, previews=None):
+def compute_gateway_type(directory, monitor, chat=None, mail=None, management=None, mail_control=None, ledger=None, contracts=None, property_maintenance=None, *, accounting=None, records=None, surveys=None, wiki=None, assets=None, hiring=None, shifts=None, accounts=None, previews=None):
     render_enabled = bool(os.environ.get('WEBOS_IMAGE_RENDER_COMMAND'))
     text_enabled = bool(os.environ.get('WEBOS_TEXT_RENDER_COMMAND'))
     monitor_enabled = os.environ.get('WEBOS_GPU_MONITOR') == '1'
@@ -128,7 +128,7 @@ def compute_gateway_type(directory, monitor, chat=None, mail=None, management=No
         raise ValueError('GPU billing requires enabled or paused mode and an initialized Ledger')
     if text_enabled and billing == 'legacy':
         raise ValueError('The text worker requires an explicit GPU billing mode')
-    if not (monitor_enabled or render_enabled or text_enabled or monitor or chat or mail or management or ledger or contracts or property_maintenance or accounting or records or surveys or wiki or assets or hiring or previews):
+    if not (monitor_enabled or render_enabled or text_enabled or monitor or chat or mail or management or ledger or contracts or property_maintenance or accounting or records or surveys or wiki or assets or hiring or shifts or previews):
         return FileGateway
     from webos_compute.jobs import ComputeUnavailable, Jobs
     from webos_storage.policy import Denied
@@ -166,6 +166,8 @@ def compute_gateway_type(directory, monitor, chat=None, mail=None, management=No
                     return previews.dispatch(principal, request)
                 if resource in previews.apps:
                     previews.require(principal, resource)
+            if resource == 'shifts' and shifts is not None:
+                return shifts(self.store, principal, request)
             if resource == 'hiring' and hiring is not None:
                 return hiring(self.store, principal, request)
             if resource == 'asset-register' and assets is not None:
@@ -602,10 +604,14 @@ async def create_application(public_root, private_root, origin, *, account_trans
             with store.connection() as db:
                 if db.execute("SELECT to_regprocedure('webos_hiring.complete_task(uuid,uuid,text)') IS NOT NULL").fetchone()[0]:
                     from webos_hiring_backend import dispatch as hiring
+        shifts = None
         if shifts_projects:
             load_app('webos_shifts_backend', 'shifts')
             from webos_shifts_backend import read_native_project as read_shifts
             project_readers.append(read_shifts)
+            with store.connection() as db:
+                if db.execute("SELECT to_regprocedure('webos_shifts.my_crew()') IS NOT NULL").fetchone()[0]:
+                    from webos_shifts_backend import dispatch as shifts
         if project_readers:
             def read_registered_project(db, names, item, ordinal):
                 for reader in project_readers:
@@ -626,7 +632,7 @@ async def create_application(public_root, private_root, origin, *, account_trans
                 if db.execute("SELECT has_function_privilege(current_user, 'webos_files.preview_available(text)', 'EXECUTE')").fetchone() != (True,):
                     raise ValueError('The gateway requires the scoped app enrollment check')
         gateway_type = compute_gateway_type(private_root, monitor, chat, mail, management, mail_control,
-                                            ledger, contracts, property_maintenance, accounting=accounting, records=records, surveys=surveys, wiki=wiki, assets=assets, hiring=hiring, accounts=accounts, previews=previews)
+                                            ledger, contracts, property_maintenance, accounting=accounting, records=records, surveys=surveys, wiki=wiki, assets=assets, hiring=hiring, shifts=shifts, accounts=accounts, previews=previews)
         gateway = gateway_type(store, accounts.config()['identity'], quotas=quotas, max_requests_per_minute=4096, **gateway_options)
         app = web.Application(client_max_size=192 * 1024 * 1024)
         install_weather(app)
