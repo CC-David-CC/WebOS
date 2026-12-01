@@ -143,6 +143,7 @@ def main():
             ('workspace-wiki', 'webos_wiki_backend'),
             ('asset-register', 'webos_assets_backend'),
             ('hiring', 'webos_hiring_backend'),
+            ('shifts', 'webos_shifts_backend'),
             ('webos-chat', 'webos_chat_backend'),
         ):
             component = 'apps/' + app

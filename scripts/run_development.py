@@ -527,10 +527,10 @@ async def create_application(public_root, private_root, origin, *, account_trans
                 raise ValueError('Lease reviews require PostgreSQL Files, identity and admission')
             load_app('webos_contracts_backend', 'contracts')
             from webos_contracts_backend import dispatch as contracts
-        native_projects = contract_books = accounting_delivery = records_projects = survey_projects = wiki_projects = asset_projects = hiring_projects = False
+        native_projects = contract_books = accounting_delivery = records_projects = survey_projects = wiki_projects = asset_projects = hiring_projects = shifts_projects = False
         if postgres_admission:
             with store.connection() as db:
-                native_projects, contract_books, accounting_delivery, records_projects, survey_projects, wiki_projects, asset_projects, hiring_projects = db.execute("""
+                native_projects, contract_books, accounting_delivery, records_projects, survey_projects, wiki_projects, asset_projects, hiring_projects, shifts_projects = db.execute("""
                     SELECT to_regprocedure('webos_property.open_native(text[],uuid,bigint)') IS NOT NULL,
                            to_regprocedure('webos_contracts.open_book(text[],uuid,bigint)') IS NOT NULL,
                            to_regprocedure('webos_accounting.advance()') IS NOT NULL,
@@ -538,7 +538,8 @@ async def create_application(public_root, private_root, origin, *, account_trans
                            to_regprocedure('webos_surveys.open_native(text[],uuid,bigint)') IS NOT NULL,
                            to_regprocedure('webos_wiki.open_native(text[],uuid,bigint)') IS NOT NULL,
                            to_regprocedure('webos_assets.open_native(text[],uuid,bigint)') IS NOT NULL,
-                           to_regprocedure('webos_hiring.open_native(text[],uuid,bigint)') IS NOT NULL
+                           to_regprocedure('webos_hiring.open_native(text[],uuid,bigint)') IS NOT NULL,
+                           to_regprocedure('webos_shifts.open_native(text[],uuid,bigint)') IS NOT NULL
                 """).fetchone()
         if os.environ.get('WEBOS_PROPERTY_PROJECTS') == '1' and not native_projects:
             raise ValueError('Native Property Management requires its PostgreSQL Files migrations')
@@ -601,6 +602,10 @@ async def create_application(public_root, private_root, origin, *, account_trans
             with store.connection() as db:
                 if db.execute("SELECT to_regprocedure('webos_hiring.complete_task(uuid,uuid,text)') IS NOT NULL").fetchone()[0]:
                     from webos_hiring_backend import dispatch as hiring
+        if shifts_projects:
+            load_app('webos_shifts_backend', 'shifts')
+            from webos_shifts_backend import read_native_project as read_shifts
+            project_readers.append(read_shifts)
         if project_readers:
             def read_registered_project(db, names, item, ordinal):
                 for reader in project_readers:
