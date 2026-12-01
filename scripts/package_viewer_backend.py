@@ -151,6 +151,7 @@ def main():
             ('legal-case-management', 'webos_legal_backend'),
             ('time-tracking', 'webos_time_backend'),
             ('invoicing', 'webos_invoice_backend'),
+            ('expenses', 'webos_expense_backend'),
             ('webos-chat', 'webos_chat_backend'),
         ):
             component = 'apps/' + app
