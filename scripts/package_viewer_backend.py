@@ -144,6 +144,7 @@ def main():
             ('asset-register', 'webos_assets_backend'),
             ('hiring', 'webos_hiring_backend'),
             ('shifts', 'webos_shifts_backend'),
+            ('fleet', 'webos_fleet_backend'),
             ('webos-chat', 'webos_chat_backend'),
         ):
             component = 'apps/' + app
