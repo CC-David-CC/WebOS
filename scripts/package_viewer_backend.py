@@ -145,6 +145,7 @@ def main():
             ('hiring', 'webos_hiring_backend'),
             ('shifts', 'webos_shifts_backend'),
             ('fleet', 'webos_fleet_backend'),
+            ('crm', 'webos_crm_backend'),
             ('webos-chat', 'webos_chat_backend'),
         ):
             component = 'apps/' + app
