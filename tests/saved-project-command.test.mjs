@@ -42,7 +42,9 @@ test('catalog transport verifies accepted bytes and keeps server conflicts disti
 test('a signed document command uses its bound edition, serializes requests and retains a dirty draft', async t => {
   const path='June.book', owner='test-owner', sha256='c'.repeat(64);
   let frame, dirty=false, edition='file.1', reads=0, release;
+  const imports=[];
   const bridge={workspace_ready:()=>true, startSession:()=>{}, project_identity:()=>1, project_dirty:()=>dirty,
+    import_file:(name,data)=>{ imports.push([name,[...data]]); return true; },
     open_project:()=>true, take_file_request:()=>null};
   t.mock.method(globalThis,'setInterval',()=>0);
   globalThis.document={createElement(tag) {
@@ -60,7 +62,7 @@ test('a signed document command uses its bound edition, serializes requests and 
   const host={w:{id:1,launchContext:{storage:'account',owner,path,sha256,acceptedRevision:edition}},session:()=>session,
     storage:{workspaceOwner:()=>owner,workspaceFileContext:async()=>context},desktop:{updateAccountFileBinding(){}}};
   const seen=[];
-  const studio=mountBinaryStudio(host,{name:'Test',extension:'.book',openExtensions:['.book'], browserSession:true,
+  const studio=mountBinaryStudio(host,{name:'Test',extension:'.book',openExtensions:['.book'], imports:['.csv'], browserSession:true,
     savedProjectCommand:async ({path,acceptedRevision,dirty}, action)=>{
       seen.push([path,acceptedRevision,dirty]);
       if(action==='local')return null;
@@ -71,10 +73,14 @@ test('a signed document command uses its bound edition, serializes requests and 
     }});
   t.after(()=>studio.dispose());
   await studio.ready;
+  await assert.rejects(studio.importData('Journal.pdf',Uint8Array.of(3)),/supported/);
+  await studio.importData('Journal.csv',Uint8Array.of(3));
+  assert.deepEqual(imports,[['Journal.csv',[3]]]);
   assert.equal(await frame.runSavedProjectCommand('local'),false);
   const held=frame.runSavedProjectCommand('hold');
   await Promise.resolve();
   await assert.rejects(frame.runSavedProjectCommand('other'),/Wait/);
+  await assert.rejects(studio.importData('Another.csv',Uint8Array.of(4)),/Wait/);
   dirty=true; release();
   await assert.rejects(held,/edits are still here/);
   assert.equal(studio.inspect().acceptedRevision,'file.1');

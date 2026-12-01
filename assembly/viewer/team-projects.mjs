@@ -45,7 +45,7 @@ export async function installTeamProjects(studio, context, signal, {id,extension
       try {current();await work();}
       catch(error) {
         if (dialog.open && error.name!=='AbortError') status.textContent=error.status===409
-          ? 'A revision changed or that filename is taken. Your saved copy is in My files. Take a new copy to compare changes.'
+          ? 'A revision changed or the selected name is taken. Keep your saved working copy and take a new one to compare changes.'
           : error.status===403 ? 'Access refused. Refresh to see your current permissions.' : error.message;
       } finally {busy=false;body.inert=false;}
     }
@@ -54,19 +54,23 @@ export async function installTeamProjects(studio, context, signal, {id,extension
     }
     function sameBinding(expected) {
       const actual=studio.inspect();
-      if (actual.dirty || actual.path!==expected.path || actual.acceptedRevision!==expected.acceptedRevision)
+      if (actual.dirty || actual.path!==expected.path || actual.project!==expected.project ||
+          actual.acceptedRevision!==expected.acceptedRevision)
         throw Error('Save or reopen your project before continuing.');
     }
     async function show() {
       const {businesses,projects}=await request('team-list');
-      const binding=studio.inspect(), clean=binding.path && !binding.dirty && binding.acceptedRevision;
-      const working=clean ? (await request('team-copy',{path:binding.path})).copy : null;
+      const binding=studio.inspect(), catalog=Boolean(binding.project);
+      const clean=(binding.path || catalog) && !binding.dirty && binding.acceptedRevision;
+      const selector=catalog ? {item:binding.project} : {path:binding.path};
+      const teamCommand=(action,fields)=>request('team-'+(catalog?'app-':'')+action,{...selector,...fields});
+      const working=clean ? (await teamCommand('copy',{})).copy : null;
       body.replaceChildren();
       if (working) {
         body.append(element('h3',working.name),element('p','This working copy is based on shared revision '+working.baseRevision+'.'));
         if (working.permission==='edit') body.append(button('Submit saved changes',async()=>{
           sameBinding(binding);
-          const result=await request('team-submit',{business:working.business,project:working.project,path:binding.path,
+          const result=await teamCommand('submit',{business:working.business,project:working.project,
             revision:binding.acceptedRevision,baseRevision:working.baseRevision});
           await show();status.textContent='Shared project accepted revision '+result.acceptedRevision+'.';
         }));
@@ -76,12 +80,16 @@ export async function installTeamProjects(studio, context, signal, {id,extension
         body.append(element('h3','Projects shared with you'));
         for (const p of projects) {
           const entry=element('div'), name=element('input'), key=crypto.randomUUID();
-          name.value=(p.name.toLowerCase().endsWith(extension)?p.name.slice(0,-extension.length):p.name)+' working copy'+extension;
+          name.value=(p.name.toLowerCase().endsWith(extension)?p.name.slice(0,-extension.length):p.name)+' working copy'+(p.catalog?'':extension);
           const business=businesses.find(b=>b.id===p.business)?.name;
           entry.append(element('p',[business,p.name,p.permission==='edit'?'Can edit':'Can read'].filter(Boolean).join(' · ')),
-            field('Working copy filename',name),button('Save working copy',async()=>{
+            field(p.catalog?'Working copy name':'Working copy filename',name),button('Save working copy',async()=>{
               const filename=name.value.trim();
-              const result=await request('team-take',{business:p.business,project:p.project,name:filename,requestId:key});
+              const result=await request(p.catalog?'team-app-take':'team-take',{business:p.business,project:p.project,name:filename,requestId:key});
+              if (p.catalog) {
+                status.textContent='Saved '+filename+'. Choose it from Open to work on your copy.';
+                return;
+              }
               const version=await context.files.version(filename);
               if (!version.acceptedRevision?.startsWith(result.item+'.')) throw Error('Open My files to locate the previously saved working copy.');
               status.textContent='Saved '+filename+' to My files. Open it there to work on the project.';
@@ -109,23 +117,24 @@ export async function installTeamProjects(studio, context, signal, {id,extension
         if (clean && !working) {
           const choices=element('select');
           choices.append(new Option('Read and keep a copy','read'),new Option('Edit and submit changes','edit'));
-          body.append(element('p','Sharing '+binding.path+' gives this worker the full project, including its attachments.'),
+          body.append(element('p','Sharing '+(binding.title ?? binding.path)+' gives this worker the full project, including its attachments.'),
             field('Permission',choices),button('Share saved project',async()=>{
               sameBinding(binding);
-              await request('team-share',{business:selectedBusiness,path:binding.path,revision:binding.acceptedRevision,
+              await teamCommand('share',{business:selectedBusiness,revision:binding.acceptedRevision,
                 worker:worker.value.trim(),permission:choices.value});
               await show();status.textContent='Project permission saved.';
             }));
-          const {grants}=await request('team-grants',{business:selectedBusiness,path:binding.path});
+          const {grants}=await teamCommand('grants',{business:selectedBusiness});
           for (const g of grants) {
             const line=element('p',g.worker+' · '+g.permission+' ');
             line.append(button('Revoke project access',async()=>{
               sameBinding(binding);
-              await request('team-share',{business:selectedBusiness,path:binding.path,revision:binding.acceptedRevision,worker:g.worker,permission:'none'});
-              await show();status.textContent='Project access revoked. Copies already delivered stay in the worker’s Files.';
+              await teamCommand('share',{business:selectedBusiness,revision:binding.acceptedRevision,worker:g.worker,permission:'none'});
+              await show();status.textContent=catalog?'Project access revoked. Copies already delivered stay with the worker.':
+                'Project access revoked. Copies already delivered stay in the worker’s Files.';
             }));body.append(line);
           }
-        } else if (!working) body.append(element('p','Open a saved project from My files to share it.'));
+        } else if (!working) body.append(element('p','Open a saved project to share it.'));
       }
       const businessName=element('input'), newBusiness=crypto.randomUUID();businessName.maxLength=120;
       body.append(element('h3','Create a business'),field('Business name',businessName),button('Create business',async()=>{

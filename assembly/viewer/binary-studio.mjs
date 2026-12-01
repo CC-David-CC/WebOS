@@ -78,7 +78,7 @@ export function createAppProjectStore({resource, name, maxBytes}) {
   };
 }
 
-export function mountBinaryStudio(host, {name, extension, openExtensions, imports, mime = 'application/octet-stream', openInNewWindow, multipleProjects = false, fileExport, sourceArchive, savedProjectCommand, projectStore, scopedStorage = false, browserSession = false, nativeURL = "./native/index.html?webos", saveExtensions = [extension]}) {
+export function mountBinaryStudio(host, {name, extension, openExtensions, imports, projectImportLabel = 'Import', mime = 'application/octet-stream', openInNewWindow, multipleProjects = false, fileExport, sourceArchive, savedProjectCommand, projectStore, scopedStorage = false, browserSession = false, nativeURL = "./native/index.html?webos", saveExtensions = [extension]}) {
   const session = host.session();
   const owner = host.storage.workspaceOwner();
   const appProjects = session.public.kind === 'registered' ? projectStore : null;
@@ -153,12 +153,12 @@ export function mountBinaryStudio(host, {name, extension, openExtensions, import
     ...(appProjects ? [
       ['New', newProject],
       ['Open', openProject],
-      ['Import', importProject],
+      [projectImportLabel, importProject],
       ['Open from My files', open],
     ] : [
       ['Open', open],
-      ...(imports ? [['Import', importFile]] : []),
     ]),
+    ...(imports ? [['Import', importFile]] : []),
     ['Save', () => save(false, false)],
     ['Save as', () => save(true, false)],
     ...(appProjects ? [['Download', downloadProject]] : []),
@@ -410,8 +410,16 @@ export function mountBinaryStudio(host, {name, extension, openExtensions, import
     if (!picked) return;
     const path = workspacePath(picked, imports);
     const file = await read(path);
-    const fileName = path.split('/').at(-1);
-    if ((await bridge.import_file(fileName, new Uint8Array(file.data))) === false) {
+    await importBytes(path.split('/').at(-1), new Uint8Array(file.data));
+  }
+
+  async function importBytes(fileName, data) {
+    check();
+    if (typeof fileName !== 'string' || !fileName || /[/\\\x00-\x1f]/.test(fileName) ||
+        !imports?.some(suffix => fileName.toLowerCase().endsWith(suffix)) || !ArrayBuffer.isView(data)) {
+      throw Error('Choose a supported ' + name + ' import.');
+    }
+    if ((await bridge.import_file(fileName, data)) === false) {
       throw Error(name + ' could not import this file.');
     }
     check();
@@ -629,8 +637,8 @@ export function mountBinaryStudio(host, {name, extension, openExtensions, import
         currentProject();
         const request = bridge.take_file_request();
         if (request === 'open') invoke(appProjects ? openProject : open);
-        if (request === 'import' && appProjects) invoke(importProject);
-        else if (request === 'import' && imports) invoke(importFile);
+        if (request === 'import' && imports) invoke(importFile);
+        else if (request === 'import' && appProjects) invoke(importProject);
         if (request === 'save') invoke(() => save(false, false));
         if (request === 'save-as') invoke(() => save(true, false));
         if (request === 'save-copy') invoke(() => save(true, true));
@@ -658,6 +666,14 @@ export function mountBinaryStudio(host, {name, extension, openExtensions, import
       path:binding?.path ?? null, acceptedRevision:binding?.acceptedRevision ?? null, dirty:initialized && bridge.project_dirty(),
       ...(binding?.id ? {project:binding.id, title:binding.title} : {}),
     }),
+    ...(imports ? {async importData(fileName, data) {
+      check();
+      if (!initialized || pending) throw Error('Wait for the current project operation.');
+      pending=Promise.resolve().then(()=>importBytes(fileName,data));
+      controls();
+      try { await pending; }
+      finally { pending=null; controls(); }
+    }} : {}),
     async requestClose() {
       if (pending) await pending.catch(() => {});
       return acceptDiscard(true);
