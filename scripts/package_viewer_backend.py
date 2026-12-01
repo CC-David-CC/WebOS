@@ -140,6 +140,7 @@ def main():
             ('property-management', 'webos_property_backend'),
             ('records', 'webos_records_backend'),
             ('surveys', 'webos_surveys_backend'),
+            ('workspace-wiki', 'webos_wiki_backend'),
             ('webos-chat', 'webos_chat_backend'),
         ):
             component = 'apps/' + app
