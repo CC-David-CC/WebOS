@@ -155,6 +155,7 @@ def main():
             ('childcare', 'webos_childcare_backend'),
             ('field-service', 'webos_field_service_backend'),
             ('cap-table', 'webos_cap_table_backend'),
+            ('point-of-sale', 'webos_pos_backend'),
             ('webos-chat', 'webos_chat_backend'),
         ):
             component = 'apps/' + app
