@@ -138,6 +138,7 @@ export function mountBinaryStudio(host, {name, extension, openExtensions, import
     host.desktop.updateAccountFileBinding(host.w, {
       owner, path:file?.path ?? null, sha256:file?.sha256 ?? null,
       acceptedRevision:file?.acceptedRevision ?? null,
+      ...(binding?.id ? {catalogTitle:binding.title} : {}),
     });
   }
 
