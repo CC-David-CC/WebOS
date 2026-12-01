@@ -117,7 +117,8 @@ def main():
     server = git('.', 'show', 'HEAD:scripts/run_development.py')
     assert server == (ROOT / 'scripts/run_development.py').read_bytes()
     (out / 'run_development.py').write_bytes(server)
-    (out / 'app_previews.py').write_bytes(git('.', 'show', 'HEAD:scripts/app_previews.py'))
+    for name in ('app_previews.py', 'signed_postings.py'):
+        (out / name).write_bytes(git('.', 'show', 'HEAD:scripts/' + name))
     owner = 'platform/accounts'
     management_pin = git('.', 'rev-parse', 'HEAD:' + owner).decode().strip()
     for name in ('management.py', 'credit_lifetime.py', 'directory.py'):
@@ -149,6 +150,7 @@ def main():
             ('help-desk', 'webos_helpdesk_backend'),
             ('legal-case-management', 'webos_legal_backend'),
             ('time-tracking', 'webos_time_backend'),
+            ('invoicing', 'webos_invoice_backend'),
             ('webos-chat', 'webos_chat_backend'),
         ):
             component = 'apps/' + app
