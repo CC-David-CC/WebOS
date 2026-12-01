@@ -119,7 +119,7 @@ def renewal_schedule(timer):
     return {'active': 'scheduled', 'inactive': 'paused'}.get(properties.get('ActiveState'), 'unavailable')
 
 
-def compute_gateway_type(directory, monitor, chat=None, mail=None, management=None, mail_control=None, ledger=None, contracts=None, property_maintenance=None, *, accounting=None, records=None, surveys=None, accounts=None, previews=None):
+def compute_gateway_type(directory, monitor, chat=None, mail=None, management=None, mail_control=None, ledger=None, contracts=None, property_maintenance=None, *, accounting=None, records=None, surveys=None, wiki=None, accounts=None, previews=None):
     render_enabled = bool(os.environ.get('WEBOS_IMAGE_RENDER_COMMAND'))
     text_enabled = bool(os.environ.get('WEBOS_TEXT_RENDER_COMMAND'))
     monitor_enabled = os.environ.get('WEBOS_GPU_MONITOR') == '1'
@@ -128,7 +128,7 @@ def compute_gateway_type(directory, monitor, chat=None, mail=None, management=No
         raise ValueError('GPU billing requires enabled or paused mode and an initialized Ledger')
     if text_enabled and billing == 'legacy':
         raise ValueError('The text worker requires an explicit GPU billing mode')
-    if not (monitor_enabled or render_enabled or text_enabled or monitor or chat or mail or management or ledger or contracts or property_maintenance or accounting or records or surveys or previews):
+    if not (monitor_enabled or render_enabled or text_enabled or monitor or chat or mail or management or ledger or contracts or property_maintenance or accounting or records or surveys or wiki or previews):
         return FileGateway
     from webos_compute.jobs import ComputeUnavailable, Jobs
     from webos_storage.policy import Denied
@@ -166,6 +166,8 @@ def compute_gateway_type(directory, monitor, chat=None, mail=None, management=No
                     return previews.dispatch(principal, request)
                 if resource in previews.apps:
                     previews.require(principal, resource)
+            if resource == 'workspace-wiki' and wiki is not None:
+                return wiki(self.store, principal, request)
             if resource == 'surveys' and surveys is not None:
                 return surveys(self.store, principal, request)
             if resource == 'records' and records is not None:
@@ -569,10 +571,14 @@ async def create_application(public_root, private_root, origin, *, account_trans
             with store.connection() as db:
                 if db.execute("SELECT to_regclass('webos_surveys.team_edition') IS NOT NULL").fetchone()[0]:
                     from webos_surveys_backend import dispatch as surveys
+        wiki = None
         if wiki_projects:
             load_app('webos_wiki_backend', 'workspace-wiki')
             from webos_wiki_backend import read_native_project as read_wiki
             project_readers.append(read_wiki)
+            with store.connection() as db:
+                if db.execute("SELECT to_regprocedure('webos_wiki.procedure_status(uuid,text[],text)') IS NOT NULL").fetchone()[0]:
+                    from webos_wiki_backend import dispatch as wiki
         if project_readers:
             def read_registered_project(db, names, item, ordinal):
                 for reader in project_readers:
@@ -593,7 +599,7 @@ async def create_application(public_root, private_root, origin, *, account_trans
                 if db.execute("SELECT has_function_privilege(current_user, 'webos_files.preview_available(text)', 'EXECUTE')").fetchone() != (True,):
                     raise ValueError('The gateway requires the scoped app enrollment check')
         gateway_type = compute_gateway_type(private_root, monitor, chat, mail, management, mail_control,
-                                            ledger, contracts, property_maintenance, accounting=accounting, records=records, surveys=surveys, accounts=accounts, previews=previews)
+                                            ledger, contracts, property_maintenance, accounting=accounting, records=records, surveys=surveys, wiki=wiki, accounts=accounts, previews=previews)
         gateway = gateway_type(store, accounts.config()['identity'], quotas=quotas, max_requests_per_minute=4096, **gateway_options)
         app = web.Application(client_max_size=192 * 1024 * 1024)
         install_weather(app)
