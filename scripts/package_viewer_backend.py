@@ -148,6 +148,7 @@ def main():
             ('crm', 'webos_crm_backend'),
             ('help-desk', 'webos_helpdesk_backend'),
             ('legal-case-management', 'webos_legal_backend'),
+            ('time-tracking', 'webos_time_backend'),
             ('webos-chat', 'webos_chat_backend'),
         ):
             component = 'apps/' + app
