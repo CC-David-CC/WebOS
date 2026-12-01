@@ -1,4 +1,5 @@
 const digest = /^[a-f0-9]{64}$/;
+const projectId = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 const guestEditorStorage = new WeakMap();
 
 function create(tag, properties) {
@@ -14,6 +15,67 @@ export function suggestedProjectName(path, name, extension, saveExtensions, copy
   const suffix = suggested && saveExtensions.find(ext => suggested.toLowerCase().endsWith(ext));
   const stem = suffix ? suggested.slice(0, -suffix.length) : suggested?.replace(/\.[^.]+$/, '') ?? name;
   return stem + (copy ? ' copy' : '') + (suffix ? suggested.slice(-suffix.length) : extension);
+}
+
+export function createAppProjectStore({resource, name, maxBytes}) {
+  function confirm(record, expectedId = record?.id) {
+    if (typeof expectedId !== 'string' || !projectId.test(expectedId) || record?.id !== expectedId ||
+        typeof record.title !== 'string' || !record.title || typeof record.acceptedRevision !== 'string' ||
+        !record.acceptedRevision.startsWith(expectedId + '.') ||
+        !/^[1-9][0-9]{0,18}$/.test(record.acceptedRevision.slice(expectedId.length + 1)) ||
+        typeof record.sha256 !== 'string' || !digest.test(record.sha256) ||
+        !Number.isSafeInteger(record.bytes) || record.bytes <= 0 || record.bytes > maxBytes) {
+      throw Error(name + ' could not confirm this project revision.');
+    }
+    const {id, title, acceptedRevision, sha256, bytes} = record;
+    return {id, title, acceptedRevision, sha256, bytes};
+  }
+
+  const command = (files, operation, fields) => files.request(operation, {resource, ...fields});
+  return {
+    async list(files, after) {
+      const {projects, next} = await command(files, 'project-list', {after});
+      if (!Array.isArray(projects) || projects.length > 64 ||
+          (next !== null && (typeof next !== 'string' || !projectId.test(next) ||
+            next === after || next !== projects.at(-1)?.id))) {
+        throw Error(name + ' could not verify the project list.');
+      }
+      return {projects:projects.map(record => confirm(record)), next};
+    },
+    async open(files, project, expectedRevision) {
+      const result = await command(files, 'project-open', {project, expectedRevision});
+      const receipt = confirm(result, project);
+      if ((expectedRevision && receipt.acceptedRevision !== expectedRevision) ||
+          typeof result.data !== 'string' || result.data.length !== 4 * Math.ceil(receipt.bytes / 3)) {
+        throw Error(name + ' received a different project revision.');
+      }
+      const data = Uint8Array.from(atob(result.data), char => char.charCodeAt(0));
+      const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', data));
+      const sha256 = Array.from(hash, byte => byte.toString(16).padStart(2, '0')).join('');
+      if (data.length !== receipt.bytes || sha256 !== receipt.sha256) {
+        throw Error(name + ' project bytes did not match the saved revision.');
+      }
+      return {...receipt, data};
+    },
+    async save(files, {id:project, title, expectedRevision, data}) {
+      const bytes = new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
+      if (bytes.length === 0 || bytes.length > maxBytes) throw Error('Invalid ' + name + ' project size.');
+      let raw = '';
+      for (let index = 0; index < bytes.length; index += 8192) {
+        raw += String.fromCharCode(...bytes.subarray(index, index + 8192));
+      }
+      try {
+        return confirm(await command(files, 'project-save', {
+          project, title, expectedRevision, data:btoa(raw),
+        }), project);
+      } catch (error) {
+        if (error?.status == null || error.status >= 500) {
+          throw Error(name + ' could not confirm the save. Your edits are still open.', {cause:error});
+        }
+        throw error;
+      }
+    },
+  };
 }
 
 export function mountBinaryStudio(host, {name, extension, openExtensions, imports, mime = 'application/octet-stream', openInNewWindow, multipleProjects = false, fileExport, sourceArchive, savedProjectCommand, projectStore, scopedStorage = false, browserSession = false, nativeURL = "./native/index.html?webos", saveExtensions = [extension]}) {
