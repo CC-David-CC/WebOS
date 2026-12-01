@@ -166,7 +166,7 @@ def compute_gateway_type(directory, monitor, chat=None, mail=None, management=No
                     return previews.dispatch(principal, request)
                 if resource in previews.apps:
                     previews.require(principal, resource)
-            if resource == 'fleet' and fleet is not None:
+            if resource in ('fleet', 'fleet-loading-scan') and fleet is not None:
                 return fleet(self.store, principal, request)
             if resource == 'shifts' and shifts is not None:
                 return shifts(self.store, principal, request)
