@@ -1,3 +1,8 @@
+[Unit]
+Wants=network-online.target
+Requires=@POSTGRES_UNIT@
+After=network-online.target @POSTGRES_UNIT@ @GATEWAY_UNIT@
+
 [Service]
 Environment="WEBOS_TEST_RESET_PACKAGES=@BACKEND_PACKAGES@"
 Environment="WEBOS_POSTGRES_RENEWAL_SERVICE=@RENEWAL_SERVICE@"
