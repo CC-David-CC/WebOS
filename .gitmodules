@@ -664,3 +664,6 @@
 	path = apps/accounting
 	url = ../accounting.git
 	branch = webos/integration
+[submodule "apps/terminal-arm64"]
+	path = apps/terminal-arm64
+	url = https://github.com/CC-David-CC/terminal-arm64.git
