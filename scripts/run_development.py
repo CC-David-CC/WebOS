@@ -110,7 +110,7 @@ def scheduler_properties(unit, *keys):
         output = subprocess.check_output(
             ('/usr/bin/systemctl', '--timestamp=utc', 'show', '--property=LoadState',
              *(f'--property={key}' for key in keys), unit),
-            text=True, stderr=subprocess.DEVNULL, timeout=1, env={**os.environ, 'LC_ALL': 'C'},
+            text=True, stderr=subprocess.DEVNULL, timeout=1, env={**os.environ, 'LC_ALL': 'C', 'TZ': 'UTC'},
         )
     except (OSError, subprocess.SubprocessError):
         return {}
