@@ -1,6 +1,7 @@
 import {execFileSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
-import {cp, mkdir, readFile} from 'node:fs/promises';
+import {createReadStream} from 'node:fs';
+import {cp, mkdir, readFile, stat} from 'node:fs/promises';
 import path from 'node:path';
 
 const id = 'terminal-arm64';
@@ -41,5 +42,31 @@ export async function buildTerminalArm64({root, output, inputs, recordSource, em
     outdir:path.join(output, '.virtual-terminal-arm64'),
     outExtension:{'.js':'.mjs'},
     nodePaths:[path.join(root, builder, 'node_modules')],
+  }, files => registerFiles(id, files, ['index.css']));
+}
+
+export async function buildLinuxX11Arm64({root, output, inputs, recordSource, emitBuild, registerFiles}) {
+  const id = 'linux-x11-arm64';
+  const component = 'apps/' + id;
+  for (const name of ['index.mjs','screen.css','disk-lock.json','packages-lock.json','prepare-runtime.mjs','guest/session.sh']) {
+    await recordSource(component + '/' + name);
+  }
+  const lockPath = path.join(root, component, 'disk-lock.json');
+  const lock = JSON.parse(await readFile(lockPath));
+  const disk = path.resolve(inputs, 'linux-x11.erofs');
+  const hash = createHash('sha256');
+  for await (const chunk of createReadStream(disk)) hash.update(chunk);
+  if (hash.digest('hex') !== lock.sha256 || (await stat(disk)).size !== lock.bytes) {
+    throw Error('Linux X11 (ARM64) image does not match its lock');
+  }
+  const directory = path.join(output, 'assets', id, lock.sha256);
+  await mkdir(directory, {recursive:true});
+  await cp(disk, path.join(directory, 'linux-x11.erofs'));
+  await cp(lockPath, path.join(directory, 'source.json'));
+  await cp(path.join(root, component, 'packages-lock.json'), path.join(directory,'packages-lock.json'));
+  await emitBuild({
+    entryPoints:{index:component + '/index.mjs'},
+    outdir:path.join(output, '.virtual-linux-x11-arm64'),
+    outExtension:{'.js':'.mjs'},
   }, files => registerFiles(id, files, ['index.css']));
 }

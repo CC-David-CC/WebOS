@@ -10,7 +10,7 @@ import {tmpdir} from 'node:os';
 import {execFileSync} from 'node:child_process';
 import {buildLinuxX11} from './build_linux_x11.mjs';
 import {buildTerminal} from './build_terminal.mjs';
-import {buildTerminalArm64} from './build_terminal_arm64.mjs';
+import {buildTerminalArm64, buildLinuxX11Arm64} from './build_terminal_arm64.mjs';
 import {packFreeDAWm, packLoveCraft} from './package_lovecraft.mjs';
 
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
@@ -43,7 +43,7 @@ const editorSilos = {
 };
 const browserProjects = ['accounting','expenses','invoicing','contracts','help-desk','crm','inventory','time-tracking','point-of-sale','cap-table','field-service','legal-case-management','childcare','property-management','asset-register','fleet','shifts','hiring','workspace-wiki','surveys','records'];
 const filesPreview = flags['--profile'] === 'files-preview';
-const knownFlags = ['--bimcraft-site','--profile', ...browserProjects.map(id => '--'+id+'-site'), ...Object.keys(editorSilos).map(id => '--' + id + '-site'), '--account-management','--ledger','--image-studio','--gpu-text','--freedawm-site','--lovecraft-site','--owner-monitor','--rustirc-demo','--webos-chat','--webos-chat-demo','--gpu-monitor','--hdl-workbench-site','--tracedraw-site','--scriobh-site','--mathcraft2-site','--subcraft-site','--transit-site','--matcraft-site','--wordcraft-latex-runtime','--cuepool-site','--clothcraft-site','--paintcraft-site','--paint-rs-site','--learning-games','--notebook-site','--notecraft-site','--i-success-site','--acad-site','--speech-inputs','--output','--wordcraft-site','--pdfcraft-site','--gridcraft-site','--deckcraft-site','--terminal','--terminal-x86-inputs','--terminal-arm64-inputs','--linux-x11-packages','--linux-x11-chromium-inputs',
+const knownFlags = ['--bimcraft-site','--profile', ...browserProjects.map(id => '--'+id+'-site'), ...Object.keys(editorSilos).map(id => '--' + id + '-site'), '--account-management','--ledger','--image-studio','--gpu-text','--freedawm-site','--lovecraft-site','--owner-monitor','--rustirc-demo','--webos-chat','--webos-chat-demo','--gpu-monitor','--hdl-workbench-site','--tracedraw-site','--scriobh-site','--mathcraft2-site','--subcraft-site','--transit-site','--matcraft-site','--wordcraft-latex-runtime','--cuepool-site','--clothcraft-site','--paintcraft-site','--paint-rs-site','--learning-games','--notebook-site','--notecraft-site','--i-success-site','--acad-site','--speech-inputs','--output','--wordcraft-site','--pdfcraft-site','--gridcraft-site','--deckcraft-site','--terminal','--terminal-x86-inputs','--terminal-arm64-inputs','--linux-x11-arm64-inputs','--linux-x11-packages','--linux-x11-chromium-inputs',
   '--photocraft-site','--test-photocraft-site',
   ...['vectorcraft','figcraft','anicraft','lightcraft','designcraft','soundcraft','filmcraft','effectcraft','cadcraft','texturecraft','materialcraft','sketchcraft','solidcraft','pcbcraft','fieldcraft'].flatMap(id=>['--'+id+'-site','--test-'+id+'-site'])];
 if(!flags['--output']||(!flags['--wordcraft-site'] && !filesPreview)||(flags['--profile'] && !filesPreview)||Object.keys(flags).some(k=>!knownFlags.includes(k))) {
@@ -54,6 +54,8 @@ if(flags['--terminal']!==undefined&&!['enabled','account-home'].includes(flags['
 const terminalEnabled=flags['--terminal']!==undefined;
 const accountGuestHome=flags['--terminal']==='account-home';
 const arm64Inputs=flags['--terminal-arm64-inputs'];
+const x11Arm64Inputs=flags['--linux-x11-arm64-inputs'];
+if(x11Arm64Inputs&&!arm64Inputs)throw Error('Linux X11 (ARM64) requires --terminal-arm64-inputs');
 if(arm64Inputs&&!accountGuestHome)throw Error('Terminal (ARM64) requires --terminal account-home');
 if(flags['--terminal-x86-inputs']&&!terminalEnabled)throw Error('x86 inputs require --terminal');
 const output=path.resolve(flags['--output']),wordcraft=flags['--wordcraft-site'] && path.resolve(flags['--wordcraft-site']);
@@ -470,6 +472,7 @@ const recordSource=async relative=>sourceInputs.set(relative,hash(await readFile
 if(terminalEnabled)apps.push(await buildTerminal({root,output,copySource,accountHome:accountGuestHome,
   inputs:flags['--terminal-x86-inputs'],workspaceAlias:!!arm64Inputs,recordSource}));
 if(arm64Inputs)await buildTerminalArm64({root,output,inputs:arm64Inputs,recordSource,emitBuild,registerFiles});
+if(x11Arm64Inputs)await buildLinuxX11Arm64({root,output,inputs:x11Arm64Inputs,recordSource,emitBuild,registerFiles});
 if (flags['--acad-site']) {
   const sourceCommit=execFileSync('git',['-C',root,'rev-parse','HEAD:apps/acad'],{encoding:'utf8'}).trim();
   const checkout=path.join(root,'apps/acad');
