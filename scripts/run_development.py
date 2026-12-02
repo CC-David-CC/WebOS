@@ -2,6 +2,7 @@
 """One loopback development process: Accounts, signed file grants, Storage and built assets."""
 import argparse
 import asyncio
+from datetime import datetime, timezone
 import fcntl
 import io
 import json
@@ -104,20 +105,53 @@ def ledger_for(directory, accounts, postgres_service=None, compute_service=None)
     return AccountLedger()
 
 
-def renewal_schedule(timer):
-    if timer is None:
-        return 'scheduled'
+def scheduler_properties(unit, *keys):
     try:
         output = subprocess.check_output(
-            ('/usr/bin/systemctl', 'show', '-p', 'LoadState', '-p', 'ActiveState', timer),
-            text=True, stderr=subprocess.DEVNULL, timeout=1,
-        ).strip()
+            ('/usr/bin/systemctl', '--timestamp=utc', 'show', '--property=LoadState',
+             *(f'--property={key}' for key in keys), unit),
+            text=True, stderr=subprocess.DEVNULL, timeout=1, env={**os.environ, 'LC_ALL': 'C', 'TZ': 'UTC'},
+        )
     except (OSError, subprocess.SubprocessError):
-        return 'unavailable'
+        return {}
     properties = dict(line.split('=', 1) for line in output.splitlines() if '=' in line)
-    if properties.get('LoadState') != 'loaded':
-        return 'unavailable'
+    return properties if properties.get('LoadState') == 'loaded' else {}
+
+
+def schedule_state(properties):
     return {'active': 'scheduled', 'inactive': 'paused'}.get(properties.get('ActiveState'), 'unavailable')
+
+
+def renewal_schedule(timer):
+    return schedule_state(scheduler_properties(timer, 'ActiveState')) if timer else 'scheduled'
+
+
+def scheduler_time(value):
+    if value:
+        try:
+            return int(datetime.strptime(value, '%a %Y-%m-%d %H:%M:%S UTC')
+                       .replace(tzinfo=timezone.utc).timestamp())
+        except ValueError:
+            pass
+    return None
+
+
+def renewal_status(timer):
+    properties = scheduler_properties(timer, 'ActiveState', 'NextElapseUSecRealtime', 'Unit') if timer else {}
+    state = schedule_state(properties)
+    next_run = scheduler_time(properties.get('NextElapseUSecRealtime')) if state == 'scheduled' else None
+    last_run = None
+    service = properties.get('Unit', '')
+    if re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_.@-]*\.service', service):
+        run = scheduler_properties(service, 'ExecMainExitTimestamp', 'ExecMainStatus', 'Result')
+        finished = scheduler_time(run.get('ExecMainExitTimestamp'))
+        if finished is not None and run.get('Result'):
+            if run.get('ExecMainStatus') == '75':
+                outcome = 'retry-needed'
+            else:
+                outcome = 'completed' if run['Result'] == 'success' else 'failed'
+            last_run = {'finishedAt': finished, 'outcome': outcome}
+    return {'scheduleState': state, 'nextRun': next_run, 'lastRun': last_run}
 
 
 def compute_gateway_type(directory, monitor, chat=None, mail=None, management=None, mail_control=None, ledger=None, contracts=None, property_maintenance=None, *, accounting=None, records=None, surveys=None, wiki=None, assets=None, hiring=None, shifts=None, fleet=None, crm=None, helpdesk=None, legal=None, time_tracking=None, invoicing=None, expenses=None, childcare=None, field_service=None, cap_table=None, point_of_sale=None, inventory=None, posting_delivery=None, accounts=None, previews=None, compute_queue_service=None):
@@ -495,6 +529,7 @@ async def create_application(public_root, private_root, origin, *, account_trans
             metadata['computeQueue'] = 'postgresql'
         ledger = ledger_for(private_root, accounts, postgres_ledger_service, postgres_compute_credit_service)
         renew_credit = os.environ.get('WEBOS_CREDIT_RENEWAL') == '1'
+        renewal_timer = None
         if metadata.get('accountCreditRenewal') == 'postgresql' and not renew_credit:
             raise ValueError('Gateway volume requires the accepted PostgreSQL account credit policy')
         if renew_credit:
@@ -589,7 +624,10 @@ async def create_application(public_root, private_root, origin, *, account_trans
         management = None
         if postgres_management_service:
             from webos_accounts.postgres_management import PostgresAccountManagement
-            management = PostgresAccountManagement(accounts, postgres_management_service, chat.store if chat else None, mail_control)
+            management = PostgresAccountManagement(
+                accounts, postgres_management_service, chat.store if chat else None, mail_control,
+                renewal_status=(lambda: renewal_status(renewal_timer)) if renew_credit else None,
+            )
         elif manage_accounts:
             from webos_accounts.management import AccountManagement
             management = AccountManagement(accounts, chat.store if chat else None, mail_control)
