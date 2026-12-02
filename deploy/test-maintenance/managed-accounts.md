@@ -1,5 +1,19 @@
 # Account Management and the four-hour reset
 
+## PostgreSQL renewal and retirement
+
+**System Tools → Account Management** shows administrators the four-hour schedule, the next run when the timer is active, and the most recent outcome reported by systemd. **Keep across resets** covers the account, private Files and private PostgreSQL projects. The account's immutable subject owns that setting. An ordinary account can manage its own profile and view its Ledger timing.
+
+When an unretained account is due, the PostgreSQL worker renews it for four hours at a cost of 200 Codi Credits. If it cannot renew, the worker disables sign-in and revokes existing sessions. Files, Chat and Mail record completion independently. Accounts holds the username until all three are complete. Retirement removes private work while keeping accepted editions and addressed receipts for recipients who still have access. A later registration receives a different subject.
+
+The systemd timer runs at 00:00, 04:00, 08:00, 12:00, 16:00 and 20:00 UTC. Install the matching wrapper and render [the PostgreSQL drop-in](postgres-renewal.conf.in) with the serving gateway's private state directory, Python executable, verified backend package and scoped renewal profile. The state marker and profile bind the worker to the gateway's PostgreSQL authority. Run the wrapper's `preview --cleanup-files` as the service account to verify that binding and inspect due work without charging or retiring accounts.
+
+The qualification used the packaged worker under systemd, an isolated PostgreSQL restore, and a disposable Stalwart server. All 26 checks passed, including one renewal per due period, retention across Files and Records, interrupted cleanup and retries, and recovery of shared records after username reuse. Chromium verified that changing **Keep across resets** updates the next worker preview and that ordinary accounts cannot read operator details or change another account's retention.
+
+On December 2, 2026, WebOS commit `004546ace73770f68d986e2c164ef7b2f4cc0b35` was deployed to ksu.codes with the timer paused. The production migration preserved the measured app and file facts. The installed wrapper passed a read-only preview. Chromium opened all 21 registered business apps, and a fresh administrator sign-in confirmed the paused schedule and active retention.
+
+## Earlier filesystem-backed reset
+
 The registered account's immutable subject owns its retention grant, Files home and mailbox binding. A WebOS username is reusable. The Stalwart mailbox used for a resettable user has an internal name derived from the subject. SMTP rewrites the public address to that internal name when accepting the recipient. A message already accepted for one subject cannot be delivered to a later holder of the same username.
 
 | At reset | Account, Files and mail |
