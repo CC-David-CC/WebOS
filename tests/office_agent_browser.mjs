@@ -381,6 +381,13 @@ async function labelledButton(page, root, label) {
   finally { await handle.dispose(); }
 }
 
+async function maximizeWindow(page, id) {
+  const root = selector(id);
+  const label = await page.$eval(root+' .window-maximize',button=>button.getAttribute('aria-label'));
+  if (label === 'Maximize') await labelledButton(page,root,'Maximize');
+  else assert.equal(label,'Restore');
+}
+
 async function lightcraftDispatch(browser, page, credentials) {
   const first = await editor(page,'lightcraft');
   const native = await editorFrame(page,first);
@@ -1662,7 +1669,7 @@ async function solidcraftDispatch(browser,page,credentials) {
     const freshApproval=await grant(fresh.page,reopened);
     await volume(fresh.page,freshApproval,500);
     assert.equal((await edit(fresh.page,freshApproval,'document.inspect')).dirty,false);
-    await labelledButton(fresh.page,selector(reopened),'Maximize');
+    await maximizeWindow(fresh.page,reopened);
     await fresh.page.waitForFunction(view=>document.querySelector(view)?.getBoundingClientRect().width>1000,timeout,view);
     const expanded=await fresh.page.waitForSelector(view,timeout);
     await expanded.screenshot({path:path.join(output,'solidcraft-reopened-part.png')});
@@ -1770,11 +1777,7 @@ async function sketchcraftDispatch(browser,page,credentials) {
   }
 
   const id=await editor(page,'sketchcraft');
-  const maximize=await page.$(selector(id)+' [aria-label="Maximize"]');
-  if (maximize) {
-    await maximize.click();
-    await maximize.dispose();
-  }
+  await maximizeWindow(page,id);
   const first=await approveEditor(page,id);
   assert.equal((await inspect(page,first)).faces,0);
   const frame=await editorFrame(page,id);
@@ -2256,7 +2259,7 @@ async function cadcraftDispatch(browser,page,credentials) {
     const drawing=await edit(fresh.page,freshApproval,'document.inspect');
     assert.deepEqual([drawing.entityCount,drawing.dirty],[3,false]);
     assert.deepEqual(dxfEntities(await read(fresh.page,freshFiles,copy)),entities);
-    await labelledButton(fresh.page,selector(reopened),'Maximize');
+    await maximizeWindow(fresh.page,reopened);
     await fresh.page.waitForFunction(view=>document.querySelector(view)?.getBoundingClientRect().width>1000,timeout,view);
     const expanded=await fresh.page.waitForSelector(view,timeout);
     await expanded.screenshot({path:path.join(output,'cadcraft-reopened-drawing.png')});
