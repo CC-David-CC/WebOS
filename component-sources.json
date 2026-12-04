@@ -1,6 +1,11 @@
 {
   "schema": "webos-component-sources/1",
   "components": {
+    "apps/town-clerk": {
+      "url": "https://github.com/CC-David-CC/Town-Clerk.git",
+      "objectFormat": "sha256",
+      "commit": "143d6f5cba8a37bef19f30131594252da6d2c64d73f28177262436ed63212fe3"
+    },
     "apps/turnover": {
       "url": "https://github.com/CC-David-CC/Turnover.git",
       "objectFormat": "sha256",

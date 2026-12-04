@@ -16,3 +16,4 @@ artifacts/*
 
 # Independent checkout materialized from component-sources.json.
 /apps/turnover/
+/apps/town-clerk/
