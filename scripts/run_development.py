@@ -282,6 +282,10 @@ def compute_gateway_type(directory, monitor, chat=None, mail=None, management=No
                 except LedgerUnavailable as exc:
                     raise web.HTTPServiceUnavailable(text=str(exc)) from None
                 except LedgerError as exc:
+                    if getattr(exc, 'status', None) == 409:
+                        raise web.HTTPConflict(text=str(exc)) from None
+                    if getattr(exc, 'status', None) == 422:
+                        raise web.HTTPUnprocessableEntity(text=str(exc)) from None
                     raise web.HTTPForbidden(text=str(exc)) from None
             if resource == 'account-management' and management is not None:
                 from webos_accounts.management import ManagementError
