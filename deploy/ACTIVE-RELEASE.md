@@ -1,5 +1,11 @@
 # Active ksu.codes release
 
+## People and affiliations
+
+In **Records → People and affiliations**, a registrar can reopen the dated relationships for their household or organization. **CRM → Customers and suppliers** shows trading relationships. **Hiring → Staff register** shows employment and operating appointments. Owners and authorized whole-organization managers offer relationships in **Account Management → My businesses**. The invited person accepts with their own login.
+
+WebOS `e402a7502bc721cc9dcfbfc621a060d15996d577` passed 13 signed sessions across five test accounts on ksu.codes at 411 × 724 and 1280 × 850. A resident also worked for a separate employer, bought from it and supplied it. The employer ended the supplier relationship, recovered the same receipt after a lost confirmation, and invited the person back. CRM displayed both supplier periods. The employment, customer relationship, residence and worker appointment stayed current. A coworker saw their own record, and a registrar opening the other organization by reference was refused. The viewer digest is `e7595b9a7db89cf85646bd17547b440fd7a77128042f0c2c01aa21e99eb8adbe` and the gateway archive digest is `5876e4d630f28e16c1af11619bde9c44f411177a72a7453f7dc8018cbad91bb4`. [Release source](https://github.com/CC-David-CC/WebOS/commit/e402a7502bc721cc9dcfbfc621a060d15996d577) · [Running viewer manifest](https://ksu.codes/viewer-release.json)
+
 ## Contractor revisits and leasing
 
 WebOS `a24db1e8328821981da7a46a34394792dbf5b738` links a returned room item to a second assigned Field Service visit. Each identified leasing hold names the outstanding issue. A leasing reviewer can release the unit after inspection approval and recorded clearance. Both pre-existing inspections survived rollout, and the earlier approved report and its original photo reopened afterward. [Release source](https://github.com/CC-David-CC/WebOS/commit/a24db1e8328821981da7a46a34394792dbf5b738) · [Worker, contractor and leasing instructions](TURNOVER-WORKFLOW.md)
