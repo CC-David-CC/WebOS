@@ -1,5 +1,23 @@
 # Active ksu.codes release
 
+## December 4, 2026 desktop workflows
+
+The Apps menu contained 142 guest launchers and 167 signed-in launchers. The guest set was a subset of the signed-in set. In visible Chromium, 164 distinct apps completed a basic workflow. Editors were checked with saved content, including reopened drawings, notebooks, audio projects and Office files. Other checks included calculations, shell output, media playback and game actions. Each app was closed before the next launch. The live viewer manifest records the deployed WebOS revision in `parentCommit` and the component revisions in `components`. [Live viewer manifest](https://ksu.codes/viewer-release.json)
+
+| Remaining blocker | Observed result | Requirement for a retest |
+| --- | --- | --- |
+| Image Studio and GPU Text | Both displayed the intentional pause on new GPU requests. | Resume the generation service when the owner chooses. |
+| Remote Desktop | The ordinary account had no enrolled workspace host for a connection test. | Enroll a test machine and verify its interactive session. |
+
+New resizable windows use the desktop's Maximize action and retain a normal rectangle for Restore. Saved placement takes precedence. Files and Calculator both produced the bounds below. In all four runs the 72 px panel opened, the restored window moved and resized, the new placement survived a signed-in reload, and clicking Maximize reproduced the launch bounds.
+
+| Chromium viewport | Previous launch | Fixed launch and manual Maximize |
+| --- | --- | --- |
+| 1280 × 800 | 604 × 800 | 1208 × 800 |
+| 2560 × 1440 | 1244 × 720 | 2488 × 1440 |
+
+PhotoCraft loaded its font catalog and rendered editable text. Help Desk aligned its ticket workspace with the navigation rail. ProCraft, OxyBrush and HumanMotionCraft saved and reopened edits using the Intel Gen9 hardware WebGPU adapter. Hosted project, donation and community controls were removed from the affected components. Their bundled guides, licenses, contributor credits and user-authored links remain available where applicable.
+
 ## December 2, 2026 WebOS PostgreSQL release
 
 | Deployment | Release digest | Source assembly |

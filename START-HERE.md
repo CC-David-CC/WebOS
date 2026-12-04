@@ -1,6 +1,6 @@
-**Current ksu.codes release, November 27, 2026.** Viewer `a9d43121fe1b` and backend `ad91cba3b6b4` are live. My files opens `.align.json` projects in Align. The hosted synchronization, save, export and reopen cycle passed on the Galaxy S10+ and desktop Chromium. GPU charging and scheduled renewals are paused. Alpha onboarding remains on hold. [Active release and source pins](deploy/ACTIVE-RELEASE.md)
+**WebOS desktop qualification, December 4, 2026.** The live Apps menu offered 142 launchers to guests and 167 to an ordinary signed-in account. Of the 167 distinct apps, 164 completed a basic workflow in visible Chromium. The other three require a running generation service or an enrolled Remote Desktop host. [Release and workflow results](deploy/ACTIVE-RELEASE.md) · [Live viewer manifest and source pins](https://ksu.codes/viewer-release.json)
 
-The November 24, 2026 source catalog contains 143 app repositories and eight platform services. The current ksu.codes release manifest lists 138 launchers. The catalog identifies service owners and distinguishes live applications from planned interfaces. [App and server catalog](apps/README.md) · [Component and launcher matrix](apps/CATALOG.md) · [Live release manifest](https://ksu.codes/viewer-release.json)
+The November 24, 2026 source catalog documented 143 app repositories and eight platform services. It identifies service owners and the entry points behind the launchers. [App and server catalog](apps/README.md) · [Component and launcher matrix](apps/CATALOG.md)
 
 [App-by-app qualification goal](deploy/APP-QUALIFICATION.md)
 

@@ -1,6 +1,6 @@
 # Qualify every WebOS app for everyday use
 
-Work through the 138 launchers in the current ksu.codes release. Give each app a useful, simplified phone workflow. Prove that a person can launch it, do real work, keep the result where the app supports saving, and come back to that result. Test in desktop Chromium and Chrome on the physical Samsung Galaxy S10+ over authorized wireless or USB ADB. Keep the evidence and instructions for each app in its source silo.
+Work through the launchers available in the live ksu.codes Apps menu. Give each app a useful, simplified phone workflow. Prove that a person can launch it, do real work, keep the result where the app supports saving, and come back to that result. Test in desktop Chromium and Chrome on the physical Samsung Galaxy S10+ over authorized wireless or USB ADB. Keep the evidence and instructions for each app in its source silo.
 
 ## 1. Set the scope and order
 
