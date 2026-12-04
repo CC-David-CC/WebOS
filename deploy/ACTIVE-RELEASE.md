@@ -8,7 +8,7 @@ The Apps menu contained 142 guest launchers and 167 signed-in launchers. The gue
 | --- | --- | --- |
 | Image Studio and GPU Text | Both displayed the intentional pause on new GPU requests. | Resume the generation service when the owner chooses. |
 
-Remote Desktop connects the owner to the shared llm-49 monitor. A separate registered test account can edit a file in a private llm-79 XFCE workspace, disconnect and reconnect to its saved work. The relay binds access to the account and machine. [Remote Desktop component](https://github.com/CC-David-CC/noVNC/blob/7a445971e80af0053165c460e2f10c0674a7784a/WEBOS.md)
+Remote Desktop connects the owner to the shared llm-49 monitor. A separate registered test account can edit a file in a private llm-79 XFCE workspace, disconnect and reconnect to its saved work. The default **Native pixels** setting uses the browser’s display density. The private workspace adjusts to the window, and the shared monitor keeps its physical resolution. **Fit window** is available in the toolbar. [Remote Desktop component](https://github.com/CC-David-CC/noVNC/blob/7f330ed45ea189da7bf4452e50e6fbfc5d5eccb1/WEBOS.md)
 
 New resizable windows use the desktop's Maximize action and retain a normal rectangle for Restore. Saved placement takes precedence. Files and Calculator both produced the bounds below. In all four runs the 72 px panel opened, the restored window moved and resized, the new placement survived a signed-in reload, and clicking Maximize reproduced the launch bounds.
 
