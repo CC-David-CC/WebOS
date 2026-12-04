@@ -1,5 +1,13 @@
 # Active ksu.codes release
 
+## Organization wallets and transfer mandates
+
+An owner invites a whole-organization payer in **Account Management → My businesses**. After the person accepts, **Ledger → Organization wallets** lets the owner set a total transfer limit and expiry. Each payment consumes the principal and the 10,000 CC Treasury fee from that limit and the organization’s available regular CC. **Records → People and affiliations** shows the dated authority. **Accounting → Company books** shows the organization’s regular balance, pending regular holds, available regular CC and trial balance. The signed payment and fee appear in the wallet statements and CSV export.
+
+In the funded rehearsal, a town with 30,000 regular CC paid a contractor 5,000 CC. A 14,999 CC mandate was too small. A 15,000 CC mandate authorized the payment and fee. It left the town with 15,000 CC, the contractor gained 5,000 CC, Treasury received 10,000 CC and the signer’s personal balance stayed steady. The owner and bookkeeper reopened the town balance in Accounting. Replaying a lost confirmation recovered one receipt. Two competing requests against a second 15,000 CC mandate produced one transfer. Rejoining as payer required a new spending mandate.
+
+On ksu.codes, 11 signed sessions used an unfunded test household. The registrar accepted a payer appointment and reviewed a 5,000 CC payment at 411 × 724. The desktop showed the 15,000 CC debit and disabled confirmation because zero regular CC were available. Records and Accounting reopened the grant and balances. The owner ended the mandate and appointment. The household’s final statement contained zero entries. Deployment preserved all 633 earlier Ledger receipts. WebOS `dd04d52b7df0a4d71c07cfae8a75d309b412419b`, viewer `4da8f90664db96cfe582da79c025de9c5edcdb69dbe625001a8427e1eaa13ff9`, gateway `6c794bbe226e19bc0250798479c8564c35d4d0e300bd9433f6700627bb57171b`. [Release source](https://github.com/CC-David-CC/WebOS/commit/dd04d52b7df0a4d71c07cfae8a75d309b412419b) · [Running viewer manifest](https://ksu.codes/viewer-release.json)
+
 ## People and affiliations
 
 In **Records → People and affiliations**, a registrar can reopen the dated relationships for their household or organization. **CRM → Customers and suppliers** shows trading relationships. **Hiring → Staff register** shows employment and operating appointments. Owners and authorized whole-organization managers offer relationships in **Account Management → My businesses**. The invited person accepts with their own login.
