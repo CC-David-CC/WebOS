@@ -1,0 +1,15 @@
+.webos-company-book {
+  width:min(40rem,92vw);
+  max-height:85dvh;
+  overflow:auto;
+  overflow-wrap:anywhere;
+  padding:1rem;
+  color:CanvasText;
+  background:Canvas;
+}
+.webos-company-book label {display:block;margin:.6rem 0}
+.webos-company-book input,.webos-company-book select {display:block;max-width:100%;font:inherit}
+.webos-company-book button {margin:.2rem .3rem .2rem 0;font:inherit}
+.webos-company-book dt {font-weight:600}
+.webos-company-book dd {margin:0 0 .6rem}
+.webos-company-book th,.webos-company-book td {padding:.2rem .7rem .2rem 0;text-align:left}

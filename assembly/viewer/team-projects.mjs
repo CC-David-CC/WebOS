@@ -106,7 +106,8 @@ export async function installTeamProjects(studio, context, signal, {id,extension
         worker.autocomplete='off';
         body.append(element('h3','Manage access'),field('Business',select),field('Worker account ID',worker));
         body.append(button('Add worker to business',async()=>{
-          await request('team-member',{business:selectedBusiness,worker:worker.value.trim(),active:true});status.textContent='Worker membership confirmed.';
+          const membership=await request('team-member',{business:selectedBusiness,worker:worker.value.trim(),active:true});
+          status.textContent=membership.invited?'Invitation sent. The worker can accept in My businesses.':'Worker membership confirmed.';
         }),button('Remove worker from business',async()=>{
           const member=worker.value.trim();
           body.replaceChildren(element('p','Remove '+member+' and their project permissions from this business?'),

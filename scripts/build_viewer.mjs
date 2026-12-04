@@ -303,6 +303,8 @@ for (const id of browserProjects) {
   if (!names.has('index.html') || !names.has('legal/LICENSE')) throw Error('Incomplete '+id+' package');
   const manifest = JSON.parse(git(checkout,'show','HEAD:webos/app.json'));
   for (const [name,relative] of Object.entries({
+    ...(['accounting','records'].includes(id) ? {'business-books.mjs':'assembly/viewer/business-books.mjs',
+      'businesses.mjs':'apps/account-management/businesses.mjs','business-books.css':'assembly/viewer/business-books.css'} : {}),
     ...(manifest.teamProjects === true ? {'team-projects.mjs':'assembly/viewer/team-projects.mjs'} : {}),
     'index.mjs':'apps/'+id+'/webos/index.mjs','app.json':'apps/'+id+'/webos/app.json',
     'binary-studio.mjs':'assembly/viewer/binary-studio.mjs','workspace.css':'assembly/viewer/binary-studio.css',
@@ -310,7 +312,7 @@ for (const id of browserProjects) {
     ...(id !== 'records' ? {'scoped-editor-storage.js':'assembly/viewer/scoped-editor-storage.js'} : {}),
   })) {
     const bytes = await readFile(path.join(root,relative));
-    if (relative.startsWith('apps/') && hash(bytes) !== hash(execFileSync('git',['-C',checkout,'show','HEAD:webos/'+name]))) throw Error('Changed app entry '+name);
+    if (relative.startsWith('apps/'+id+'/') && hash(bytes) !== hash(execFileSync('git',['-C',checkout,'show','HEAD:webos/'+name]))) throw Error('Changed app entry '+name);
     sourceInputs.set(relative,hash(bytes));
     bundle.push({name,bytes});
   }
@@ -335,7 +337,9 @@ for (const id of ['account-management', 'ledger', 'image-studio', 'gpu-text', 't
   if (flags[option] === undefined) continue;
   if (flags[option] !== 'enabled') throw Error('Use ' + option + ' enabled');
   const files = [];
-  for (const [input, name] of [['app.mjs', 'index.mjs'], ['style.css', 'style.css']]) {
+  const inputs = [['app.mjs', 'index.mjs'], ['style.css', 'style.css']];
+  if (id === 'account-management') inputs.push(['businesses.mjs', 'businesses.mjs']);
+  for (const [input, name] of inputs) {
     const source = 'apps/' + id + '/' + input;
     const bytes = await readFile(path.join(root, source));
     sourceInputs.set(source, hash(bytes));
