@@ -123,6 +123,9 @@ export function accountFileApp(path, sourceApp, data) {
     if (/[.]pico$/i.test(path)) return 'pico-simulator';
     if (/[.]esp32lab[.]json$/i.test(path)) return 'esp32sim';
     if (/[.]riscvlab[.]json$/i.test(path)) return 'riscv-rust';
+    if (/[.]mixstudio[.]json$/i.test(path)) return 'mixstudio';
+    if (/[.]altaudio$/i.test(path)) return 'retake';
+    if (/[.]suhina$/i.test(path)) return 'suhina';
     if (/[.]prowave$/i.test(path)) return 'pro-wave';
     if (/[.]flm$/i.test(path)) return 'honeydew';
     if (/[.]fw[.]png$/i.test(path)) return 'firecraft';

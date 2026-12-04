@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {mountAccountApp} from '../assembly/viewer/account-app.mjs';
 import {craftProjectPath} from '../assembly/viewer/craft-account-storage.mjs';
 import {accountFileApp,accountFileOpenChoices} from '../assembly/viewer/file-associations.mjs';
 
@@ -91,6 +92,69 @@ test('Files routes ESP32 and RISC-V lab projects without changing generic Python
   assert.equal(accountFileApp('Documents/Blink.py','files'),'text');
   assert.equal(accountFileApp('Documents/Boot.json','files'),'text');
 });
+test('Files opens native audio sessions and keeps ordinary JSON, text and WAV files with their editors', () => {
+  for (const [name, app] of [
+    ['Harbor.MIXSTUDIO.JSON', 'mixstudio'], ['session.ALTAUDIO', 'retake'], ['piano.suhina', 'suhina'],
+    ['notes.json', 'text'], ['session.altaudio.txt', 'text'], ['mix.mixstudio.json.bak', 'text'],
+    ['piano.suhina.wav', 'audio-editor'],
+  ]) assert.equal(accountFileApp('Documents/' + name, 'files'), app);
+});
+
+test('Files opens the selected diagram revision after upload or reports a stale or conflicting mirror', async t => {
+  class Element {
+    style = {};
+    replaceChildren() {}
+    remove() {}
+  }
+  globalThis.HTMLElement = Element;
+  const createElement = () => new Element();
+  globalThis.document = {createElement};
+  globalThis.window = {CODI_VIEWER_PROFILE: {apps: ['diagrams-net']}};
+  t.after(() => { delete globalThis.document; delete globalThis.HTMLElement; delete globalThis.window; });
+  const path = 'Documents/harbor.drawio', sha256 = 'a'.repeat(64);
+  for (const [kind, initial, refreshed, expectedSyncs, opens] of [
+    ['account', null, {sha256}, 1, true],
+    ['account', {sha256}, {sha256}, 0, true],
+    ['account', null, {sha256: 'b'.repeat(64)}, 1, false],
+    ['account', {sha256, status: 'conflict'}, {sha256, status: 'conflict'}, 1, false],
+    ['anonymous', {sha256}, null, 0, true],
+    ['anonymous', null, {sha256}, 0, false],
+  ]) {
+    const owner = 'test-owner', win = {id: 1, title: 'Files'};
+    const session = {public: {kind, sub: owner, sid: 'test-session'}};
+    const context = {owner, valid: () => true, files: {}};
+    let item = initial, syncs = 0, view;
+    const opened = [];
+    const host = {
+      w: win, session: () => session, signal: new AbortController().signal,
+      desktop: {windows: [win], activateAccountFile: () => false, open: (...args) => opened.push(args)},
+      storage: {
+        workspaceFileContext: async () => context, workspaceOwner: () => owner,
+        workspaceMirrorContext: async () => ({...context, files: {
+          stat: async key => { assert.equal(key, '/' + path); return item; },
+          sync: async () => { syncs++; item = refreshed; },
+        }}),
+      },
+    };
+    const files = mountAccountApp(props => {
+      view = props;
+      return {element: createElement(), dispose() {}};
+    }, host, 'files');
+    await files.ready;
+    if (opens) {
+      await view.openFile({path, sha256});
+      assert.deepEqual(opened, [['diagrams-net', {
+        version: 1, storage: kind === 'anonymous' ? 'temporary' : 'mirror', path: '/' + path, sha256, owner,
+      }]]);
+    } else {
+      await assert.rejects(view.openFile({path, sha256}), /changed or has a conflict/);
+      assert.deepEqual(opened, []);
+    }
+    assert.equal(syncs, expectedSyncs);
+    files.dispose();
+  }
+});
+
 test('Files opens saved Align projects without claiming other JSON or text',()=>{
   assert.equal(accountFileApp('Documents/Session.ALIGN.JSON','files'),'align');
   assert.equal(accountFileApp('Documents/Session.json','files'),'text');
