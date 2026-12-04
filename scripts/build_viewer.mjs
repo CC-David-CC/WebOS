@@ -339,6 +339,7 @@ for (const id of ['account-management', 'ledger', 'image-studio', 'gpu-text', 't
   const files = [];
   const inputs = [['app.mjs', 'index.mjs'], ['style.css', 'style.css']];
   if (id === 'account-management') inputs.push(['businesses.mjs', 'businesses.mjs']);
+  if (id === 'ledger') inputs.push(['organizations.mjs', 'organizations.mjs']);
   for (const [input, name] of inputs) {
     const source = 'apps/' + id + '/' + input;
     const bytes = await readFile(path.join(root, source));
