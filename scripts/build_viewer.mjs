@@ -323,6 +323,8 @@ for (const [id, pack] of [['lovecraft', packLoveCraft], ['freedawm', packFreeDAW
   const app = 'apps/' + id;
   const commit = execFileSync('git', ['-C', root, 'rev-parse', 'HEAD:' + app], {encoding:'utf8'}).trim();
   const files = await pack(path.resolve(site), path.join(root, app), commit);
+  const bridge = 'assembly/viewer/trunk-file-app.mjs';
+  sourceInputs.set(bridge, hash(await readFile(path.join(root, bridge))));
   sourceInputs.set(source, hash(await readFile(path.join(root, source))));
   await registerFiles(id, files);
 }

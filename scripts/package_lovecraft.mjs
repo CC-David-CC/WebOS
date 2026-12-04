@@ -3,19 +3,10 @@ import { createHash } from 'node:crypto';
 import { lstat, readFile } from 'node:fs/promises';
 import path from 'node:path';
 
-const entry = `export function mount(host) {
-  const doc = host.document ?? document;
-  const element = doc.createElement('div');
-  element.className = 'window-content lovecraft';
-  const frame = doc.createElement('iframe');
-  frame.title = 'LoveCraft manuscript editor';
-  frame.src = new URL('./native/index.html', import.meta.url);
-  frame.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-downloads');
-  Object.assign(frame.style, { border: '0', display: 'block', width: '100%', height: '100%' });
-  element.append(frame);
-  return { element, focus: () => frame.focus(), dispose: () => frame.remove() };
+function entry(id, name, extension, prefix, title) {
+  const settings = JSON.stringify({id, name, extension, prefix, title});
+  return `import {mountWorkspaceEditor} from './workspace.mjs';\nexport function mount(host) { return mountWorkspaceEditor(host, ${settings}, import.meta.url); }\n`;
 }
-`;
 
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 const digest = /^[a-f0-9]{64}$/;
@@ -23,18 +14,14 @@ const legal = ['ATTRIBUTION.md', 'LICENSE-APACHE', 'LICENSE-MIT', 'NOTICE', 'lic
 
 export function packLoveCraft(site, checkout, sourceCommit) {
   return packTrunkApp(site, checkout, sourceCommit, {
-    component: 'lovecraft', name: 'LoveCraft', scriptCount: 1, entry, legal,
+    component: 'lovecraft', name: 'LoveCraft', scriptCount: 1, entry:entry('lovecraft','LoveCraft','.prosecraft','prosecraft-rs','LoveCraft manuscript editor'), legal,
   });
 }
 
 export function packFreeDAWm(site, checkout, sourceCommit) {
-  // The software WebGPU renderer can start without painting the embedded canvas.
-  const mount = entry.replace('window-content lovecraft', 'window-content freedawm')
-    .replace('LoveCraft manuscript editor', 'FreeDAWm audio workstation')
-    .replace('./native/index.html', './native/index.html?webgl');
   return packTrunkApp(site, checkout, sourceCommit, {
     component: 'freedawm', name: 'FreeDAWm', scriptCount: 3,
-    entry: mount, legal: ['ATTRIBUTION.md', 'LICENSE-APACHE', 'LICENSE-MIT', 'NOTICE'],
+    entry:entry('freedawm','FreeDAWm','.fdawmz','freedawm','FreeDAWm audio workstation'), legal: ['ATTRIBUTION.md', 'LICENSE-APACHE', 'LICENSE-MIT', 'NOTICE'],
   });
 }
 
@@ -81,5 +68,6 @@ async function packTrunkApp(site, checkout, sourceCommit, app) {
   for (const name of app.legal) files.set('legal/' + name, git('show', sourceCommit + ':' + name));
 
   return [{ name: 'index.mjs', bytes: Buffer.from(app.entry) },
+    { name: 'workspace.mjs', bytes: await readFile(new URL('../assembly/viewer/trunk-file-app.mjs',import.meta.url)) },
     ...[...files].map(([name, bytes]) => ({ name: 'native/' + name, bytes }))];
 }

@@ -100,6 +100,15 @@ test('Files opens native audio sessions and keeps ordinary JSON, text and WAV fi
   ]) assert.equal(accountFileApp('Documents/' + name, 'files'), app);
 });
 
+test('portable DAW sessions open in FreeDAWm and both manuscript editors can open a backup', () => {
+  assert.equal(accountFileApp('Music/Holiday.FDAWMZ', 'files'), 'freedawm');
+  assert.equal(accountFileApp('Music/Holiday.fdawmz.txt', 'files'), 'text');
+  assert.equal(accountFileApp('Documents/Harbor.prosecraft', 'files'), 'prosecraft');
+  assert.deepEqual(accountFileOpenChoices('Documents/Harbor.PROSECRAFT'), [
+    {id:'prosecraft',label:'ProseCraft'}, {id:'lovecraft',label:'LoveCraft'},
+  ]);
+});
+
 test('Files opens Picasso Suite edits and preserves unrelated file associations', () => {
   assert.equal(accountFileApp('Documents/First cut.PCSP', 'files'), 'picasso-suite');
   assert.equal(accountFileApp('Documents/First cut.picasso', 'files'), 'picasso-suite');

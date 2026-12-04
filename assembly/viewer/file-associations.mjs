@@ -80,6 +80,7 @@ export function accountFileOpenChoices(path) {
     const stitches = {id:'stitch-converter',label:'Stitch Converter'};
     return stitchArtwork.test(path) ? [stitches, drawing] : [drawing, stitches];
   }
+  if (/[.]prosecraft$/i.test(path)) return [{id:'prosecraft',label:'ProseCraft'},{id:'lovecraft',label:'LoveCraft'}];
   if (/[.]pdf$/i.test(path)) return [{id:'pdfcraft',label:'PdfCraft'},{id:'pdf-viewer',label:'PDF Viewer (PDF.js)'}];
   if (spiceNetlist.test(path)) return [{id:'circuit-lab',label:'Circuit Lab'},{id:'text',label:'Text Editor'}];
   if (gcodeToolpath.test(path)) return [{id:'gcode-preview',label:'G-code Preview'},{id:'text',label:'Text Editor'}];
@@ -127,6 +128,7 @@ export function accountFileApp(path, sourceApp, data) {
     if (/[.]altaudio$/i.test(path)) return 'retake';
     if (/[.]suhina$/i.test(path)) return 'suhina';
     if (/[.]prowave$/i.test(path)) return 'pro-wave';
+    if (/[.]fdawmz$/i.test(path)) return 'freedawm';
     if (/[.](?:pcsp|picasso)$/i.test(path)) return 'picasso-suite';
     if (/[.]flm$/i.test(path)) return 'honeydew';
     if (/[.]fw[.]png$/i.test(path)) return 'firecraft';
