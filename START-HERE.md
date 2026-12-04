@@ -1,4 +1,4 @@
-**Property turnover, December 4, 2026.** Turnover is available under Apps → Office for signed-in workers and managers. A Galaxy S10+ camera capture, interrupted upload, returned correction and manager-approved PDF were verified on ksu.codes. [Worker and manager walkthrough](deploy/TURNOVER-WORKFLOW.md)
+**Property turnover, December 4, 2026.** Turnover, Field Service and Property Management are available under Apps → Management. A Galaxy S10+ camera capture, interrupted upload, returned correction and manager-approved PDF were verified on ksu.codes. [Worker and manager walkthrough](deploy/TURNOVER-WORKFLOW.md)
 
 **WebOS desktop qualification, December 4, 2026.** The live Apps menu offered 142 launchers to guests and 167 to an ordinary signed-in account. Of the 167 distinct apps, 165 completed a basic workflow in visible Chromium, including Remote Desktop on an assigned workspace. Image Studio and GPU Text await the generation service. [Release and workflow results](deploy/ACTIVE-RELEASE.md) · [Live viewer manifest and source pins](https://ksu.codes/viewer-release.json)
 

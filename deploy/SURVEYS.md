@@ -17,7 +17,7 @@ The first command installs the independent lock and runs the app's tests. The pa
 
 ## Physical phone replay
 
-1. Sign in on the tester's isolated desktop. Open Office → Surveys. Enter a title, tap Add question and select Short answer. Enter a question. Tap Preview, type an answer and finish the preview. Close Preview and check that the response count is zero.
+1. Sign in on the tester's isolated desktop. Open Management → Records & Reporting → Surveys. Enter a title, tap Add question and select Short answer. Enter a question. Tap Preview, type an answer and finish the preview. Close Preview and check that the response count is zero.
 2. Save as a new name without an extension. Close the window. Start a fresh session with the same account, open the .survey file in My files, tap Record response and complete the form. Inspect Responses (1). Try Save as using an occupied project name, check the conflict and then use Save. Reopen from a fresh sign-in and compare the response text.
 3. Use a new guest tab. Design and preview another question. Verify that finishing the preview records nothing and that Record response is absent. Save as, close and reopen through My files. Confirm that the first owner's file is absent. Close the guest tab and verify that a fresh guest has no saved survey.
 4. Record the portrait viewport, keyboard and picker reachability, browser version and screenshots. Desktop Chromium also invokes the response command as a guest and verifies rejection at the app and editor boundaries.

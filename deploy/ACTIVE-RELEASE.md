@@ -1,8 +1,22 @@
 # Active ksu.codes release
 
+## Management menu
+
+Signed-in accounts have 25 launchers under Apps → Management. Turnover, Field Service and Property Management open directly from that menu. Office contains 16 document, spreadsheet, presentation and mail apps in alphabetical order.
+
+| Management submenu | Apps |
+| --- | --- |
+| Assets & Inventory | Asset Register, Fleet, Inventory |
+| Client Services | Childcare, Contracts, CRM, Help Desk, Legal Case Management |
+| Finance & Sales | Accounting, Cap Table, Expenses, Invoicing, Point of Sale |
+| People & Projects | Hiring, ProjectCraft, Shifts, Time Tracking |
+| Records & Reporting | Data Explorer, MetricCraft, Records, Surveys, Workspace Wiki |
+
+Guests can open Data Explorer, MetricCraft and ProjectCraft from Management. A submenu appears when it contains a launcher visible to the current account.
+
 ## Property turnover
 
-The signed-in Office menu includes Turnover. The live workflow linked a Field Service assignment to a Property Management unit, accepted two original phone photos and reopened the approved report from Files. [Measured workflow and controls](TURNOVER-WORKFLOW.md)
+The signed-in Management menu includes Turnover. The live workflow linked a Field Service assignment to a Property Management unit, accepted two original phone photos and reopened the approved report from Files. [Measured workflow and controls](TURNOVER-WORKFLOW.md)
 
 ## Git source formats
 
