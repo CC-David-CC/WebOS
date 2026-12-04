@@ -108,21 +108,26 @@ test('Virtual FPGA Board is an alternate opener for supported source and pin fil
 function storedZip(names) {
   const files = [], directory = [];
   let offset = 0;
-  for (const name of names) {
-    const bytes = Buffer.from(name);
+  for (const file of names) {
+    const [name, contents = ''] = Array.isArray(file) ? file : [file];
+    const bytes = Buffer.from(name), payload = Buffer.from(contents);
     const header = Buffer.alloc(30);
     header.writeUInt32LE(0x04034b50);
     header.writeUInt16LE(20, 4);
     header.writeUInt16LE(bytes.length, 26);
-    files.push(header, bytes);
+    header.writeUInt32LE(payload.length, 18);
+    header.writeUInt32LE(payload.length, 22);
+    files.push(header, bytes, payload);
     const entry = Buffer.alloc(46);
     entry.writeUInt32LE(0x02014b50);
     entry.writeUInt16LE(20, 4);
     entry.writeUInt16LE(20, 6);
+    entry.writeUInt32LE(payload.length, 20);
+    entry.writeUInt32LE(payload.length, 24);
     entry.writeUInt16LE(bytes.length, 28);
     entry.writeUInt32LE(offset, 42);
     directory.push(entry, bytes);
-    offset += header.length + bytes.length;
+    offset += header.length + bytes.length + payload.length;
   }
   const end = Buffer.alloc(22);
   end.writeUInt32LE(0x06054b50);
@@ -308,4 +313,20 @@ test('Expenses project routing', () => {
 test('Accounting project routing', () => {
   assert.equal(accountFileApp('Document.ACCOUNTINGBOOK', 'files'), 'accounting');
   assert.equal(accountFileApp('Document.accountingbook.txt', 'files'), 'text');
+});
+
+test('Files opens native sprite, layered drawing and audio projects', () => {
+  for (const [file, app] of [
+    ['garden.PIXEL', 'pixelcraft'], ['drawing.FW.PNG', 'firecraft'], ['song.LEMON', 'lemon-studio'],
+    ['preview.png', 'image-editor'], ['song.lemon.txt', 'text'],
+  ]) assert.equal(accountFileApp(file, 'files'), app);
+});
+
+test('Files recognizes the photo library backup inside its ZIP', () => {
+  const readme = 'Chromaforge library backup (browser version)\n\nlibrary/      the catalog (catalog.snap + catalog.log), presets, view state and preferences\n';
+  const catalog = storedZip([['README.txt', readme], 'library/catalog.log']);
+  assert.equal(accountFileApp('Library.ZIP', 'files', catalog), 'chromaforge');
+  assert.equal(accountFileApp('Archive.zip', 'files', storedZip([['README.txt', 'Notes'], 'photo.png'])), 'text');
+  assert.equal(accountFileApp('Archive.zip', 'files', catalog.subarray(0, 52)), 'text');
+  assert.equal(accountFileApp('Archive.zip', 'files'), 'text');
 });

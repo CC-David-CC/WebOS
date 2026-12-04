@@ -50,6 +50,23 @@ function isMetricCraftPackage(data) {
   return false;
 }
 
+// The photo catalog exporter starts every ZIP with its uncompressed README.
+// Read only that bounded prefix so ordinary archives keep their usual opener.
+function isPhotoCatalogBackup(data) {
+  const bytes = data instanceof ArrayBuffer ? new Uint8Array(data) : data;
+  if (!ArrayBuffer.isView(bytes) || bytes.byteLength < 40) return false;
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  if (view.getUint32(0, true) !== 0x04034b50 || view.getUint16(8, true) !== 0 ||
+      view.getUint16(26, true) !== 10) return false;
+  const start = 40 + view.getUint16(28, true);
+  const size = view.getUint32(18, true);
+  if (size > bytes.byteLength - start || size < 96) return false;
+  const decoder = new TextDecoder();
+  if (decoder.decode(new Uint8Array(bytes.buffer, bytes.byteOffset + 30, 10)) !== 'README.txt') return false;
+  const prefix = decoder.decode(new Uint8Array(bytes.buffer, bytes.byteOffset + start, Math.min(192, size)));
+  return /^[^\r\n]{1,64} library backup \(browser version\)\r?\n\r?\nlibrary\/ +the catalog \(catalog[.]snap \+ catalog[.]log\),/.test(prefix);
+}
+
 /** Alternatives exposed by Files in their usual order. */
 export function accountFileOpenChoices(path) {
   if (/[.]clothcraft[.]json$/i.test(path)) return [{id:'clothcraft',label:'ClothCraft'},{id:'fashioncraft',label:'FashionCraft'}];
@@ -101,6 +118,10 @@ export function accountFileApp(path, sourceApp, data) {
     if (/[.]riscvlab[.]json$/i.test(path)) return 'riscv-rust';
     if (/[.]prowave$/i.test(path)) return 'pro-wave';
     if (/[.]flm$/i.test(path)) return 'honeydew';
+    if (/[.]fw[.]png$/i.test(path)) return 'firecraft';
+    if (/[.]pixel$/i.test(path)) return 'pixelcraft';
+    if (/[.]lemon$/i.test(path)) return 'lemon-studio';
+    if (/[.]zip$/i.test(path) && isPhotoCatalogBackup(data)) return 'chromaforge';
     if (/[.]procraft$/i.test(path)) return 'procraft';
     if (/[.]oxb$/i.test(path)) return 'oxybrush';
     if (isProjectJson(path) && (data instanceof ArrayBuffer || ArrayBuffer.isView(data))) {
