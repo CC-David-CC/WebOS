@@ -1,8 +1,12 @@
 # Active ksu.codes release
 
+## Property turnover
+
+The signed-in Office menu includes Turnover. The live workflow linked a Field Service assignment to a Property Management unit, accepted two original phone photos and reopened the approved report from Files. [Measured workflow and controls](TURNOVER-WORKFLOW.md)
+
 ## Git source formats
 
-WebOS accepts SHA-1 Git links and independently locked SHA-256 sources. The public viewer manifest identifies the format of each packaged source. Its locked sources include the initial Turnover repository. [Checkout, release verification and future retirement](GIT-SOURCE-FORMATS.md)
+WebOS accepts SHA-1 Git links and independently locked SHA-256 sources. The public viewer manifest identifies the format of each packaged source. Turnover ships from its independently locked SHA-256 repository. [Checkout, release verification and future retirement](GIT-SOURCE-FORMATS.md)
 
 ## December 4, 2026 desktop workflows
 
