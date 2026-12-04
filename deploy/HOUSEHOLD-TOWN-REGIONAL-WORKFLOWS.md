@@ -8,7 +8,10 @@ The December 4 revised brief defines 80 handoffs, two worked transactions, 11 mo
 | --- | --- | --- |
 | Personal wallet transfer | December 4 PostgreSQL 16 rehearsal, normal WebOS desktop in visible Chromium, independent sender, recipient and Treasury logins | A sender with 30,000 regular CC reviewed a 5,000 CC payment, a 10,000 CC fee and a 15,000 CC total. Dropping the response after commitment and reopening Ledger recovered the original receipt. The sender had 15,000 CC left. The recipient and Treasury statements showed the same reference and their respective credits of 5,000 and 10,000 CC. |
 | Transfer concurrency and migration | Scoped PostgreSQL gateway and SQLite service suites, 15 checks passed | Competing 1 CC payments against 10,001 regular CC produced one principal and one fee. A pre-migration 20,000 CC payment reopened at zero fee and an existing one-credit hold settled on its original terms. |
-| Town Clerk register | PostgreSQL 16 restore of the earlier WebOS qualification schema | The 11 case-register tables installed with the existing organization and immutable-person references. Resident, clerk and inspector qualification is pending. |
+| 25. Petition, decision and appeal | Signed PostgreSQL gateway, visible Chromium, independent resident, clerk, council and appeal reviewer | The resident recovered the decline, deadline, independent disposition and published notice after signing in again. A dropped filing acknowledgement and retry produced one filing. The register contained seven consecutive entries. A public reader and neighboring town manager saw the notice and received HTTP 403 when opening the private case by reference. |
+| 28. Market-stall permit and renewal | Same rehearsal, two viewport sizes, fresh sign-ins by merchant, inspector, clerk and reviewers | At East Market stall 14 the inspector passed the site. An independent reviewer granted the appealed application, then the clerk routed the next term for reinspection. Thirteen entries retained both inspections, appeal, reasons, 2027 and 2028 term dates, €12 assessments and distinct conditions. |
+
+Two of the 80 numbered handoffs passed on this rehearsal. The two cases used 23 sign-ins at 411 × 724 and 1250 × 850. Charging a payer for hosted business actions and collecting the local permit fee remain separate qualifications.
 
 ## Delivery order
 
