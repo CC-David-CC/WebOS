@@ -1,3 +1,4 @@
+import {componentCommit} from './component-sources.mjs';
 import {createHash} from 'node:crypto';
 import {execFileSync} from 'node:child_process';
 import {readFile, lstat} from 'node:fs/promises';
@@ -7,7 +8,7 @@ export async function assembleBimcraft({root, site, put, registerFiles, sourceIn
   const checkout = path.join(root, 'apps/bimcraft');
   const git = (dir, ...args) => execFileSync('git', ['-C',dir,...args], {encoding:'utf8'}).trim();
   const hash = bytes => createHash('sha256').update(bytes).digest('hex');
-  const pin = git(root,'rev-parse','HEAD:apps/bimcraft');
+  const pin = componentCommit(root, 'apps/bimcraft');
   const manifest = await readFile(path.join(site,'component-build.json'));
   const receipt = JSON.parse(manifest);
   if (receipt.schema !== 'webos-component-build/1' || receipt.component !== 'bimcraft' ||

@@ -1,12 +1,11 @@
 """Real checkout composition checks; browser/backend acceptance is a separate gate."""
-import importlib.util
+import sys
 from pathlib import Path
 import unittest
 
 ROOT = Path(__file__).resolve().parent.parent
-spec = importlib.util.spec_from_file_location('assembly_inspection', ROOT / 'scripts/inspect_assembly.py')
-inspection = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(inspection)
+sys.path.insert(0, str(ROOT / 'scripts'))
+import inspect_assembly as inspection
 
 
 class SourceAssemblyTests(unittest.TestCase):

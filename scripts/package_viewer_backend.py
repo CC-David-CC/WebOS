@@ -4,10 +4,11 @@ import argparse
 import hashlib
 import json
 import os
-import re
 from pathlib import Path
 import subprocess
 import tarfile
+
+from component_sources import object_format, read_pins, release_provenance, verify_release
 
 ROOT = Path(__file__).resolve().parent.parent
 ACCOUNTS_BACKEND = 'c53a2f64b287b1f59bd90cdcd355766c5d713e63'
@@ -28,7 +29,7 @@ def main():
     packaging.add_argument('--retained-backend', type=Path,
                            help='Retain verified packages and guest runtime from this installed backend directory')
     packaging.add_argument('--pinned-components', action='store_true',
-                           help='Build the platform packages, guest worker and database migrations from the parent gitlinks')
+                           help='Build the platform packages, guest worker and database migrations from the parent source pins')
     args = parser.parse_args()
     retained = None
     if args.guest_network_base:
@@ -66,15 +67,18 @@ def main():
             target.parent.mkdir(parents=True, exist_ok=True)
             with target.open('xb') as stream:
                 stream.write(data)
+    if retained or running:
+        verify_release(retained or running)
+    pins = read_pins(ROOT)
     for name in (() if running else ('accounts', 'runtime', 'storage')):
         owner = 'platform/' + name
         commit = ACCOUNTS_BACKEND if name == 'accounts' else git(owner, 'rev-parse', 'HEAD').decode().strip()
         if args.pinned_components:
-            commit = git('.', 'rev-parse', 'HEAD:' + owner).decode().strip()
+            commit = pins[owner]['commit']
         if retained:
             commit = retained['components'][owner]
-            if not isinstance(commit, str) or not re.fullmatch('[0-9a-f]{40}', commit):
-                raise ValueError('Expected a full retained component commit')
+            if object_format(commit) != git(owner, 'rev-parse', '--show-object-format=storage').decode().strip():
+                raise ValueError(f'Retained component object format differs from {owner}')
         versions[owner] = commit
         prefix = 'src/webos_' + name + '/'
         files = git(owner, 'ls-tree', '-r', '--name-only', commit, '--', prefix).decode().splitlines()
@@ -99,13 +103,11 @@ def main():
                 '__init__', 'authorization', 'coordinator', 'egress', 'frames', 'installation',
                 'runtime', 'unix_transport', 'usage', 'usage_migration', 'usage_postgres', 'viewer', 'worker')]),
         ):
-            entry = git('.', 'ls-tree', 'HEAD', '--', owner).decode().split()
-            if len(entry) != 4 or entry[:2] != ['160000', 'commit'] or entry[3] != owner:
-                raise ValueError(f'Expected a pinned submodule at {owner}')
-            extensions[owner] = entry[2]
+            pin = pins[owner]['commit']
+            extensions[owner] = pin
             for source in paths:
                 target = out / 'packages' / source
-                selected = git(owner, 'show', entry[2] + ':' + prefix + '/' + source)
+                selected = git(owner, 'show', pin + ':' + prefix + '/' + source)
                 if args.pinned_components and target.is_file() and target.read_bytes() == selected:
                     continue
                 if target.exists():
@@ -125,7 +127,7 @@ def main():
     for name in ('app_previews.py', 'signed_postings.py'):
         (out / name).write_bytes(git('.', 'show', 'HEAD:scripts/' + name))
     owner = 'platform/accounts'
-    management_pin = git('.', 'rev-parse', 'HEAD:' + owner).decode().strip()
+    management_pin = pins[owner]['commit']
     for name in ('management.py', 'credit_lifetime.py', 'directory.py'):
         module = 'webos_accounts/' + name
         (out / 'packages' / module).write_bytes(git(owner, 'show', management_pin + ':src/' + module))
@@ -165,7 +167,7 @@ def main():
             ('webos-chat', 'webos_chat_backend'),
         ):
             component = 'apps/' + app
-            pin = git('.', 'rev-parse', 'HEAD:' + component).decode().strip()
+            pin = pins[component]['commit']
             versions[component] = pin
             sources = ['server/__init__.py', *git(component, 'ls-tree', '-r', '--name-only', pin,
                                                   '--', 'server/migrations').decode().splitlines()]
@@ -178,7 +180,7 @@ def main():
         (out / 'reset-test-accounts.py').write_bytes(git('.', 'show', 'HEAD:deploy/test-maintenance/reset-test-accounts.py'))
         (out / 'backend-requirements.lock').write_bytes(git('.', 'show', 'HEAD:deploy/backend-requirements.lock'))
     owner = 'platform/ledger'
-    ledger_pin = git('.', 'rev-parse', 'HEAD:' + owner).decode().strip()
+    ledger_pin = pins[owner]['commit']
     versions[owner] = ledger_pin
     for name in ('__init__.py', '__main__.py', 'gateway.py', 'ledger.py', 'postgres.py'):
         target = out / 'packages/webos_ledger' / name
@@ -212,14 +214,12 @@ def main():
         ('apps/remote-desktop', 'remote_desktop_backend', ('__init__.py', 'relay.py', 'sessions.py')),
         ('apps/webos-chat', 'webos_chat_backend', ('__init__.py', 'chat.py', 'live.py')),
     ):
-        entry = git('.', 'ls-tree', 'HEAD', '--', owner).decode().split()
-        if len(entry) != 4 or entry[:2] != ['160000', 'commit'] or entry[3] != owner:
-            raise ValueError(f'Expected a pinned submodule at {owner}')
-        versions[owner] = entry[2]
+        pin = pins[owner]['commit']
+        versions[owner] = pin
         for name in names:
             target = out / module / name
             target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_bytes(git(owner, 'show', entry[2] + ':server/' + name))
+            target.write_bytes(git(owner, 'show', pin + ':server/' + name))
     records = [{'path': p.relative_to(out).as_posix(), 'bytes': p.stat().st_size,
                 'sha256': hashlib.sha256(p.read_bytes()).hexdigest()} for p in sorted(out.rglob('*')) if p.is_file()]
     value = {'schema': 'webos-viewer-backend/1', 'parentCommit': git('.', 'rev-parse', 'HEAD').decode().strip(),
@@ -227,7 +227,7 @@ def main():
              'concurrentTransfers': 8, 'sharedConcurrentTransfers': 16, 'files': records}
     value['accountManagementSource'] = management_pin
     if args.pinned_components:
-        value['accountsPolicy'] = 'Accounts and its PostgreSQL migrations built from the parent gitlink'
+        value['accountsPolicy'] = 'Accounts and its PostgreSQL migrations built from the parent source pin'
         value['guestNetworkComponents'] = extensions
     if retained:
         value['guestNetworkComponents'] = extensions
@@ -236,6 +236,7 @@ def main():
         for name in ('guestNetworkComponents', 'baseBackendParent'):
             if name in running:
                 value[name] = running[name]
+    value.update(release_provenance(value['components'], value['parentCommit'], pins))
     (out / 'backend-release.json').write_text(json.dumps(value, indent=2) + '\n')
     with tarfile.open(archive, 'w:gz') as tar:
         for file in sorted(out.rglob('*')):

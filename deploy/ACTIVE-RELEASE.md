@@ -1,5 +1,9 @@
 # Active ksu.codes release
 
+## Git source formats
+
+WebOS accepts SHA-1 Git links and independently locked SHA-256 sources. The public viewer manifest identifies the format of each packaged source. Its locked sources include the initial Turnover repository. [Checkout, release verification and future retirement](GIT-SOURCE-FORMATS.md)
+
 ## December 4, 2026 desktop workflows
 
 The Apps menu contained 142 guest launchers and 167 signed-in launchers. The guest set was a subset of the signed-in set. In visible Chromium, 165 distinct apps completed a basic workflow, including Remote Desktop with an assigned workspace. Editors were checked with saved content, including reopened drawings, notebooks, audio projects and Office files. Other checks included calculations, shell output, media playback and game actions. Each app was closed before the next launch. The live viewer manifest records the deployed WebOS revision in `parentCommit` and the component revisions in `components`. [Live viewer manifest](https://ksu.codes/viewer-release.json)

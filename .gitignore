@@ -13,3 +13,6 @@ artifacts/*
 !artifacts/README.md
 !artifacts/input-files.json
 !artifacts/reference-beta.lock.json
+
+# Independent checkout materialized from component-sources.json.
+/apps/turnover/

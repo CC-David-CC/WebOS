@@ -7,6 +7,8 @@ from pathlib import Path
 import re
 import subprocess
 
+from component_sources import read_pins, verify_checkout
+
 PLATFORM = frozenset(('runtime', 'desktop', 'login', 'accounts', 'storage', 'rendezvous', 'publication'))
 SHARED_ROLES = {name: 'libraries' for name in (
     'craft-libs', 'egui', 'codemirror', 'gltf-transform', 'wavesurfer', 'tone',
@@ -37,12 +39,8 @@ def git(root, *args):
 
 def inspect(root):
     root = Path(root).resolve()
-    links = {}
-    for line in git(root, 'ls-files', '--stage').splitlines():
-        info, path = line.split('\t', 1)
-        mode, commit, stage = info.split()
-        if mode == '160000':
-            links[path] = commit
+    pins = read_pins(root, ':')
+    links = {path: pin['commit'] for path, pin in pins.items() if 'url' not in pin}
     records = []
     errors = []
     for line in git(root, 'config', '--file', str(root / '.gitmodules'), '--get-regexp',
@@ -72,11 +70,23 @@ def inspect(root):
                 errors.append('Component depends on an object alternate: ' + path)
             if git(child, 'status', '--porcelain', '--untracked-files=all'):
                 errors.append('Component has uncommitted changes: ' + path)
-            records.append({'id': component, 'path': path, 'commit': head})
+            records.append({'id': component, 'path': path, 'commit': head, 'objectFormat': pins[path]['objectFormat']})
         except (RuntimeError, OSError):
             errors.append('Component checkout unavailable: ' + path)
     if set(links) != {r['path'] for r in records}:
         errors.append('Git links and available component checkouts disagree')
+    for path, pin in pins.items():
+        if 'url' not in pin:
+            continue
+        child = root / path
+        try:
+            verify_checkout(child, pin)
+            if git(child, 'status', '--porcelain', '--untracked-files=all'):
+                errors.append('Component has uncommitted changes: ' + path)
+            records.append({'id': child.name, 'path': path, 'commit': pin['commit'],
+                            'objectFormat': pin['objectFormat']})
+        except (ValueError, RuntimeError, OSError, subprocess.CalledProcessError):
+            errors.append('Locked component checkout missing or mismatched: ' + path)
     return {'parent_commit': git(root, 'rev-parse', 'HEAD'), 'components': records,
             'component_count': len(records), 'missing_core_sources': sorted(CORE - {r['id'] for r in records}),
             'errors': errors, 'scope': 'source composition only; no functional readiness claim'}

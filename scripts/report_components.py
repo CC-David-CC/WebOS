@@ -9,7 +9,8 @@ from collections import Counter
 from pathlib import Path
 from urllib.parse import quote, urljoin
 
-from catalog_sources import ROOT, catalog, git
+from catalog_sources import ROOT, catalog
+from component_sources import read_pins
 
 
 RECIPES = {
@@ -77,7 +78,7 @@ def report():
         raise ValueError('Duplicate reviewed component')
     roles = {row['path']: row for row in roles}
     if set(roles) != {row['path'] for row in source}:
-        raise ValueError('Reviewed roles must cover every current Git-link owner exactly once')
+        raise ValueError('Reviewed roles must cover every selected component owner exactly once')
     rows = []
     for component in source:
         row = dict(roles[component['path']])
@@ -102,14 +103,12 @@ def component_links():
     modules.read(ROOT / '.gitmodules')
     urls = {section['path']: section['url'] for section in modules.values() if 'path' in section}
     pins = {}
-    for line in git('ls-files', '--stage').splitlines():
-        meta, path = line.split('\t', 1)
-        mode, revision, stage = meta.split()
-        if mode == '160000' and stage == '0':
-            remote = urljoin('https://github.com/CC-David-CC/WebOS/', urls[path]).removesuffix('.git')
-            if not remote.startswith('https://github.com/'):
-                raise ValueError('Expected a public GitHub submodule URL for ' + path)
-            pins[path] = (remote, revision)
+    for path, pin in read_pins(ROOT, ':').items():
+        url = pin['url'] if 'url' in pin else urls[path]
+        remote = urljoin('https://github.com/CC-David-CC/WebOS/', url).removesuffix('.git')
+        if not remote.startswith('https://github.com/'):
+            raise ValueError('Expected a public GitHub source URL for ' + path)
+        pins[path] = (remote, pin['commit'])
     return pins
 
 
@@ -169,7 +168,7 @@ def markdown(reviewed, rows):
               'The 17 Craft Cargo workspaces previously passed metadata inspection only; that is not browser build proof. The selected WordCraft and DeckCraft branches have historical build/operation evidence, but the rejected desktop’s acceptance does not qualify the original viewer. Read [Craft build inputs](CRAFT-BUILD-INPUTS.md).', '',
               'The locked local input check passed for 6,230 files / 1,115,334,296 bytes. A reference bundle is not source reproducibility. [Declared asset coverage](ASSET-COVERAGE.md) identifies 17 missing Notebook wheel paths and 130 historical ACAD-host generated paths. Neither requires copying obsolete running-site data to claim source organization. Their future production recipes still need explicit inputs/reconstruction.', '',
               'The parent also retains historical cross-system tests, deployment definitions and operator sources under `tests/legacy-*`, `deploy/legacy-*` and `migration/legacy-*`. Private original recovery and unresolved historical records remain outside the source tree.', '',
-              'Refresh from reviewed roles and current source paths with `PYTHONDONTWRITEBYTECODE=1 python3 scripts/report_components.py --write`. Exact selected revisions remain in the parent Git links. [Machine-readable roles](COMPONENT-ROLES.json), [full source catalog](SOURCE-CATALOG.json) and [CSV matrix](APP-MATRIX.csv) accompany this chart.', '']
+              'Refresh from reviewed roles and current source paths with `PYTHONDONTWRITEBYTECODE=1 python3 scripts/report_components.py --write`. The parent Git links and component-sources.json select exact revisions. [Machine-readable roles](COMPONENT-ROLES.json), [full source catalog](SOURCE-CATALOG.json) and [CSV matrix](APP-MATRIX.csv) accompany this chart.', '']
     return '\n'.join(lines)
 
 

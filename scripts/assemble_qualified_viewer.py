@@ -11,6 +11,8 @@ import shutil
 import subprocess
 import tarfile
 
+from component_sources import LOCK, read_pins, release_provenance, verify_release
+
 
 def git(checkout, *args):
     return subprocess.check_output(("git", "-C", checkout, *args))
@@ -62,20 +64,29 @@ def main():
     assert sha256(previous).hexdigest() == args.previous
     before = json.loads(previous)
     assert before["schema"] == "webos-existing-viewer-release/1"
+    verify_release(before)
     assert app not in before["apps"]
+    pins = read_pins(args.parent)
+    old_pins = read_pins(args.parent, before["parentCommit"])
     previous_component = before["components"].get(src)
     if previous_component is not None:
-        assert git(args.parent, "rev-parse", before["parentCommit"] + ":" + src).decode().strip() == previous_component
+        assert old_pins[src]["commit"] == previous_component
     git(args.parent, "merge-base", "--is-ancestor", before["parentCommit"], "HEAD")
     assert git(args.desktop, "rev-parse", "HEAD^").decode().strip() == before["components"]["platform/desktop"]
     assert git(args.desktop, "show", "HEAD^:" + desktop_path) == (args.base / "app.js").read_bytes()
     parent_sha = git(args.parent, "rev-parse", "HEAD").decode().strip()
     desktop_sha = git(args.desktop, "rev-parse", "HEAD").decode().strip()
-    assert git(args.parent, "rev-parse", "HEAD:platform/desktop").decode().strip() == desktop_sha
-    app_sha = git(args.parent, "rev-parse", "HEAD:" + src).decode().strip()
+    assert pins["platform/desktop"]["commit"] == desktop_sha
+    app_sha = pins[src]["commit"]
     changes = set(git(args.parent, "diff", "--name-only", before["parentCommit"], "HEAD").decode().splitlines())
-    assert {"platform/desktop", src} <= changes
-    allowed_changes = {"platform/desktop", src, ".gitmodules", "scripts/assemble_qualified_viewer.py"}
+    source_pin_path = LOCK if "url" in pins[src] else src
+    assert {"platform/desktop", source_pin_path} <= changes
+    allowed_changes = {"platform/desktop", source_pin_path, ".gitmodules", "scripts/assemble_qualified_viewer.py"}
+    if source_pin_path == LOCK:
+        before_external = {p: pin for p, pin in old_pins.items() if "url" in pin and p != src}
+        after_external = {p: pin for p, pin in pins.items() if "url" in pin and p != src}
+        assert after_external == before_external
+        allowed_changes.add(".gitignore")
     runtime_component = "platform/runtime"
     loader_path = "assets/desktop/apps.mjs"
     loader_source = "active-system/" + loader_path
@@ -88,7 +99,7 @@ def main():
         assert git(args.runtime, "diff", "--name-only", "HEAD^", "HEAD").decode().splitlines() == [loader_source]
         assert git(args.runtime, "show", "HEAD^:" + loader_source) == (args.base / loader_path).read_bytes()
         runtime_sha = git(args.runtime, "rev-parse", "HEAD").decode().strip()
-        assert git(args.parent, "rev-parse", "HEAD:" + runtime_component).decode().strip() == runtime_sha
+        assert pins[runtime_component]["commit"] == runtime_sha
         runtime_pin[runtime_component] = runtime_sha
     assert changes <= allowed_changes
 
@@ -198,6 +209,7 @@ def main():
         "browserStudioSources": build["browserStudioSources"],
         "files": [{"path": name, **metadata} for name, metadata in sorted(records.items())],
     }
+    release.update(release_provenance(release["components"], parent_sha, pins))
     manifest = encode(release)
     write(args.output / "viewer-release.json", manifest)
     assert sha256(base_manifest.read_bytes()).hexdigest() == args.previous

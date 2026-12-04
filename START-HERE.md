@@ -1,5 +1,7 @@
 **WebOS desktop qualification, December 4, 2026.** The live Apps menu offered 142 launchers to guests and 167 to an ordinary signed-in account. Of the 167 distinct apps, 165 completed a basic workflow in visible Chromium, including Remote Desktop on an assigned workspace. Image Studio and GPU Text await the generation service. [Release and workflow results](deploy/ACTIVE-RELEASE.md) · [Live viewer manifest and source pins](https://ksu.codes/viewer-release.json)
 
+WebOS accepts SHA-1 and SHA-256 component sources during the transition. [Source formats and future retirement](deploy/GIT-SOURCE-FORMATS.md)
+
 The November 24, 2026 source catalog documented 143 app repositories and eight platform services. It identifies service owners and the entry points behind the launchers. [App and server catalog](apps/README.md) · [Component and launcher matrix](apps/CATALOG.md)
 
 [App-by-app qualification goal](deploy/APP-QUALIFICATION.md)

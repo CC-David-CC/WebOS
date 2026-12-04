@@ -1,5 +1,6 @@
 /** Assemble the existing viewer and public account apps; never builds a replacement shell. */
 import {build} from 'esbuild';
+import {componentCommit, isGitObjectId} from './component-sources.mjs';
 import {createHash} from 'node:crypto';
 import {readFile,writeFile,mkdir,readdir,lstat,mkdtemp,rm} from 'node:fs/promises';
 import {fileURLToPath,pathToFileURL} from 'node:url';
@@ -105,16 +106,16 @@ if(photoSite){
   const receiptBytes=await readFile(path.join(site,'component-build.json'));
   const receipt=JSON.parse(receiptBytes);
   const id='photocraft', component=path.join(root,'apps',id);
-  const commit=value=>typeof value==='string'&&/^[0-9a-f]{40}$/.test(value);
-  if(receipt.schema!=='webos-component-build/1'||receipt.component!==id||!commit(receipt.sourceCommit)||
-      !Array.isArray(receipt.files)||!receipt.files.some(file=>file.path==='index.html'))throw Error('Verified PhotoCraft package required');
   const git=(...args)=>execFileSync('git',['--no-optional-locks','-C',component,...args],{encoding:'utf8'}).trim();
+  const format = git('rev-parse', '--show-object-format=storage');
+  if(receipt.schema!=='webos-component-build/1'||receipt.component!==id||!isGitObjectId(receipt.sourceCommit, format)||
+      !Array.isArray(receipt.files)||!receipt.files.some(file=>file.path==='index.html'))throw Error('Verified PhotoCraft package required');
   if(git('rev-parse',receipt.sourceCommit+'^{tree}')!==receipt.sourceTree)throw Error('PhotoCraft native source tree mismatch');
   if(!photoTest && (receipt.sourceCommit!==git('rev-parse','HEAD') || receipt.packagingSourceCommit)){
     throw Error('The PhotoCraft release requires a directly built package from its selected source');
   }
   if(receipt.packagingSourceCommit){
-    if(!commit(receipt.packagingSourceCommit)||receipt.compiledInputsUnchanged!==true||
+    if(!isGitObjectId(receipt.packagingSourceCommit, format)||receipt.compiledInputsUnchanged!==true||
         git('diff','--name-only',receipt.sourceCommit,receipt.packagingSourceCommit)!=='packaging/web/package.sh'){
       throw Error('PhotoCraft repack must preserve compiled source inputs');
     }
@@ -128,8 +129,8 @@ for(const graphics of graphicsEngines) {
   const receipt = JSON.parse(receiptBytes);
   const component = path.join(root,'apps',id);
   const git = (...args) => execFileSync('git',['--no-optional-locks','-C',component,...args],{encoding:'utf8'}).trim();
-  const oid = value => typeof value === 'string' && /^[0-9a-f]{40}$/.test(value);
-  if(receipt.schema!=='webos-component-build/1'||receipt.component!==id||!oid(receipt.sourceTree)||
+  const format = git('rev-parse', '--show-object-format=storage');
+  if(receipt.schema!=='webos-component-build/1'||receipt.component!==id||!isGitObjectId(receipt.sourceTree, format)||
       !Array.isArray(receipt.files)||!receipt.files.some(file=>file.path==='index.html')) {
     throw Error(`Verified ${id} package required`);
   }
@@ -137,10 +138,10 @@ for(const graphics of graphicsEngines) {
     throw Error(`${id} release requires a direct build from its selected component commit`);
   }
   if(graphics.review && receipt.localReview === true && receipt.sourceCommit === null) {
-    if(!oid(receipt.baseCommit)||git('rev-parse','HEAD')!==receipt.baseCommit||git('cat-file','-t',receipt.sourceTree)!=='tree') {
+    if(!isGitObjectId(receipt.baseCommit, format)||git('rev-parse','HEAD')!==receipt.baseCommit||git('cat-file','-t',receipt.sourceTree)!=='tree') {
       throw Error(`${id} local review tree and selected base are required`);
     }
-  } else if(!oid(receipt.sourceCommit)||git('rev-parse',receipt.sourceCommit+'^{tree}')!==receipt.sourceTree) {
+  } else if(!isGitObjectId(receipt.sourceCommit, format)||git('rev-parse',receipt.sourceCommit+'^{tree}')!==receipt.sourceTree) {
     throw Error(`${id} native build source tree mismatch`);
   }
   additionalEngines.push({...graphics,site,receipt,receiptBytes});
@@ -275,7 +276,7 @@ for (const id of browserProjects) {
   const checkout = path.join(root,'apps',id);
   const git = (cwd,...args) => execFileSync('git',['-C',cwd,...args],{encoding:'utf8'}).trim();
   const receipt = JSON.parse(await readFile(path.join(site,'component-build.json')));
-  const pin = git(root,'rev-parse',(filesPreview ? ':' : 'HEAD:')+'apps/'+id);
+  const pin = componentCommit(root, 'apps/'+id, filesPreview ? ':' : 'HEAD');
   if (receipt.component !== id || receipt.sourceCommit !== pin || git(checkout,'rev-parse','HEAD') !== pin ||
       receipt.sourceTree !== git(checkout,'rev-parse','HEAD^{tree}') ||
       receipt.lockSHA256 !== hash(await readFile(path.join(checkout,'package-lock.json')))) throw Error('Invalid '+id+' source receipt');
@@ -321,7 +322,7 @@ for (const [id, pack] of [['lovecraft', packLoveCraft], ['freedawm', packFreeDAW
   if (site === undefined) continue;
   const source = 'scripts/package_lovecraft.mjs';
   const app = 'apps/' + id;
-  const commit = execFileSync('git', ['-C', root, 'rev-parse', 'HEAD:' + app], {encoding:'utf8'}).trim();
+  const commit = componentCommit(root, app);
   const files = await pack(path.resolve(site), path.join(root, app), commit);
   const bridge = 'assembly/viewer/trunk-file-app.mjs';
   sourceInputs.set(bridge, hash(await readFile(path.join(root, bridge))));
@@ -476,7 +477,7 @@ if(terminalEnabled)apps.push(await buildTerminal({root,output,copySource,account
 if(arm64Inputs)await buildTerminalArm64({root,output,inputs:arm64Inputs,recordSource,emitBuild,registerFiles});
 if(x11Arm64Inputs)await buildLinuxX11Arm64({root,output,inputs:x11Arm64Inputs,recordSource,emitBuild,registerFiles});
 if (flags['--acad-site']) {
-  const sourceCommit=execFileSync('git',['-C',root,'rev-parse','HEAD:apps/acad'],{encoding:'utf8'}).trim();
+  const sourceCommit=componentCommit(root, 'apps/acad');
   const checkout=path.join(root,'apps/acad');
   const head=execFileSync('git',['-C',checkout,'rev-parse','HEAD'],{encoding:'utf8'}).trim();
   if (head!==sourceCommit) throw Error('ACAD checkout must match the assembly pin');
@@ -537,7 +538,7 @@ if (flags['--paint-rs-site']) {
   const site = path.resolve(flags['--paint-rs-site']);
   const git = (cwd, ...args) => execFileSync('git', ['-C', cwd, ...args], {encoding:'utf8'}).trim();
   const receipt = JSON.parse(await readFile(path.join(site, 'component-build.json'), 'utf8'));
-  const pin = git(root, 'rev-parse', 'HEAD:' + appRoot);
+  const pin = componentCommit(root, appRoot);
   if (receipt.schema !== 'webos-component-build/1' || receipt.component !== 'paint-rs' ||
       receipt.sourceCommit !== pin || git(checkout, 'rev-parse', 'HEAD') !== pin ||
       receipt.sourceTree !== git(checkout, 'rev-parse', 'HEAD^{tree}') ||
@@ -587,7 +588,7 @@ if (flags['--paintcraft-site']) {
   const site = path.resolve(flags['--paintcraft-site']);
   const git = (cwd,...args) => execFileSync('git',['-C',cwd,...args],{encoding:'utf8'}).trim();
   const receipt = JSON.parse(await readFile(path.join(site,'component-build.json'),'utf8'));
-  const pin = git(root,'rev-parse','HEAD:'+appRoot);
+  const pin = componentCommit(root, appRoot);
   if (receipt.schema !== 'webos-component-build/1' || receipt.component !== 'paintcraft' ||
       receipt.sourceCommit !== pin || git(checkout,'rev-parse','HEAD') !== pin ||
       receipt.sourceTree !== git(checkout,'rev-parse','HEAD^{tree}') ||
@@ -622,7 +623,7 @@ for (const id of ['subcraft','transit','mathcraft2','scriobh','tracedraw','hdl-w
   const site = path.resolve(siteFlag);
   const checkout = path.join(root, 'apps', id);
   const git = (cwd, ...args) => execFileSync('git', ['-C', cwd, ...args], {encoding:'utf8'}).trim();
-  const pin = git(root, 'rev-parse', 'HEAD:apps/'+id);
+  const pin = componentCommit(root, 'apps/'+id);
   const receipt = JSON.parse(await readFile(path.join(site,'component-build.json'), 'utf8'));
   const lockFile = ({scriobh:'web/webos/package-lock.json','hdl-workbench':'webos/package-lock.json'})[id] ?? 'Cargo.lock';
   const lockHash = lockFile.endsWith('package-lock.json') ? receipt.packageLockSHA256 : receipt.cargoLockSHA256;
@@ -674,7 +675,7 @@ if (flags['--matcraft-site']) {
   const site = path.resolve(flags['--matcraft-site']);
   const git = (dir, ...args) => execFileSync('git', ['-C', dir, ...args], {encoding:'utf8'}).trim();
   const receipt = JSON.parse(await readFile(path.join(site, 'component-build.json'), 'utf8'));
-  const pin = git(root, 'rev-parse', 'HEAD:'+appRoot);
+  const pin = componentCommit(root, appRoot);
   const names = new Set(['native/engine.js','native/engine_bg.wasm','legal/matcraft-NOTICE']);
   for (const repo of ['matcraft','craft-libs','simcraft']) {
     names.add('legal/'+repo+'-LICENSE-MIT');
@@ -725,7 +726,7 @@ if (flags['--cuepool-site']) {
   const site = path.resolve(flags['--cuepool-site']);
   const git = (cwd, ...args) => execFileSync('git', ['-C', cwd, ...args], {encoding:'utf8'}).trim();
   const receipt = JSON.parse(await readFile(path.join(site,'component-build.json'),'utf8'));
-  const pin = git(root,'rev-parse','HEAD:'+appRoot);
+  const pin = componentCommit(root, appRoot);
   const required = new Map([
     ['index.mjs','webos/app.mjs'],
     ['webos/workspace.css','webos/workspace.css'],
@@ -767,7 +768,7 @@ for (const [id, silo] of Object.entries(editorSilos)) {
   if (!site) continue;
   const checkout = path.join(root, 'apps', silo);
   const git = (dir, ...args) => execFileSync('git', ['-C', dir, ...args], {encoding:'utf8'}).trim();
-  const pin = git(root, 'rev-parse', 'HEAD:apps/' + silo);
+  const pin = componentCommit(root, 'apps/' + silo);
   const receipt = JSON.parse(await readFile(path.join(site, 'component-build.json')));
   if (receipt.schema !== 'webos-component-build/1' || receipt.component !== id ||
       pin !== receipt.sourceCommit || pin !== git(checkout, 'rev-parse', 'HEAD') ||
@@ -815,7 +816,7 @@ if (flags['--clothcraft-site']) {
   const site = path.resolve(flags['--clothcraft-site']);
   const git = (cwd, ...args) => execFileSync('git', ['-C', cwd, ...args], {encoding:'utf8'}).trim();
   const receipt = JSON.parse(await readFile(path.join(site,'component-build.json'),'utf8'));
-  const pin = git(root,'rev-parse','HEAD:'+appRoot);
+  const pin = componentCommit(root, appRoot);
   const required = new Map([
     ['index.mjs','webos/app.mjs'],
     ['webos/view.mjs','webos/view.mjs'],
@@ -859,7 +860,7 @@ if (flags['--notecraft-site']) {
   const site = path.resolve(flags['--notecraft-site']);
   const checkout = path.join(root,appRoot);
   const git = (cwd,...args) => execFileSync('git',['-C',cwd,...args],{encoding:'utf8'}).trim();
-  const pin = git(root,'rev-parse','HEAD:'+appRoot);
+  const pin = componentCommit(root, appRoot);
   const receipt = JSON.parse(await readFile(path.join(site,'component-build.json'),'utf8'));
   const nativeNames = ['NotoSansCJKsc-Regular.otf','OFL-NotoSansCJKsc.txt','notecraft.js','notecraft_bg.wasm','welcome.zip'];
   if (receipt.schema !== 'webos-component-build/1' || receipt.component !== 'notecraft' ||
@@ -894,7 +895,7 @@ if (flags['--notebook-site']) {
   const inventory = await readFile(path.join(component,'app.json'));
   const assets = JSON.parse(inventory).assets;
   const git = (cwd,...args) => execFileSync('git',['-C',cwd,...args],{encoding:'utf8'}).trim();
-  const pin = git(root,'rev-parse','HEAD:apps/notebook');
+  const pin = componentCommit(root, 'apps/notebook');
   if (receipt.schema !== 'webos-component-build/1' || receipt.component !== id ||
       receipt.sourceCommit !== pin || pin !== git(component,'rev-parse','HEAD') ||
       receipt.sourceTree !== git(component,'rev-parse','HEAD^{tree}') ||
@@ -922,7 +923,7 @@ if (flags['--i-success-site']) {
   const native = JSON.parse(await readFile(path.join(site,'component-build.json'),'utf8'));
   const git = (cwd,...args) => execFileSync('git',['-C',cwd,...args],{encoding:'utf8'}).trim();
   const checkout = path.join(root,appRoot);
-  const pin = git(root,'rev-parse','HEAD:'+appRoot);
+  const pin = componentCommit(root, appRoot);
   if (native.schema !== 'webos-component-build/1' || native.component !== id ||
       native.sourceCommit !== pin || git(checkout,'rev-parse','HEAD') !== pin ||
       native.sourceTree !== git(checkout,'rev-parse','HEAD^{tree}') ||
@@ -998,7 +999,7 @@ const speechInputs=flags['--speech-inputs'];
 let speechReceipt;
 if(speechInputs){
   const engineRoot=path.join(root,'engines/speech');
-  const pin=execFileSync('git',['-C',root,'rev-parse','HEAD:engines/speech'],{encoding:'utf8'}).trim();
+  const pin=componentCommit(root, 'engines/speech');
   const checkedOut=execFileSync('git',['-C',engineRoot,'rev-parse','HEAD'],{encoding:'utf8'}).trim();
   if(checkedOut!==pin)throw Error('Speech engine must match the assembly pin');
   const destination=path.join(output,'assets/speech');

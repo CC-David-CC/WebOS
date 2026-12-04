@@ -21,6 +21,18 @@
   },
   "components": [
     {
+      "id": "turnover",
+      "category": "Office and document apps",
+      "priority": 1,
+      "purpose": "Property turnover evidence and manager reports",
+      "interfaces": "Planned integration with Field Service assignments, Property Management units and Files.",
+      "recipe": "component",
+      "entry": "README.md",
+      "state": "P",
+      "gap": "Source repository established. Field capture and report workflow pending.",
+      "path": "apps/turnover"
+    },
+    {
       "id": "acad",
       "category": "Engineering and developer apps",
       "priority": 3,

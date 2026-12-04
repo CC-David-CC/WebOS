@@ -2,9 +2,9 @@
 """Describe existing component sources. No builds, installs, network or ref changes."""
 import argparse
 import json
-import os
 from pathlib import Path
-import subprocess
+
+from component_sources import read_pins
 
 ROOT = Path(__file__).resolve().parent.parent
 ORIGINAL_ENTRIES = {
@@ -20,17 +20,9 @@ ORIGINAL_ENTRIES = {
 PLANNED = {'math-path', 'fraction-farm', 'word-weaver', 'market-math', 'rule-detective', 'pocket-conquest', 'tile-islands'}
 
 
-def git(*args):
-    env = dict(os.environ, GIT_OPTIONAL_LOCKS='0', GIT_NO_LAZY_FETCH='1', GIT_TERMINAL_PROMPT='0')
-    return subprocess.check_output(['git', '--no-optional-locks', '-c', 'core.fsmonitor=false', '-c', 'core.hooksPath=/dev/null', '-C', str(ROOT), *args], env=env, text=True)
-
-
 def catalog():
     records = []
-    for line in git('ls-files', '--stage').splitlines():
-        meta, relative = line.split('\t', 1)
-        if not meta.startswith('160000 '):
-            continue
+    for relative in sorted(read_pins(ROOT, ':')):
         folder = ROOT / relative
         files = set(p.name for p in folder.iterdir() if p.is_file() and p.name != '.git')
         manifests = sorted(files & {'Cargo.toml', 'Cargo.lock', 'package.json', 'package-lock.json', 'app.json', 'pyproject.toml', 'CMakeLists.txt', 'Makefile', 'Gruntfile.js'})
@@ -58,7 +50,7 @@ def catalog():
                         'buildDefinitions': manifests, 'npmDependencies': dependencies, 'documentation': docs,
                         'sourceDirectories': sorted(p.name for p in folder.iterdir() if p.is_dir() and p.name not in {'.git', 'node_modules', 'target', 'dist', '__pycache__'}),
                         'scope': 'Existing source locations and declared recipes, not functional or build qualification.'})
-    return {'schema': 'webos-source-catalog/1', 'selectedVersions': 'Parent Git links are authoritative; this catalog does not duplicate pins.', 'components': records}
+    return {'schema': 'webos-source-catalog/1', 'selectedVersions': 'The parent Git links and component-sources.json select the source revisions.', 'components': records}
 
 
 def main():
@@ -68,7 +60,7 @@ def main():
     value = catalog()
     if args.write:
         (ROOT / 'migration/SOURCE-CATALOG.json').write_text(json.dumps(value, indent=2) + '\n')
-        lines = ['# On-disk component sources', '', 'Source locations only. Component versions are selected by the parent Git links. No parity, deployment or all-app runtime claim.', '', '| Component | Source silo | Source entries / build definitions |', '|---|---|---|']
+        lines = ['# On-disk component sources', '', 'Source locations only. Component versions are selected by parent Git links and component-sources.json. No parity, deployment or all-app runtime claim.', '', '| Component | Source silo | Source entries / build definitions |', '|---|---|---|']
         for row in value['components']:
             entries = row['sourceEntries'] or row['buildDefinitions'] or row['documentation']
             lines.append('| ' + row['id'] + (' (planned core)' if row['kind'] == 'planned-game-core' else '') + ' | `' + row['path'] + '/` | ' + ', '.join('`' + name + '`' for name in entries) + ' |')

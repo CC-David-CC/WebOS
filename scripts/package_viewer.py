@@ -12,6 +12,8 @@ import re
 import subprocess
 import tarfile
 
+from component_sources import read_pins, release_provenance, verify_checkout
+
 ROOT = Path(__file__).resolve().parent.parent
 BASE_BYTES = 256 * 1024 * 1024
 OPTIONAL_ENGINES = {app: 64 * 1024 * 1024 for app in ('gridcraft', 'deckcraft', 'photocraft', 'figcraft', 'anicraft', 'lightcraft', 'soundcraft', 'filmcraft')}
@@ -108,11 +110,10 @@ def main():
     for app in OPTIONAL_ENGINES:
         if app + 'Engine' in build:
             components['apps/' + app] = git(ROOT / 'apps' / app, 'rev-parse', 'HEAD').decode().strip()
-    for owner, commit in components.items():
-        if owner == '.':
-            continue
-        pin = git(ROOT, 'ls-tree', 'HEAD', '--', owner).decode().strip()
-        assert pin == f'160000 commit {commit}\t{owner}', 'Parent pin differs from build source: ' + owner
+    pins = read_pins(ROOT)
+    for owner in components:
+        if owner != '.':
+            verify_checkout(ROOT / owner, pins[owner])
     records = []
     for file in sorted(site.rglob('*')):
         assert not file.is_symlink()
@@ -143,6 +144,7 @@ def main():
                'apps': build['apps'], 'files': records,
                'backend': 'Existing ksu.codes service and account state retained; deployment report records running backend pins and concurrency configuration',
                'npmLockSHA256': digest((ROOT / 'package-lock.json').read_bytes())}
+    receipt.update(release_provenance(components, receipt['parentCommit'], pins))
     data = (json.dumps(receipt, indent=2) + '\n').encode()
     (site / 'viewer-release.json').write_bytes(data)
     archive.parent.mkdir(parents=True, exist_ok=True)
