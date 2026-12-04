@@ -1,12 +1,20 @@
 # Active ksu.codes release
 
+## Signup and recovery
+
+WebOS `50fb4cb89a36bc8c7d9d494ea1689854c003cdb6` publishes the terms before registration. The live offer gives a person 10,000 trial CC, four guaranteed hours and 24 hours to recharge or export their work after an unfunded renewal. Each four-hour renewal costs 200 CC. A new account on the 411 × 724 desktop showed one signup grant, 10,000 spendable trial CC and zero regular CC. [Release source](https://github.com/CC-David-CC/WebOS/commit/50fb4cb89a36bc8c7d9d494ea1689854c003cdb6) · [Published signup terms](https://ksu.codes/config.json)
+
+Separate rehearsals covered the four-hour and seven-day offers with the same 24-hour recovery window. Students exported the original Python file during recovery, renewed for 200 CC, reopened the file under the same login and edited it. The seven-day student spent the 1,800 CC available for services and received all 41 promised renewals from the remaining 8,200 CC. At the exact recovery deadline, a new export was refused. A refill received one second earlier still renewed the account when the timer ran late.
+
+The live viewer manifest is `9a6154c5ab9614ccafa6ae57d64802ea77ecbd41c1f2504398bd36a377dde5a2`. The gateway archive is `a5a521631dd9245849d64b4dbe3c2e4113adf5abfc0107f337042004f7ca7e35`. The gateway and renewal timer use the same release packages. [Running viewer manifest](https://ksu.codes/viewer-release.json)
+
 ## Personal Ledger
 
 WebOS `f4927c3125b54f93d758ee97f79ab5e3d35b3800` enabled regular-wallet payments and sponsored trial refills. Ledger shows the recipient, the amount they receive, the 10,000 CC Treasury fee and the sender's total before confirmation. Only available regular CC can fund a payment. A Treasury operator can grant trial CC with a recorded beneficiary and purpose. [Release source](https://github.com/CC-David-CC/WebOS/commit/f4927c3125b54f93d758ee97f79ab5e3d35b3800)
 
 Before deployment, the signed-in desktop had no payment form. After deployment, the same account reviewed a 1 CC payment at 411 × 724, saw the 10,001 CC total and had confirmation disabled at zero regular CC. In rehearsal, independent logins reopened one 5,000 CC payment, its 10,000 CC fee and the resulting 15,000 CC sender balance. Reopening an interrupted Treasury refill also recovered one receipt.
 
-The live viewer manifest is `cfd967ec6539846331371144bffc45cc75f008d49a4d6aa82aed862c51199f6d`. The gateway archive is `b452da9b4bbca1f4e750ab7b3938c5b462cbbf0e8381340421bac4c9780fcbb3`. The gateway retained its instance and signing issuer. [Running viewer manifest](https://ksu.codes/viewer-release.json)
+The payment release used viewer manifest `cfd967ec6539846331371144bffc45cc75f008d49a4d6aa82aed862c51199f6d` and gateway archive `b452da9b4bbca1f4e750ab7b3938c5b462cbbf0e8381340421bac4c9780fcbb3`. The gateway retained its instance and signing issuer.
 
 ## Management menu
 
