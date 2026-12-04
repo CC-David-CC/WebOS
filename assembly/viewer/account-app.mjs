@@ -95,6 +95,26 @@ export function mountAccountApp(mount, host, kind, officeRecovery = null, appAge
     };
     const appAvailable = id => host.desktop.appAvailable?.(id) ?? window.CODI_VIEWER_PROFILE?.apps.includes(id);
     const openChoices = path => accountFileOpenChoices(path).filter(app=>appAvailable(app.id));
+    const activateBeforeRead = async file => {
+      if (activateFile(file)) return true;
+      if (guest || !mirrorFileEditors.has(accountFileApp(file.path, kind))) return false;
+      // A mirror editor can close as soon as its local save is durable. Let that
+      // save reach the account before Files selects the revision to reopen.
+      const mirror = await host.storage.workspaceMirrorContext();
+      const check = () => {
+        if (!valid() || !context.valid() || !mirror.valid() || mirror.owner !== context.owner) {
+          throw new DOMException('Account view closed.', 'AbortError');
+        }
+      };
+      check();
+      const item = await mirror.files.stat('/' + file.path).catch(() => null);
+      check();
+      if (item?.status === 'pending') {
+        await mirror.files.sync();
+        check();
+      }
+      return false;
+    };
     const openFile = async file => {
       if (!valid()) throw new DOMException('Account view closed.', 'AbortError');
       // A second Files instance may have opened it while this read waited.
@@ -191,7 +211,8 @@ export function mountAccountApp(mount, host, kind, officeRecovery = null, appAge
         },
         closeView:()=>host.desktop.requestWindowClose(host.w)
       }:{}),
-      signal: host.signal, openFile, activateFile, displayName: session.public.name,
+      signal: host.signal, openFile, activateFile: kind === 'files' ? activateBeforeRead : activateFile,
+      displayName: session.public.name,
       ...(['wordcraft','pdfcraft','gridcraft','deckcraft'].includes(kind) ? {url: new URL(kind+'/index.html', document.baseURI).href} : {})});
     if (!view || typeof view.dispose !== 'function' || !(view.element instanceof HTMLElement)) throw Error('Invalid account app view.');
     // The app owns the transient import until parsing succeeds or Retry needs

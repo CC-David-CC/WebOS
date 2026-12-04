@@ -112,18 +112,20 @@ test('Files opens the selected diagram revision after upload or reports a stale 
   globalThis.window = {CODI_VIEWER_PROFILE: {apps: ['diagrams-net']}};
   t.after(() => { delete globalThis.document; delete globalThis.HTMLElement; delete globalThis.window; });
   const path = 'Documents/harbor.drawio', sha256 = 'a'.repeat(64);
-  for (const [kind, initial, refreshed, expectedSyncs, opens] of [
+  const edit = 'c'.repeat(64);
+  for (const [kind, initial, refreshed, expectedSyncs, opens, pendingSave] of [
     ['account', null, {sha256}, 1, true],
     ['account', {sha256}, {sha256}, 0, true],
     ['account', null, {sha256: 'b'.repeat(64)}, 1, false],
     ['account', {sha256, status: 'conflict'}, {sha256, status: 'conflict'}, 1, false],
     ['anonymous', {sha256}, null, 0, true],
     ['anonymous', null, {sha256}, 0, false],
+    ['account', {sha256: edit, status: 'pending'}, {sha256: edit, status: 'synced'}, 1, true, true],
   ]) {
     const owner = 'test-owner', win = {id: 1, title: 'Files'};
     const session = {public: {kind, sub: owner, sid: 'test-session'}};
     const context = {owner, valid: () => true, files: {}};
-    let item = initial, syncs = 0, view;
+    let item = initial, accountRevision = sha256, syncs = 0, view;
     const opened = [];
     const host = {
       w: win, session: () => session, signal: new AbortController().signal,
@@ -132,7 +134,7 @@ test('Files opens the selected diagram revision after upload or reports a stale 
         workspaceFileContext: async () => context, workspaceOwner: () => owner,
         workspaceMirrorContext: async () => ({...context, files: {
           stat: async key => { assert.equal(key, '/' + path); return item; },
-          sync: async () => { syncs++; item = refreshed; },
+          sync: async () => { syncs++; item = refreshed; if (pendingSave) accountRevision = edit; },
         }}),
       },
     };
@@ -141,10 +143,14 @@ test('Files opens the selected diagram revision after upload or reports a stale 
       return {element: createElement(), dispose() {}};
     }, host, 'files');
     await files.ready;
+    // Files offers activation first and then reads the account. A just-saved
+    // diagram must finish synchronizing before that read selects its revision.
+    assert.equal(await view.activateFile({path}), false);
     if (opens) {
-      await view.openFile({path, sha256});
+      await view.openFile({path, sha256: accountRevision});
       assert.deepEqual(opened, [['diagrams-net', {
-        version: 1, storage: kind === 'anonymous' ? 'temporary' : 'mirror', path: '/' + path, sha256, owner,
+        version: 1, storage: kind === 'anonymous' ? 'temporary' : 'mirror', path: '/' + path,
+        sha256: pendingSave ? edit : sha256, owner,
       }]]);
     } else {
       await assert.rejects(view.openFile({path, sha256}), /changed or has a conflict/);
