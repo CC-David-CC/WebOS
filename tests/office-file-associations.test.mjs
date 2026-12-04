@@ -10,6 +10,7 @@ test('Files routes supported account formats and preserves Text/WordCraft defaul
   }
   assert.equal(accountFileApp('Documents/name.xlsx.txt','files'),'text');
   assert.equal(accountFileApp('Documents/Take.PROWAVE','files'),'pro-wave');
+  for (const name of ['Harbor.KML', 'Route.kmz']) assert.equal(accountFileApp('Places/'+name,'files'),'earthcraft');
   assert.equal(accountFileApp('Documents/Take.prowave.txt','files'),'text');
   for (const extension of ['GP','GPX','GP5','GP4','GP3']) {
     assert.equal(accountFileApp('Documents/Score.'+extension,'files'),'oxiguitar');

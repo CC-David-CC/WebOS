@@ -128,6 +128,7 @@ export function accountFileApp(path, sourceApp, data) {
     if (/[.]altaudio$/i.test(path)) return 'retake';
     if (/[.]suhina$/i.test(path)) return 'suhina';
     if (/[.]prowave$/i.test(path)) return 'pro-wave';
+    if (/[.](?:kml|kmz)$/i.test(path)) return 'earthcraft';
     if (/[.]fdawmz$/i.test(path)) return 'freedawm';
     if (/[.](?:pcsp|picasso)$/i.test(path)) return 'picasso-suite';
     if (/[.]flm$/i.test(path)) return 'honeydew';
