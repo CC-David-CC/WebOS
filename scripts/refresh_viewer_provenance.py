@@ -46,9 +46,17 @@ def main():
         if pins.get(path) != old_pins.get(path):
             parser.error('A shipped component changed selection: ' + path)
     changed = {p.decode() for p in git(args.root, 'diff', '--name-only', '-z', previous, parent).split(b'\0') if p}
-    reused = changed.intersection(r['path'] for r in build['sourceInputs'])
-    if reused:
+    source_digests = {row['path']: row['sha256'] for row in build['sourceInputs']}
+    reused = changed.intersection(source_digests)
+    if reused - {'scripts/build_viewer.mjs'}:
         parser.error('A packaged source input changed: ' + ', '.join(sorted(reused)))
+    # Preserve the exact assembler that originally produced the reused browser bytes.
+    for name in reused:
+        origins = build.setdefault('retainedBuildInputs', {})
+        origin = origins.get(name, previous)
+        if digest(git(args.root, 'show', origin + ':' + name)) != source_digests[name]:
+            parser.error('Cannot reproduce the retained build tool: ' + name)
+        origins[name] = origin
     build['parentCommit'] = parent
     release['parentCommit'] = parent
     release['components']['.'] = parent
