@@ -18,6 +18,15 @@ Field Service owns the assigned visit. Property Management owns the unit. Turnov
 
 Open the turnover as its manager. **View before photo** and **View after photo** show the original evidence. Use **Return item** to request a specific correction. Once satisfied, choose **Approve report**, then **Save PDF to Files**. Open Files, go to Documents and double-click the saved PDF. The report groups items by room and includes the worker, approver, timestamps, before and after labels, completion notes and outstanding issues.
 
+## Send a contractor back and decide whether to lease
+
+1. In Field Service, assign the second visit on the same job to the contractor. In Turnover, return the deficient item. Choose **Assign contractor revisit**, pick the dated visit and confirm.
+2. The contractor opens Turnover, reads the correction, enters what they did and chooses **Complete visit and send for review**. Field Service and Turnover show the same accepted visit. A lost confirmation can be retried.
+3. For an issue that prevents occupancy, the inspection manager chooses **Hold leasing for this issue** and records the reason. In **Leasing status**, assign the unit to an eligible leasing reviewer. For a managed business, give that person the company-wide **Reviewer** appointment in Account Management first.
+4. The leasing reviewer opens Turnover to see the unit, outstanding holds and reasons. The inspection manager can approve and export the report while an issue still holds the unit. Once the repair is verified, the manager chooses **Clear leasing hold** and enters the resolution. The leasing reviewer can then choose **Release unit for leasing**. The signed decision reopens under the manager's account.
+
+On December 4 the live test used a physical Galaxy S10+ at 411 × 724 for the worker and a 1280 × 850 Chromium desktop for the manager. The handset submitted an existing test image from the earlier camera run. The server preserved the exact 4,680,730 bytes supplied by the Android file input. The corrected kitchen visit produced one native Field Service receipt, and the PDF in Files kept the hallway exit light as the outstanding issue. The eventual release records a different person from the inspector, contractor and inspection manager.
+
 ## Measured on December 4, 2026
 
 | Check | Observed on ksu.codes |
