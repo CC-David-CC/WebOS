@@ -127,6 +127,7 @@ export function accountFileApp(path, sourceApp, data) {
     if (/[.]altaudio$/i.test(path)) return 'retake';
     if (/[.]suhina$/i.test(path)) return 'suhina';
     if (/[.]prowave$/i.test(path)) return 'pro-wave';
+    if (/[.](?:pcsp|picasso)$/i.test(path)) return 'picasso-suite';
     if (/[.]flm$/i.test(path)) return 'honeydew';
     if (/[.]fw[.]png$/i.test(path)) return 'firecraft';
     if (/[.]pixel$/i.test(path)) return 'pixelcraft';

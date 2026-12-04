@@ -100,6 +100,12 @@ test('Files opens native audio sessions and keeps ordinary JSON, text and WAV fi
   ]) assert.equal(accountFileApp('Documents/' + name, 'files'), app);
 });
 
+test('Files opens Picasso Suite edits and preserves unrelated file associations', () => {
+  assert.equal(accountFileApp('Documents/First cut.PCSP', 'files'), 'picasso-suite');
+  assert.equal(accountFileApp('Documents/First cut.picasso', 'files'), 'picasso-suite');
+  assert.equal(accountFileApp('Documents/First cut.pcsp.txt', 'files'), 'text');
+});
+
 test('Files opens the selected diagram revision after upload or reports a stale or conflicting mirror', async t => {
   class Element {
     style = {};
