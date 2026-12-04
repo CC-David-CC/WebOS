@@ -62,3 +62,5 @@ in the private migration checkpoint. Staging is not hosted acceptance.
 The test route is now active. See `TEST-STATUS.md` for the hosted four-stage
 results, service identity and rollback. A supplemental third-concurrent-editor
 startup timeout remains open; it is not hidden by the passing core workflows.
+
+When publishing a new Python Notebook bundle, run `python3 deploy/viewer_notebook_policy.py CURRENT_CADDYFILE PUBLIC/assets/desktop/apps.json CANDIDATE_CADDYFILE` before validating and reloading Caddy. JupyterLite uses the existing Notebook script policy to initialize its plugins. The helper adds the exact runtime directory to both matchers and retains previous bundles for open sessions.
