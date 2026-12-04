@@ -1,5 +1,13 @@
 # Active ksu.codes release
 
+## Personal Ledger
+
+WebOS `f4927c3125b54f93d758ee97f79ab5e3d35b3800` enabled regular-wallet payments and sponsored trial refills. Ledger shows the recipient, the amount they receive, the 10,000 CC Treasury fee and the sender's total before confirmation. Only available regular CC can fund a payment. A Treasury operator can grant trial CC with a recorded beneficiary and purpose. [Release source](https://github.com/CC-David-CC/WebOS/commit/f4927c3125b54f93d758ee97f79ab5e3d35b3800)
+
+Before deployment, the signed-in desktop had no payment form. After deployment, the same account reviewed a 1 CC payment at 411 × 724, saw the 10,001 CC total and had confirmation disabled at zero regular CC. In rehearsal, independent logins reopened one 5,000 CC payment, its 10,000 CC fee and the resulting 15,000 CC sender balance. Reopening an interrupted Treasury refill also recovered one receipt.
+
+The live viewer manifest is `cfd967ec6539846331371144bffc45cc75f008d49a4d6aa82aed862c51199f6d`. The gateway archive is `b452da9b4bbca1f4e750ab7b3938c5b462cbbf0e8381340421bac4c9780fcbb3`. The gateway retained its instance and signing issuer. [Running viewer manifest](https://ksu.codes/viewer-release.json)
+
 ## Management menu
 
 Signed-in accounts have 25 launchers under Apps → Management. Turnover, Field Service and Property Management open directly from that menu. Office contains 16 document, spreadsheet, presentation and mail apps in alphabetical order.
