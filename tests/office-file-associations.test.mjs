@@ -190,6 +190,26 @@ test('Records uses its own project extension in Files', () => {
   assert.equal(accountFileApp('table.csv','files'),'text');
 });
 
+test('Files reopens Honeydew songs in their editor', () => {
+  assert.equal(accountFileApp('Documents/Arrangement.flm', 'files'), 'honeydew');
+  assert.equal(accountFileApp('Documents/Arrangement.FLM', 'files'), 'honeydew');
+  assert.equal(accountFileApp('Documents/Arrangement.flm.txt', 'files'), 'text');
+});
+
+test('Files opens native drawing, sculpt and animation projects in their editors', () => {
+  assert.equal(accountFileApp('Documents/Check.PROCRAFT', 'files'), 'procraft');
+  assert.equal(accountFileApp('Documents/Sphere.oxb', 'files'), 'oxybrush');
+  assert.equal(accountFileApp('Documents/Sphere.oxb.txt', 'files'), 'text');
+  const filename = 'Documents/Gesture.PROJECT.JSON';
+  const motion = new TextEncoder().encode(JSON.stringify({format:'humanmotioncraft.project', version:1}));
+  assert.equal(accountFileApp(filename, 'files', motion), 'humanmotioncraft');
+  assert.equal(accountFileApp(filename, 'files', motion.buffer), 'humanmotioncraft');
+  for (const data of [undefined, Buffer.from('{}'), Buffer.from('{'), Buffer.from('{"format":"other.project"}')]) {
+    assert.equal(accountFileApp(filename, 'files', data), 'text');
+  }
+  assert.equal(accountFileApp(filename + '.bak', 'files', motion), 'text');
+});
+
 test('Surveys project routing', () => {
   assert.equal(accountFileApp('Document.SURVEY', 'files'), 'surveys');
   assert.equal(accountFileApp('Document.survey.txt', 'files'), 'text');

@@ -3,6 +3,7 @@ const spiceNetlist = /[.](?:cir|sp|spice)$/i;
 const gcodeToolpath = /[.](?:gcode|gco|nc)$/i;
 export const isTextCraftSource = path => /[.](?:txt|md|markdown)$/i.test(path);
 export const isMcraftPackage = path => /[.]mcraft$/i.test(path);
+export const isProjectJson = path => /[.]project[.]json$/i.test(path);
 export const isFpgaSource = path => /[.](?:v|cst|pcf)$/i.test(path);
 // MetricCraft and MaterialCraft share .mcraft. Inspect the ZIP directory without
 // unpacking project data. Both editors still validate their own package contents.
@@ -99,6 +100,17 @@ export function accountFileApp(path, sourceApp, data) {
     if (/[.]esp32lab[.]json$/i.test(path)) return 'esp32sim';
     if (/[.]riscvlab[.]json$/i.test(path)) return 'riscv-rust';
     if (/[.]prowave$/i.test(path)) return 'pro-wave';
+    if (/[.]flm$/i.test(path)) return 'honeydew';
+    if (/[.]procraft$/i.test(path)) return 'procraft';
+    if (/[.]oxb$/i.test(path)) return 'oxybrush';
+    if (isProjectJson(path) && (data instanceof ArrayBuffer || ArrayBuffer.isView(data))) {
+      try {
+        const project = JSON.parse(new TextDecoder().decode(data));
+        if (project?.format === 'humanmotioncraft.project') return 'humanmotioncraft';
+      } catch {
+        // Files can still open other projects and malformed JSON in Text.
+      }
+    }
     if (/[.](?:gp|gpx|gp[345])$/i.test(path)) return 'oxiguitar';
     if (/[.]codisheet$/i.test(path)) return 'spreadsheet';
     if (/[.]codi-data[.]json$/i.test(path)) return 'data-explorer';

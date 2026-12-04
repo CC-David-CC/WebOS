@@ -383,7 +383,7 @@ async function observe(page) {
     const url = event.location().url;
     if (url === origin+'/gateway/upload' && event.text().includes('409 (Conflict)')) return;
     if (injectedUploadLoss.has(page) && url === origin+'/gateway/upload' && event.text().includes('net::ERR_FAILED')) return;
-    if (event.type()==='error' && url!==origin+'/photocraft/fonts/manifest.txt') errors.push(event.text());
+    if (event.type()==='error') errors.push(event.text());
   });
   page.on('response',response=>{
     const url=new URL(response.url());
@@ -804,6 +804,7 @@ try {
   }
   assert.deepEqual(external,[]);
   assert.deepEqual(errors,[]);
+  assert(assets.has('/photocraft/fonts/manifest.txt'));
   assert([...assets].some(url=>url.endsWith('.mjs')));
   assert([...assets].some(url=>url.includes('/app/snippets/')));
   await reopened.screenshot({path:path.join(output,'reopened.png')});
