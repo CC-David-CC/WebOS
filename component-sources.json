@@ -4,7 +4,7 @@
     "apps/turnover": {
       "url": "https://github.com/CC-David-CC/Turnover.git",
       "objectFormat": "sha256",
-      "commit": "48dbe8f28d9d385d769419627b75c57826bd4739bcb3c155bdc4bb148027998f"
+      "commit": "8ed1939cd4be14ba6b4e274a5e3d293fbfabd1ecaa4b0303d13d718553b53801"
     }
   }
 }

@@ -161,6 +161,7 @@ def main():
             ('expenses', 'webos_expense_backend'),
             ('childcare', 'webos_childcare_backend'),
             ('field-service', 'webos_field_service_backend'),
+            ('turnover', 'webos_turnover_backend'),
             ('cap-table', 'webos_cap_table_backend'),
             ('point-of-sale', 'webos_pos_backend'),
             ('inventory', 'webos_inventory_backend'),
