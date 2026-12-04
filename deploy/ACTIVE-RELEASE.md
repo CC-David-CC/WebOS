@@ -1,5 +1,14 @@
 # Active ksu.codes release
 
+## December 2, 2026 WebOS PostgreSQL release
+
+| Deployment | Release digest | Source assembly |
+| --- | --- | --- |
+| Viewer | `caa9ca2b46c53136b2f13c7c30097a0c258f07ccbdfd20859542cd44754f9df2` | `004546ace73770f68d986e2c164ef7b2f4cc0b35` |
+| Backend | `d2136eafbc35f5fbb997300ee7fc2eed5907c00471e34dde95f06d70b706dfcb` | `004546ace73770f68d986e2c164ef7b2f4cc0b35` |
+
+All 21 business apps are available to registered users. The four-hour PostgreSQL renewal worker is active, starts at boot, and catches up after downtime. A fresh registration in Chromium received the signup grant, opened all 21 apps, and reopened an ordinary file and a saved PostgreSQL project after signing in again. [Account Management and renewal runbook](test-maintenance/managed-accounts.md) · [4NF review plan for all apps and WebOS-owned stores](4NF-REVIEW-PLAN.md)
+
 ## Align result files open directly from My files
 
 | Deployment | Release digest | Source assembly |
