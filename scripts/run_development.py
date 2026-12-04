@@ -56,11 +56,12 @@ def monitor_for(origin, accounts):
     if not path.is_absolute() or not stat.S_ISREG(info.st_mode) or info.st_mode & 0o022:
         raise ValueError('A protected monitor profile file is required')
     profile = json.loads(path.read_text())
-    if set(profile) != {'owner', 'command'}:
+    if set(profile) not in ({'owner', 'command'}, {'owner', 'command', 'workspace'}):
         raise ValueError('Exact monitor profile required')
     load_app('remote_desktop_backend', 'remote-desktop')
     from remote_desktop_backend.relay import OwnerRelay, PATH
-    monitor = OwnerRelay(origin, profile['owner'], profile['command'], relay_sessions(accounts))
+    monitor = OwnerRelay(origin, profile['owner'], profile['command'], relay_sessions(accounts),
+                         workspace=profile.get('workspace'))
     return PATH, monitor
 
 

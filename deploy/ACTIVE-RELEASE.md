@@ -2,12 +2,13 @@
 
 ## December 4, 2026 desktop workflows
 
-The Apps menu contained 142 guest launchers and 167 signed-in launchers. The guest set was a subset of the signed-in set. In visible Chromium, 164 distinct apps completed a basic workflow. Editors were checked with saved content, including reopened drawings, notebooks, audio projects and Office files. Other checks included calculations, shell output, media playback and game actions. Each app was closed before the next launch. The live viewer manifest records the deployed WebOS revision in `parentCommit` and the component revisions in `components`. [Live viewer manifest](https://ksu.codes/viewer-release.json)
+The Apps menu contained 142 guest launchers and 167 signed-in launchers. The guest set was a subset of the signed-in set. In visible Chromium, 165 distinct apps completed a basic workflow, including Remote Desktop with an assigned workspace. Editors were checked with saved content, including reopened drawings, notebooks, audio projects and Office files. Other checks included calculations, shell output, media playback and game actions. Each app was closed before the next launch. The live viewer manifest records the deployed WebOS revision in `parentCommit` and the component revisions in `components`. [Live viewer manifest](https://ksu.codes/viewer-release.json)
 
 | Remaining blocker | Observed result | Requirement for a retest |
 | --- | --- | --- |
 | Image Studio and GPU Text | Both displayed the intentional pause on new GPU requests. | Resume the generation service when the owner chooses. |
-| Remote Desktop | The ordinary account had no enrolled workspace host for a connection test. | Enroll a test machine and verify its interactive session. |
+
+Remote Desktop connects the owner to the shared llm-49 monitor. A separate registered test account can edit a file in a private llm-79 XFCE workspace, disconnect and reconnect to its saved work. The relay binds access to the account and machine. [Remote Desktop component](https://github.com/CC-David-CC/noVNC/blob/7a445971e80af0053165c460e2f10c0674a7784a/WEBOS.md)
 
 New resizable windows use the desktop's Maximize action and retain a normal rectangle for Restore. Saved placement takes precedence. Files and Calculator both produced the bounds below. In all four runs the 72 px panel opened, the restored window moved and resized, the new placement survived a signed-in reload, and clicking Maximize reproduced the launch bounds.
 
