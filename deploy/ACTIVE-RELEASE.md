@@ -1,12 +1,20 @@
 # Active ksu.codes release
 
+## Company books and appointments
+
+An owner can create a business in **System Tools → Account Management → My businesses**. The company starts with its own book and a zero-balance regular wallet. The owner invites a bookkeeper by username. Accounting accepts balanced opening entries, shows who pays the 1 CC service charge and records the signed receipt. Records reopens the same company statement. A person can keep a separate personal Accounting project.
+
+On ksu.codes, a bookkeeper accepted an invitation at 411 × 724 and posted €125.50 in cash against opening equity. A fresh Ledger session found one 1 trial CC debit. The owner reopened both entries and the original signer's receipt in Records at 1280 × 850. Before acceptance and after the owner ended the appointment, the saved business reference returned HTTP 403. The rollout preserved all 56 existing teams and their memberships. Signed launches of 21 restricted apps verified 46 files against the released SHA-256 digests.
+
+The deployed WebOS revision is `df76017bbad608615100aa756a577fddb6c7fbc4`. The viewer manifest digest is `28596e860db806d83f2054248cb60d89ae7bf2a7a1940f9904090c0686f3b6a6` and the gateway archive digest is `7024b0e97a5250643e063186ee07dfcc250f3e7ad9496e130ac177535380e2b9`. [Release source](https://github.com/CC-David-CC/WebOS/commit/df76017bbad608615100aa756a577fddb6c7fbc4) · [Running viewer manifest](https://ksu.codes/viewer-release.json)
+
 ## Signup and recovery
 
 WebOS `50fb4cb89a36bc8c7d9d494ea1689854c003cdb6` publishes the terms before registration. The live offer gives a person 10,000 trial CC, four guaranteed hours and 24 hours to recharge or export their work after an unfunded renewal. Each four-hour renewal costs 200 CC. A new account on the 411 × 724 desktop showed one signup grant, 10,000 spendable trial CC and zero regular CC. [Release source](https://github.com/CC-David-CC/WebOS/commit/50fb4cb89a36bc8c7d9d494ea1689854c003cdb6) · [Published signup terms](https://ksu.codes/config.json)
 
 Separate rehearsals covered the four-hour and seven-day offers with the same 24-hour recovery window. Students exported the original Python file during recovery, renewed for 200 CC, reopened the file under the same login and edited it. The seven-day student spent the 1,800 CC available for services and received all 41 promised renewals from the remaining 8,200 CC. At the exact recovery deadline, a new export was refused. A refill received one second earlier still renewed the account when the timer ran late.
 
-The live viewer manifest is `9a6154c5ab9614ccafa6ae57d64802ea77ecbd41c1f2504398bd36a377dde5a2`. The gateway archive is `a5a521631dd9245849d64b4dbe3c2e4113adf5abfc0107f337042004f7ca7e35`. The gateway and renewal timer use the same release packages. [Running viewer manifest](https://ksu.codes/viewer-release.json)
+The signup release used viewer manifest `9a6154c5ab9614ccafa6ae57d64802ea77ecbd41c1f2504398bd36a377dde5a2`. The signup release used gateway archive `a5a521631dd9245849d64b4dbe3c2e4113adf5abfc0107f337042004f7ca7e35`. The gateway and renewal timer use the same release packages. [Running viewer manifest](https://ksu.codes/viewer-release.json)
 
 ## Personal Ledger
 
