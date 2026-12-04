@@ -303,7 +303,7 @@ for (const id of browserProjects) {
   if (!names.has('index.html') || !names.has('legal/LICENSE')) throw Error('Incomplete '+id+' package');
   const manifest = JSON.parse(git(checkout,'show','HEAD:webos/app.json'));
   for (const [name,relative] of Object.entries({
-    ...(['accounting','records'].includes(id) ? {'business-books.mjs':'assembly/viewer/business-books.mjs',
+    ...(['accounting','records','crm','hiring'].includes(id) ? {'business-books.mjs':'assembly/viewer/business-books.mjs',
       'businesses.mjs':'apps/account-management/businesses.mjs','business-books.css':'assembly/viewer/business-books.css'} : {}),
     ...(manifest.teamProjects === true ? {'team-projects.mjs':'assembly/viewer/team-projects.mjs'} : {}),
     'index.mjs':'apps/'+id+'/webos/index.mjs','app.json':'apps/'+id+'/webos/app.json',

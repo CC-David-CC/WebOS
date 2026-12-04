@@ -1,6 +1,6 @@
-import {businessWorkspaces} from './businesses.mjs';
+import {businessWorkspaces, directoryTitles} from './businesses.mjs';
 
-export function installBusinessBooks(studio, host, app) {
+export function installBusinessRegisters(studio, host, app) {
   if (host.session().public.kind !== 'registered') return studio;
   const controller = new AbortController();
   const {signal} = controller;
@@ -16,23 +16,30 @@ export function installBusinessBooks(studio, host, app) {
     const context = await host.storage.accountFileContext();
     const current = () => !signal.aborted && context.valid();
     async function request(operation, fields={}) {
-      if (!current()) throw Error('Sign in again to open the company book.');
+      if (!current()) throw Error('Sign in again to open the business workspace.');
       const result = await context.files.request(operation,{resource:'account-management',...fields});
       if (!current()) throw Error('Your account session ended.');
       return result;
     }
     const profile = await request('self');
     if (!profile.businessWorkspaces || !current()) return;
-    const catalog = host.w.launchContext ? null : await request('business-catalog');
+    const books=app==='records' || app==='accounting';
+    const catalog = !books || host.w.launchContext ? null : await request('business-catalog');
     if (!current()) return;
     const stylesheet=create('link');
     stylesheet.rel='stylesheet';stylesheet.href=new URL('./business-books.css',import.meta.url);
     studio.element.append(stylesheet);
-    const launcher = create('button',app==='accounting'?'Company books':'Company statements');
-    launcher.type='button';
-    studio.element.querySelector('.binary-studio-tools').append(launcher);
+    const toolbar=studio.element.querySelector('.binary-studio-tools');
+    function addLauncher(caption,destination) {
+      const launcher=create('button',caption);launcher.type='button';toolbar.append(launcher);
+      launcher.addEventListener('click',()=>open(launcher,destination),{signal});
+      return launcher;
+    }
+    const bookLauncher=books?addLauncher(app==='accounting'?'Company books':'Company statements',app):null;
+    const directory=app==='records'?'people':app;
+    if (Object.hasOwn(directoryTitles,directory)) addLauncher(directoryTitles[directory],directory);
     let panel;
-    function open() {
+    function open(launcher,destination) {
       if (panel || !current()) return;
       panel = create('dialog');
       panel.setAttribute('aria-label',launcher.textContent);
@@ -62,14 +69,15 @@ export function installBusinessBooks(studio, host, app) {
         signal.removeEventListener('abort',personal);panel.remove();panel=null;launcher.focus();
       },{once:true});
       businessWorkspaces({body,create,button,field,request,message,valid,subject:host.storage.signedInSubject(),
-        username:profile.username,destination:app,openPersonal:personal}).catch(error=>{if(valid()) message(error.message);});
+        username:profile.username,destination,openPersonal:personal}).catch(error=>{if(valid()) message(error.message);});
     }
-    launcher.addEventListener('click',open,{signal});
     if (catalog?.companies.some(c=>c.id===catalog.active && c.canKeepBooks)
-        && !studio.element.querySelector('dialog[open]') && !studio.inspect().dirty) open();
+        && !studio.element.querySelector('dialog[open]') && !studio.inspect().dirty) open(bookLauncher,app);
   }
   studio.ready.then(install).catch(error=>{
-    if (!signal.aborted && ![403,404].includes(error.status)) console.warn('Company books unavailable.',error.message);
+    if (!signal.aborted && ![403,404].includes(error.status)) console.warn('Business workspace unavailable.',error.message);
   });
   return studio;
 }
+
+export {installBusinessRegisters as installBusinessBooks};
