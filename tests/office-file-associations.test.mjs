@@ -330,3 +330,13 @@ test('Files recognizes the photo library backup inside its ZIP', () => {
   assert.equal(accountFileApp('Archive.zip', 'files', catalog.subarray(0, 52)), 'text');
   assert.equal(accountFileApp('Archive.zip', 'files'), 'text');
 });
+
+test('Files keeps stitch artwork and machine patterns with their converter', () => {
+  for (const suffix of ['STITCH.SVG', 'pes', 'DST', 'jef', 'exp', 'vp3', 'xxx']) {
+    assert.equal(accountFileApp('Documents/Sail.' + suffix, 'files'), 'stitch-converter');
+  }
+  assert.equal(accountFileApp('Documents/Sail.svg', 'files'), 'svg-editor');
+  assert.equal(accountFileApp('Documents/Sail.stitch.svg.txt', 'files'), 'text');
+  assert.deepEqual(accountFileOpenChoices('Sail.stitch.svg').map(app => app.id), ['stitch-converter', 'svg-editor']);
+  assert.deepEqual(accountFileOpenChoices('Sail.svg').map(app => app.id), ['svg-editor', 'stitch-converter']);
+});

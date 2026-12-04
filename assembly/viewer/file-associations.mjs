@@ -1,6 +1,8 @@
 /** Parent-owned default routing; individual apps validate actual file contents. */
 const spiceNetlist = /[.](?:cir|sp|spice)$/i;
 const gcodeToolpath = /[.](?:gcode|gco|nc)$/i;
+const stitchArtwork = /[.]stitch[.]svg$/i;
+const stitchMachineFile = /[.](?:pes|dst|jef|exp|vp3|xxx)$/i;
 export const isTextCraftSource = path => /[.](?:txt|md|markdown)$/i.test(path);
 export const isMcraftPackage = path => /[.]mcraft$/i.test(path);
 export const isProjectJson = path => /[.]project[.]json$/i.test(path);
@@ -73,6 +75,11 @@ export function accountFileOpenChoices(path) {
   if (/[.]obj$/i.test(path)) return [{id:'text',label:'Text Editor'},{id:'fashioncraft',label:'FashionCraft avatar'}];
   if (/[.](diacraft|vsdx|odg)$/i.test(path)) return [{id:'diacraft',label:'DiaCraft'}];
   if (isTextCraftSource(path)) return [{id:'text',label:'Text Editor'},{id:'textcraft',label:'TextCraft'}];
+  if (/[.]svg$/i.test(path)) {
+    const drawing = {id:'svg-editor',label:'Vector Editor (SVG-Edit)'};
+    const stitches = {id:'stitch-converter',label:'Stitch Converter'};
+    return stitchArtwork.test(path) ? [stitches, drawing] : [drawing, stitches];
+  }
   if (/[.]pdf$/i.test(path)) return [{id:'pdfcraft',label:'PdfCraft'},{id:'pdf-viewer',label:'PDF Viewer (PDF.js)'}];
   if (spiceNetlist.test(path)) return [{id:'circuit-lab',label:'Circuit Lab'},{id:'text',label:'Text Editor'}];
   if (gcodeToolpath.test(path)) return [{id:'gcode-preview',label:'G-code Preview'},{id:'text',label:'Text Editor'}];
@@ -161,6 +168,7 @@ export function accountFileApp(path, sourceApp, data) {
   if (/[.](diacraft|vsdx|odg)$/i.test(path)) return 'diacraft';
   if (/[.]clothcraft[.]json$/i.test(path)) return 'clothcraft';
   if (/[.]pdn$/i.test(path)) return 'paint-rs';
+  if (stitchArtwork.test(path) || stitchMachineFile.test(path)) return 'stitch-converter';
   if (/[.]stitchfoundry$/i.test(path)) return 'embroidery-studio';
   if (/[.]replicad[.]json$/i.test(path)) return 'replicad';
   if (/[.]kiri$/i.test(path)) return 'kiri-moto';
