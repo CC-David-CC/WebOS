@@ -1,12 +1,18 @@
 # Active ksu.codes release
 
+## Contractor revisits and leasing
+
+WebOS `a24db1e8328821981da7a46a34394792dbf5b738` links a returned room item to a second assigned Field Service visit. Each identified leasing hold names the outstanding issue. A leasing reviewer can release the unit after inspection approval and recorded clearance. Both pre-existing inspections survived rollout, and the earlier approved report and its original photo reopened afterward. [Release source](https://github.com/CC-David-CC/WebOS/commit/a24db1e8328821981da7a46a34394792dbf5b738) · [Worker, contractor and leasing instructions](TURNOVER-WORKFLOW.md)
+
+On ksu.codes a Galaxy S10+ submitted a previously captured test photo from the phone file picker and documented two rooms. A different contractor corrected the kitchen sink. An interrupted confirmation and retry produced one accepted Field Service revision. The reviewer at 411 × 724 saw the hallway exit light preventing release. The approved PDF preserved that open hold. After the manager recorded the lighting repair, the leasing reviewer signed the release, and the manager reopened it at 1280 × 850. The public viewer digest is `4185a5c37325685c98a43d4b1ed6874f86bd6e1ec42dffa7bd5152690f62eb2a` and the gateway archive digest is `0d7be365f131533eda2d7f169ff54eea6b99df32eb0b17cbf05a7a2f9ccfa380`. [Running viewer manifest](https://ksu.codes/viewer-release.json)
+
 ## Company books and appointments
 
 An owner can create a business in **System Tools → Account Management → My businesses**. The company starts with its own book and a zero-balance regular wallet. The owner invites a bookkeeper by username. Accounting accepts balanced opening entries, shows who pays the 1 CC service charge and records the signed receipt. Records reopens the same company statement. A person can keep a separate personal Accounting project.
 
 On ksu.codes, a bookkeeper accepted an invitation at 411 × 724 and posted €125.50 in cash against opening equity. A fresh Ledger session found one 1 trial CC debit. The owner reopened both entries and the original signer's receipt in Records at 1280 × 850. Before acceptance and after the owner ended the appointment, the saved business reference returned HTTP 403. The rollout preserved all 56 existing teams and their memberships. Signed launches of 21 restricted apps verified 46 files against the released SHA-256 digests.
 
-The deployed WebOS revision is `df76017bbad608615100aa756a577fddb6c7fbc4`. The viewer manifest digest is `28596e860db806d83f2054248cb60d89ae7bf2a7a1940f9904090c0686f3b6a6` and the gateway archive digest is `7024b0e97a5250643e063186ee07dfcc250f3e7ad9496e130ac177535380e2b9`. [Release source](https://github.com/CC-David-CC/WebOS/commit/df76017bbad608615100aa756a577fddb6c7fbc4) · [Running viewer manifest](https://ksu.codes/viewer-release.json)
+The company books release used WebOS revision `df76017bbad608615100aa756a577fddb6c7fbc4`. The viewer manifest digest is `28596e860db806d83f2054248cb60d89ae7bf2a7a1940f9904090c0686f3b6a6` and the gateway archive digest is `7024b0e97a5250643e063186ee07dfcc250f3e7ad9496e130ac177535380e2b9`. [Release source](https://github.com/CC-David-CC/WebOS/commit/df76017bbad608615100aa756a577fddb6c7fbc4) · [Running viewer manifest](https://ksu.codes/viewer-release.json)
 
 ## Signup and recovery
 
