@@ -164,7 +164,7 @@ class MailControl:
                 raise OSError("Installed mail routes are waiting for reconciliation")
             grants = (self.applied(db, sender) or frozenset()) & self.requested(db, sender)
         addresses = {
-            address: (box.account_id, box.addresses[0])
+            address: (box.account_id,box.addresses[0],box.destination)
             for box in installed if box.allows("mailbox") for address in box.addresses
         }
         return addresses, {}, "mailbox" in grants and "send_local" in grants, "mailbox" in grants and "send_external" in grants

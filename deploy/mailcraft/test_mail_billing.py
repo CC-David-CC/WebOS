@@ -1,5 +1,7 @@
 """Regress the real gateway's quoted JMAP envelope and replay protocol."""
 import copy
+from base64 import b64encode
+import hmac
 import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -11,6 +13,7 @@ from aiohttp import web
 from aiohttp.test_utils import TestClient, TestServer
 
 from mail_billing import MailBilling
+from mail_transport import transport_app
 from sso_gateway import MailGateway
 
 ORIGIN = 'https://ksu.codes'
@@ -36,9 +39,9 @@ class MeteredBackend(MailBilling):
     """Represent the database contract while this suite exercises the HTTP boundary."""
     def __init__(self):
         self.control = SimpleNamespace(delivery_directory=lambda _actor: ({
-            'one@ksu.codes':('mail-one','one@ksu.codes'),
-            'alias@ksu.codes':('mail-one','one@ksu.codes'),
-            'two@ksu.codes':('mail-two','two@ksu.codes'),
+            'one@ksu.codes':('mail-one','one@ksu.codes','delivery-one@ksu.codes'),
+            'alias@ksu.codes':('mail-one','one@ksu.codes','delivery-one@ksu.codes'),
+            'two@ksu.codes':('mail-two','two@ksu.codes','delivery-two@ksu.codes'),
         }, {'pair@ksu.codes':('one@ksu.codes','two@ksu.codes')},True,True))
         self.secret = bytes(range(32))
         self.requests = {}
@@ -54,8 +57,10 @@ class MeteredBackend(MailBilling):
         if 'outbound_statement' in statement:
             actor, _sid, reference = parameters
             return copy.deepcopy(self.requests.get((actor,str(reference))))
+        if 'outbound_source' in statement:
+            return 'A'*32
         if 'reserve_outbound' in statement:
-            actor, _sid, reference, _digest, _business, routes, price, _funding = parameters
+            actor, _sid, reference, _digest, _business, routes, price, _funding, _source = parameters
             if (actor,reference) in self.requests:
                 return copy.deepcopy(self.requests[(actor,reference)])
             identifier = str(uuid4())
@@ -143,7 +148,8 @@ class BilledMailTests(IsolatedAsyncioTestCase):
 
     async def test_mixed_alias_group_quote_actual_submission_and_replay(self):
         headers = self.headers()
-        draft = message('alias@ksu.codes','outside@relay.example','pair@ksu.codes','one@ksu.codes')
+        draft = message('alias@ksu.codes','outside@relay.example','pair@ksu.codes','one@ksu.codes',
+                        'Outside@relay.example')
         async with self.client.post(PREFIX+'/',headers=headers,json=draft) as unreviewed:
             self.assertEqual(unreviewed.status,409)
         self.assertEqual(self.sent,[])
@@ -188,3 +194,47 @@ class BilledMailTests(IsolatedAsyncioTestCase):
             self.assertEqual((receipt['held'],receipt['charged'],receipt['released']),('0','0','100'))
         self.assertEqual(self.billing.debits,[])
         self.assertEqual(len(self.sent),1)
+
+
+class DeliveryObserverTests(IsolatedAsyncioTestCase):
+    async def asyncSetUp(self):
+        self.queues = []
+        self.events = []
+        self.hook_token = 'queue-token-for-local-testing-only'
+        self.signature_key = b'independent-test-webhook-signing-key'
+        billing = SimpleNamespace(bind_queue=lambda *item:self.queues.append(item),
+                                  observe_queue=lambda *item:self.events.append(item))
+        app = transport_app(billing,self.hook_token,self.signature_key,'relay.example.net')
+        self.client = TestClient(TestServer(app))
+        await self.client.start_server()
+        self.addAsyncCleanup(self.client.close)
+
+    async def test_data_hook_authenticates_and_converts_queue_identity(self):
+        data = {'context':{'stage':'data','server':{'port':0},'sasl':{'login':'sender@ksu.codes'},
+                           'protocol':{'version':1},'queue':{'id':'4c7567223c00000'}},
+                'message':{'headers':[['Message-ID',' <draft@ksu.codes>\r\n']]},
+                'envelope':{'to':[{'address':'recipient@relay.example.net'}]}}
+        async with self.client.post('/queue',json=data) as response:
+            self.assertEqual(response.status,403)
+        authorization = {'Authorization':'Bearer '+self.hook_token}
+        async with self.client.post('/queue',json=data,headers=authorization) as response:
+            self.assertEqual(await response.json(),{'action':'accept'})
+        self.assertEqual(self.queues,[('344338944743178240','sender@ksu.codes','draft@ksu.codes',
+                                      ['recipient@relay.example.net'])])
+
+    async def test_only_signed_recipient_rejection_from_paid_relay_settles(self):
+        queue = 344338944743178240
+        recipient = 'recipient@relay.example.net'
+        events = [{'id':str(identity),'type':kind,'data':{'queueId':queue,'to':recipient,'hostname':host,'code':550}}
+                  for identity,kind,host in [
+                      (1,'delivery.rcpt-to-rejected','other.example.net'),
+                      (2,'delivery.rcpt-to-failed','relay.example.net'),
+                      (3,'delivery.rcpt-to-rejected','relay.example.net'),
+                  ]]
+        raw = json.dumps({'events':events}).encode()
+        signature = b64encode(hmac.digest(self.signature_key,raw,'sha256')).decode()
+        async with self.client.post('/events',data=raw+b' ',headers={'X-Signature':signature}) as response:
+            self.assertEqual(response.status,403)
+        async with self.client.post('/events',data=raw,headers={'X-Signature':signature}) as response:
+            self.assertEqual(response.status,204)
+        self.assertEqual(self.events,[(str(queue),recipient,'relay-rejected','stalwart:3')])

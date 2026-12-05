@@ -1,0 +1,123 @@
+"""Accept queue and delivery observations from the private Stalwart listeners."""
+import asyncio
+from base64 import b64encode
+import hmac
+import json
+import re
+
+from aiohttp import web
+
+from mail_billing import BillingError, address, message_identifier, parse_json
+
+
+def queue_identity(body):
+    try:
+        context = body['context']
+        if context['stage']!='data' or context['server']['port']!=0 or context['protocol']['version']!=1:
+            raise ValueError
+        login = context['sasl']['login']
+        address(login)
+        queue = context['queue']['id']
+        if not isinstance(queue,str) or not re.fullmatch(r'[0-9a-f]{1,16}',queue):
+            raise ValueError
+        fields = body['message']['headers']
+        if not isinstance(fields,list):
+            raise ValueError
+        identifier = message_identifier([field[1] for field in fields if isinstance(field,list) and len(field)==2
+                                        and isinstance(field[0],str) and field[0].lower()=='message-id'])
+        recipients = [entry['address'] for entry in body['envelope']['to']]
+        if not identifier or not 1<=len(recipients)<=100:
+            raise ValueError
+        return str(int(queue,16)),login,identifier,recipients
+    except (KeyError,TypeError,ValueError) as error:
+        raise BillingError('No authorized WebOS message matches this queue entry.',403) from error
+
+
+def delivery_observations(body, relay_host):
+    events = body.get('events')
+    if not isinstance(events,list):
+        raise BillingError('Expected a batch of Stalwart delivery events.')
+    for event in events:
+        if not isinstance(event,dict) or not isinstance(event.get('data'),dict):
+            continue
+        identity,kind,info = event.get('id'),event.get('type'),event['data']
+        queue,recipient,code = (info.get(field) for field in ('queueId','to','code'))
+        if (type(queue) is not int or not 0<queue<2**64 or not isinstance(recipient,str)
+                or type(code) is not int or not isinstance(identity,str)
+                or not re.fullmatch(r'[0-9]{1,32}',identity)):
+            continue
+        host = info.get('hostname')
+        if kind=='delivery.dsn-success' and host=='localhost' and info.get('queueName')=='local' and 200<=code<300:
+            outcome = 'local-delivery'
+        elif isinstance(host,str) and host.lower()==relay_host:
+            if kind=='delivery.rcpt-to' and 200<=code<300:
+                outcome = 'relay-attempted'
+            elif kind=='delivery.rcpt-to-rejected' and 400<=code<600:
+                outcome = 'relay-rejected'
+            elif kind=='delivery.delivered' and 200<=code<300:
+                outcome = 'relay-accepted'
+            else:
+                continue
+        else:
+            continue
+        yield str(queue),recipient,outcome,'stalwart:'+identity
+
+
+def transport_app(billing, hook_token, signature_key, relay_host):
+    if len(hook_token)<32 or not hook_token.isascii() or len(signature_key)<32:
+        raise ValueError('Use independent credentials for the private Stalwart hook and delivery webhook.')
+    relay_host = relay_host.lower()
+    expected = 'Bearer '+hook_token
+
+    async def queue(request):
+        supplied = request.headers.getall('Authorization',[])
+        if len(supplied)!=1 or not supplied[0].isascii() or not hmac.compare_digest(supplied[0],expected):
+            raise web.HTTPForbidden()
+        try:
+            entry = queue_identity(parse_json(await request.read()))
+            await asyncio.to_thread(billing.bind_queue,*entry)
+        except BillingError as error:
+            if error.status==503:
+                raise web.HTTPServiceUnavailable() from None
+            return web.json_response({'action':'reject','response':{'status':550,
+                'message':'The message has no matching WebOS delivery approval.'}})
+        return web.json_response({'action':'accept'})
+
+    async def events(request):
+        supplied = request.headers.getall('X-Signature',[])
+        if len(supplied)!=1 or not supplied[0].isascii():
+            raise web.HTTPForbidden()
+        raw = await request.read()
+        signature = b64encode(hmac.digest(signature_key,raw,'sha256')).decode('ascii')
+        if not hmac.compare_digest(supplied[0],signature):
+            raise web.HTTPForbidden()
+        try:
+            for observed in delivery_observations(parse_json(raw),relay_host):
+                await asyncio.to_thread(billing.observe_queue,*observed)
+        except BillingError:
+            raise web.HTTPServiceUnavailable() from None
+        return web.Response(status=204)
+
+    app = web.Application(client_max_size=80*1024*1024)
+    app.router.add_post('/queue',queue)
+    app.router.add_post('/events',events)
+    return app
+
+
+def attach_transport(parent, billing, credential, relay_host):
+    settings = json.loads(credential.read_bytes())
+    port = settings['port']
+    if type(port) is not int or not 1024<=port<=65535:
+        raise ValueError('Choose a loopback port for Stalwart delivery observations.')
+    private = transport_app(billing,settings['queueToken'],settings['eventSignature'].encode('ascii'),relay_host)
+
+    async def listener(_app):
+        runner = web.AppRunner(private,access_log=None)
+        await runner.setup()
+        try:
+            await web.TCPSite(runner,'127.0.0.1',port).start()
+            yield
+        finally:
+            await runner.cleanup()
+
+    parent.cleanup_ctx.append(listener)

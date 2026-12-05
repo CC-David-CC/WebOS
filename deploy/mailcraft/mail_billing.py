@@ -1,6 +1,7 @@
 """Quote the installed MailCraft envelope and reconcile its Ledger reservations."""
 from base64 import urlsafe_b64decode, urlsafe_b64encode
 from dataclasses import dataclass
+from email.parser import BytesHeaderParser
 from hashlib import sha256
 import hmac
 import json
@@ -17,6 +18,8 @@ DELIVERY_PRICE = {'local': 1, 'relay': 100}
 ADDRESS = re.compile(r"[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+(?:[.][A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+)*")
 DOMAIN_LABEL = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?")
 JMAP_IDENTIFIER = re.compile(r"#[A-Za-z0-9_-]{1,128}|[A-Za-z0-9_-]{1,128}")
+SOURCE_IDENTIFIER = re.compile(r"[A-Za-z0-9_-]{1,192}")
+MESSAGE_ID = re.compile(r"<([!-;=?-~]{1,250})>")
 
 
 class BillingError(ValueError):
@@ -57,11 +60,25 @@ def address(value):
     return user, domain
 
 
+def message_identifier(values):
+    if len(values)!=1 or not isinstance(values[0],str):
+        return None
+    matched = MESSAGE_ID.fullmatch(values[0].strip())
+    if matched and '@' in matched[1]:
+        return matched[1]
+    return None
+
+
+def uploaded_message_identifier(headers):
+    return message_identifier(BytesHeaderParser().parsebytes(headers).get_all('Message-ID',[]))
+
+
 @dataclass(frozen=True)
 class Destination:
     key: str
     unit: str
     address: str
+    observation: str
 
 
 @dataclass
@@ -71,6 +88,9 @@ class Submission:
     creation: str
     recipients: list
     digest: str
+    account: str
+    blob: str | None
+    email: str | None
 
 
 def submission_batch(document):
@@ -93,12 +113,17 @@ def submission_batch(document):
     }:
         raise BillingError('Mail billing requires a new mail submission.')
     created = change.get('create')
-    if not isinstance(created, dict) or len(created) != 1:
+    account = change.get('accountId')
+    if not isinstance(account,str) or not SOURCE_IDENTIFIER.fullmatch(account):
+        raise BillingError('Mail billing requires the submitting mailbox account.')
+    if not isinstance(created,dict) or len(created)!=1:
         raise BillingError('Review and submit one mail envelope at a time.')
     key, item = next(iter(created.items()))
     if (not isinstance(item, dict) or item.keys() != {'emailId','identityId','envelope'}
             or not isinstance(item['emailId'], str) or not JMAP_IDENTIFIER.fullmatch(item['emailId'])):
         raise BillingError('Mail billing requires an explicit envelope.')
+    blob = None
+    email = item['emailId']
     if len(methods) == 2:
         source = methods[0]
         if (not isinstance(source, list) or len(source) != 3 or source[0] != 'Email/import'
@@ -106,6 +131,11 @@ def submission_batch(document):
                 or not isinstance(source[1].get('emails'), dict) or len(source[1]['emails']) != 1
                 or item['emailId'] != '#'+next(iter(source[1]['emails']))):
             raise BillingError('The message import must belong to the reviewed submission.')
+        imported = next(iter(source[1]['emails'].values()))
+        blob = imported.get('blobId') if isinstance(imported,dict) else None
+        if not isinstance(blob,str) or not SOURCE_IDENTIFIER.fullmatch(blob):
+            raise BillingError('The message import must use an uploaded mail draft.')
+        email = None
     elif item['emailId'].startswith('#'):
         raise BillingError('Open the committed draft before submitting it.')
     envelope = item['envelope']
@@ -113,7 +143,12 @@ def submission_batch(document):
         raise BillingError('Mail billing requires an explicit envelope.')
     if not isinstance(envelope['rcptTo'], list) or not 1 <= len(envelope['rcptTo']) <= 100:
         raise BillingError('Choose between one and 100 recipients.')
-    return Submission(document, method_id, key, envelope['rcptTo'], sha256(wire(document)).hexdigest())
+    return Submission(document,method_id,key,envelope['rcptTo'],sha256(wire(document)).hexdigest(),account,blob,email)
+
+
+def observation_key(secret, raw):
+    user, domain = address(raw)
+    return hmac.new(secret,wire(['transport-recipient',user.lower(),domain]),sha256).hexdigest()
 
 
 def route_quotation(submission, sender, directories, secret):
@@ -134,6 +169,7 @@ def route_quotation(submission, sender, directories, secret):
             raise BillingError('The recipient list is too large.')
         user, host = address(raw)
         target = user+'@'+host
+        arrived = target
         if host == domain:
             lookup = target.lower()
             if not can_send_local:
@@ -147,14 +183,14 @@ def route_quotation(submission, sender, directories, secret):
             record = local_mailboxes.get(lookup)
             if not record:
                 raise BillingError('A local address is unavailable. Check the recipients.')
-            mailbox, canonical = record
+            mailbox, canonical, arrived = record
             unit, identity, target = 'local', mailbox, canonical
         else:
             if not can_send_external:
                 raise BillingError('This account is not approved to send outside mail.', 403)
-            unit, identity = 'relay', target
+            unit, identity = 'relay', target.lower()
         key = hmac.new(secret, wire([unit,identity]), sha256).hexdigest()
-        resolved.setdefault(key, Destination(key,unit,target))
+        resolved.setdefault(key,Destination(key,unit,target,observation_key(secret,arrived)))
         if len(resolved)>100:
             raise BillingError('Choose at most 100 distinct delivery destinations.')
 
@@ -168,7 +204,7 @@ def route_quotation(submission, sender, directories, secret):
 
 
 def unique_routes(destinations):
-    return [{'key':item.key,'unit':item.unit} for item in destinations]
+    return [{'key':item.key,'unit':item.unit,'observation':item.observation} for item in destinations]
 
 
 class MailBilling:
@@ -184,7 +220,9 @@ class MailBilling:
             if worker.execute("""
                 SELECT has_function_privilege(current_user,'webos_mail.finish_delivery(uuid,text,text,text)','EXECUTE')
                   AND NOT has_table_privilege(current_user,'webos_mail.billable_delivery','INSERT,UPDATE,DELETE')
-                  AND NOT has_function_privilege(current_user,'webos_mail.reserve_outbound(text,uuid,uuid,text,uuid,jsonb,bigint,jsonb)','EXECUTE')
+                  AND has_function_privilege(current_user,'webos_mail.bind_submission_queue(text,text,text,text[])','EXECUTE')
+                  AND has_function_privilege(current_user,'webos_mail.finish_queued_delivery(text,text,text,text)','EXECUTE')
+                  AND NOT has_function_privilege(current_user,'webos_mail.reserve_outbound(text,uuid,uuid,text,uuid,jsonb,bigint,jsonb,text)','EXECUTE')
                   AND NOT (SELECT rolsuper OR rolbypassrls FROM pg_roles WHERE rolname=current_user)
             """).fetchone() != (True,):
                 raise ValueError('Use the restricted mail delivery worker role.')
@@ -203,6 +241,47 @@ class MailBilling:
 
     def _destinations(self, ticket, binding, draft):
         return route_quotation(draft,binding.address,self.control.delivery_directory(ticket.subject),self.secret)
+
+    def message_key(self, login, identifier):
+        return hmac.new(self.secret,wire(['mail-message-id',login.lower(),identifier]),sha256).hexdigest()
+
+    def record_upload(self, ticket, binding, identifier, upload):
+        account,blob = (upload.get(name) for name in ('accountId','blobId'))
+        if not all(isinstance(value,str) and SOURCE_IDENTIFIER.fullmatch(value) for value in (account,blob)):
+            raise BillingError('The mail service did not identify the uploaded draft.',503)
+        login = (binding.login or binding.address).lower()
+        tag_bytes = hmac.new(self.secret,wire(['mail-upload',ticket.subject,account,blob]),sha256).digest()[:24]
+        tag = urlsafe_b64encode(tag_bytes).decode('ascii')
+        self._read('select webos_mail.record_source_upload(%s,%s,%s,%s,%s,%s,%s)',
+                   (ticket.subject,ticket.sid,tag,login,account,blob,self.message_key(login,identifier)))
+
+    def record_imports(self, ticket, document, result):
+        replies = result.get('methodResponses')
+        if not isinstance(replies,list):
+            return
+        for call in document.get('methodCalls',[]):
+            if not isinstance(call,list) or len(call)!=3 or call[0]!='Email/import' or not isinstance(call[1],dict):
+                continue
+            params = call[1]
+            account,blobs = params.get('accountId'),params.get('emails')
+            if not isinstance(account,str) or not isinstance(blobs,dict):
+                continue
+            created = next((entry[1].get('created') for entry in replies if isinstance(entry,list)
+                and len(entry)==3 and entry[0]=='Email/import' and entry[2]==call[2] and isinstance(entry[1],dict)
+                and entry[1].get('accountId')==account),None)
+            if not isinstance(created,dict):
+                continue
+            for key,email in created.items():
+                original = blobs.get(key)
+                if not isinstance(original,dict) or not isinstance(email,dict):
+                    continue
+                source = (account,email.get('id'),original.get('blobId'))
+                if all(isinstance(value,str) and SOURCE_IDENTIFIER.fullmatch(value) for value in source):
+                    self._read('select webos_mail.record_source_draft(%s,%s,%s,%s,%s)',(ticket.subject,ticket.sid,*source))
+
+    def _source(self, ticket, draft):
+        return self._read('select webos_mail.outbound_source(%s,%s,%s,%s,%s)',
+                          (ticket.subject,ticket.sid,draft.account,draft.blob,draft.email))
 
     def _token(self, fields):
         data = wire(fields)
@@ -230,10 +309,11 @@ class MailBilling:
         total = sum(DELIVERY_PRICE[kind]*count for kind,count in units.items())
         funding = self._read('select webos_mail.outbound_funding(%s,%s,%s,%s)',
                              (ticket.subject,ticket.sid,business,total))
+        source = self._source(ticket,draft)
         reference = str(uuid4())
         token = self._token({'subject':ticket.subject,'reference':reference,'business':business,'digest':draft.digest,
                              'routes':sha256(wire(unique_routes(destinations))).hexdigest(),'price':total,
-                             'funding':funding,'expires':int(time.time())+300})
+                             'source':source,'funding':funding,'expires':int(time.time())+300})
         return {'reference':reference,'confirmation':token,'local':units['local'],'external':units['relay'],
                 'externalUnitPrice':100,'total':total,'funding':funding}
 
@@ -250,9 +330,12 @@ class MailBilling:
         routes = unique_routes(destinations)
         if fields['routes']!=sha256(wire(routes)).hexdigest():
             raise BillingError('The recipient routes changed. Review the current delivery quote.',409)
-        result = self._read('select webos_mail.reserve_outbound(%s,%s,%s,%s,%s,%s,%s,%s)',(
+        source = self._source(ticket,draft)
+        if source!=fields.get('source'):
+            raise BillingError('The uploaded message changed. Review the delivery quote again.',409)
+        result = self._read('select webos_mail.reserve_outbound(%s,%s,%s,%s,%s,%s,%s,%s,%s)',(
             ticket.subject,ticket.sid,fields['reference'],draft.digest,fields['business'],
-            Jsonb(routes),fields['price'],Jsonb(fields['funding']),
+            Jsonb(routes),fields['price'],Jsonb(fields['funding']),source,
         ))
         return result,destinations
 
@@ -277,6 +360,20 @@ class MailBilling:
 
     def record_destination(self, batch, target, outcome, observation):
         return self._read('select webos_mail.finish_delivery(%s,%s,%s,%s)',(batch,target,outcome,observation),worker=True)
+
+    def bind_queue(self, queue, login, identifier, recipients):
+        keys = sorted({observation_key(self.secret,recipient) for recipient in recipients})
+        return self._read('select webos_mail.bind_submission_queue(%s,%s,%s,%s)',
+                          (self.message_key(login,identifier),queue,login,keys),worker=True)
+
+    def observe_queue(self, queue, recipient, outcome, evidence):
+        try:
+            recipient = observation_key(self.secret,recipient)
+        except BillingError:
+            # Stalwart can emit delivery events for other applications and addresses.
+            return None
+        return self._read('select webos_mail.finish_queued_delivery(%s,%s,%s,%s)',
+                          (queue,recipient,outcome,evidence),worker=True)
 
     def set_budget(self, principal, cap):
         if type(cap) is not int or not 0<=cap<2**31:

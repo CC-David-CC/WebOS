@@ -21,6 +21,8 @@ TICKET = re.compile(r"Bearer ([A-Za-z0-9_-]{43})")
 SUBJECT = re.compile(r"user:[0-9a-f-]{36}")
 ADDRESS = re.compile(r"[a-z][a-z0-9]{2,27}@ksu\.codes")
 MAX_UPLOAD = 64 * 1024 * 1024
+MAX_JMAP = 4 * 1024 * 1024
+MAX_MESSAGE_HEADERS = 256 * 1024
 TTL = 90
 
 
@@ -36,6 +38,31 @@ class Ticket:
     subject: str
     sid: str
     expires: float
+
+
+async def mail_upload(stream):
+    """Find the draft identity while relaying its original octets to JMAP."""
+    from mail_billing import uploaded_message_identifier
+
+    prefix = bytearray()
+    identifier = None
+    while len(prefix)<MAX_MESSAGE_HEADERS:
+        part = await stream.read(65536)
+        if not part:
+            break
+        prefix.extend(part)
+        separator = re.search(rb'\r?\n\r?\n',prefix)
+        if separator:
+            identifier = uploaded_message_identifier(prefix[:separator.end()])
+            break
+
+    async def chunks():
+        if prefix:
+            yield bytes(prefix)
+        async for part in stream.iter_chunked(65536):
+            yield part
+
+    return identifier,chunks()
 
 
 def load_bindings(path):
@@ -188,6 +215,8 @@ class MailGateway:
             f"{binding.login or binding.address}:{binding.password}".encode()
         ).decode()}
         body = None
+        imported = None
+        upload_identifier = None
         if self.billing and (tail == "/delivery-quote" or tail.startswith("/delivery/") or
                              (request.method == "POST" and tail in ("", "/"))):
             from mail_billing import BillingError, parse_json, submission_batch
@@ -197,12 +226,12 @@ class MailGateway:
                     if statement is None:
                         raise web.HTTPNotFound()
                     return web.json_response(statement,headers={"Cache-Control":"no-store"})
-                if request.content_length is None or request.content_length > 4*1024*1024:
+                if request.content_length is None or request.content_length > MAX_JMAP:
                     raise BillingError("The mail request is too large.")
                 raw = bytearray()
                 async for part in request.content.iter_chunked(32768):
                     raw.extend(part)
-                    if len(raw)>4*1024*1024:
+                    if len(raw)>MAX_JMAP:
                         raise BillingError("The mail request is too large.")
                 message = parse_json(raw)
                 if tail == "/delivery-quote":
@@ -216,6 +245,10 @@ class MailGateway:
                 draft = submission_batch(message)
                 if draft is not None:
                     return await self.billable_submit(request,headers,ticket,binding,draft)
+                methods = message.get('methodCalls')
+                if isinstance(methods,list) and any(isinstance(call,list) and len(call)==3 and
+                                                     call[0]=='Email/import' for call in methods):
+                    imported = message
                 body = bytes(raw)
             except BillingError as error:
                 return web.json_response({"error":str(error)},status=error.status,headers={"Cache-Control":"no-store"})
@@ -226,13 +259,16 @@ class MailGateway:
             size = request.content_length
             if size is None:
                 raise web.HTTPLengthRequired()
-            limit = MAX_UPLOAD if tail.startswith("/upload/") else 4 * 1024 * 1024
+            limit = MAX_UPLOAD if tail.startswith("/upload/") else MAX_JMAP
             if size > limit:
                 raise web.HTTPRequestEntityTooLarge(max_size=limit, actual_size=size)
             headers["Content-Length"] = str(size)
             headers["Content-Type"] = request.headers.get("Content-Type", "application/octet-stream")
             if body is None:
-                body = request.content.iter_chunked(65536)
+                if self.billing and tail.startswith('/upload/') and request.content_type=='message/rfc822':
+                    upload_identifier,body = await mail_upload(request.content)
+                else:
+                    body = request.content.iter_chunked(65536)
         target = URL(self.upstream + "/jmap" + tail + mark + query, encoded=True)
         try:
             async with self.http.request(request.method, target, headers=headers,
@@ -248,6 +284,22 @@ class MailGateway:
                             raise web.HTTPBadGateway()
                     parsed = self.rewrite_session(json.loads(data))
                     return web.json_response(parsed, headers=outgoing)
+                if 200<=upstream.status<300 and (upload_identifier or imported):
+                    from mail_billing import BillingError,parse_json
+                    data = bytearray()
+                    async for part in upstream.content.iter_chunked(65536):
+                        data.extend(part)
+                        if len(data)>MAX_JMAP:
+                            raise web.HTTPBadGateway()
+                    try:
+                        result = parse_json(data)
+                        if upload_identifier:
+                            await asyncio.to_thread(self.billing.record_upload,ticket,binding,upload_identifier,result)
+                        else:
+                            await asyncio.to_thread(self.billing.record_imports,ticket,imported,result)
+                    except BillingError as error:
+                        return web.json_response({'error':str(error)},status=error.status,headers=outgoing)
+                    return web.json_response(result,status=upstream.status,headers=outgoing)
                 for field in ("Content-Type", "Content-Length", "Content-Disposition"):
                     if field in upstream.headers:
                         outgoing[field] = upstream.headers[field]
@@ -274,7 +326,6 @@ class MailGateway:
         envelope = draft.document["methodCalls"][-1][1]["create"][draft.creation]["envelope"]
         envelope["rcptTo"] = [{"email":item.address,"parameters":None} for item in destinations]
         headers["Content-Type"] = "application/json"
-        headers["X-WebOS-Submission"] = batch["id"]
         try:
             async with self.http.post(self.upstream+"/jmap/",headers=headers,
                                       data=wire(draft.document),allow_redirects=False) as upstream:
@@ -299,7 +350,8 @@ class MailGateway:
         if isinstance(created,dict) and isinstance(created.get("id"),str) and not refused:
             await asyncio.to_thread(self.billing.store_submission,batch["id"],created["id"],reply)
         elif (isinstance(refused,dict) and not created and refused.get("type") in
-              ("invalidProperties","invalidRecipients","tooManyRecipients","forbidden","overQuota")):
+              ("invalidProperties","invalidRecipients","tooManyRecipients","forbidden","overQuota",
+               "forbiddenMailFrom","forbiddenToSend","invalidEmail")):
             for recipient in destinations:
                 await asyncio.to_thread(self.billing.record_destination,batch["id"],recipient.key,
                                         "rejected-before-relay","submission-refused")

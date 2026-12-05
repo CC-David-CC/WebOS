@@ -6,6 +6,10 @@ The December 4 revised brief defines 80 handoffs, two worked transactions, 11 mo
 
 The December 5 mail billing decision charges 100 CC per distinct outside recipient when the delivery attempt reaches the paid relay, including a rejection there. A recipient stopped before the relay releases its reservation. Replays keep the original charge. This replaces the outside-recipient pricing rule in the December 4 brief.
 
+An isolated rehearsal with Stalwart 1.1.0 and PostgreSQL quoted 202 CC for two local deliveries and two outside recipients. The paid SMTP fixture received one outside recipient and replied `550`. Stalwart refused the other outside recipient with `550` before contacting the paid relay. Ledger posted 102 CC, released 100 CC and recorded zero additional sends or charges when the request was replayed.
+
+The trial billing gateway is opt-in. `WEBOS_MAIL_BILLING_WORKER_SERVICE` uses the restricted PostgreSQL worker, and the `mail-delivery-observer` service credential supplies `port`, `queueToken` and `eventSignature`. The observer listens on loopback. The Stalwart DATA hook uses the bearer token, runs for participating authenticated JMAP senders, and supplies the actual queued recipients. The signed webhook sends `delivery.rcpt-to`, `delivery.rcpt-to-rejected`, `delivery.delivered` and `delivery.dsn-success` at debug level. Before activating on ksu.codes, qualify recovery for a lost delivery event and holds for exhausted SMTP retries, as well as outside-mail screening and mailbox acceptance.
+
 | Scope | Environment | Observed result |
 | --- | --- | --- |
 | Personal wallet transfer | December 4 PostgreSQL 16 rehearsal, normal WebOS desktop in visible Chromium, independent sender, recipient and Treasury logins | A sender with 30,000 regular CC reviewed a 5,000 CC payment, a 10,000 CC fee and a 15,000 CC total. Dropping the response after commitment and reopening Ledger recovered the original receipt. The sender had 15,000 CC left. The recipient and Treasury statements showed the same reference and their respective credits of 5,000 and 10,000 CC. |

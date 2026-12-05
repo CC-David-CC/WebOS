@@ -617,6 +617,7 @@ async def create_application(public_root, private_root, origin, *, account_trans
             chat = LiveChat(chat_store, origin)
         mail = None
         mail_control = None
+        mail_billing = None
         if metadata.get('managedMail') == 'postgresql' and not postgres_mail_service:
             raise ValueError('The retained volume requires its PostgreSQL mail control service')
         if managed_mail:
@@ -635,7 +636,6 @@ async def create_application(public_root, private_root, origin, *, account_trans
         if os.environ.get('WEBOS_MAILCRAFT_SSO') == '1':
             from mailcraft_sso import MailGateway
             binding_file = Path(os.environ['CREDENTIALS_DIRECTORY']) / 'mailcraft-bindings'
-            mail_billing = None
             mail_worker_service = os.environ.get('WEBOS_MAIL_BILLING_WORKER_SERVICE')
             if mail_worker_service:
                 if not postgres_mail_service or not mail_control or not mail_control.provision_key:
@@ -887,6 +887,10 @@ async def create_application(public_root, private_root, origin, *, account_trans
             app.router.add_get('/guest-network', network.relay)
         if mail is not None:
             mail.register(app)
+            if mail_billing is not None:
+                from configure_relay import HOST
+                from mail_transport import attach_transport
+                attach_transport(app,mail_billing,binding_file.with_name('mail-delivery-observer'),HOST)
         if mail_control is not None:
             app.cleanup_ctx.append(mail_control.retry_pending)
         if management:
