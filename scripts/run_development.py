@@ -902,6 +902,8 @@ async def create_application(public_root, private_root, origin, *, account_trans
                 # WebOS grants model bytes to the iframe. Native loaders read
                 # the resulting local blob and data URLs on this origin.
                 csp = csp.replace("connect-src 'self'", "connect-src 'self' blob: data:")
+                if name.startswith('assets/desktop/apps/scene-viewer/'):
+                    csp += "; font-src 'self' data:"
             if name == 'bimcraft/index.html':
                 # The pinned edition needs one inline import map. Executable startup scripts are external files.
                 csp = csp.replace("script-src 'self'", "script-src 'self' 'sha256-n0xCAsgiOktMvZb6iSMbMZc5kgHwbm52ubgEHp8geRE='")
