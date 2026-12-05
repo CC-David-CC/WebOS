@@ -8,7 +8,7 @@ import json
 import re
 import secrets
 import time
-from uuid import UUID, uuid4
+from uuid import NAMESPACE_URL, UUID, uuid4, uuid5
 
 import psycopg
 from psycopg.types.json import Jsonb
@@ -222,6 +222,7 @@ class MailBilling:
                   AND NOT has_table_privilege(current_user,'webos_mail.billable_delivery','INSERT,UPDATE,DELETE')
                   AND has_function_privilege(current_user,'webos_mail.bind_submission_queue(text,text,text,text[])','EXECUTE')
                   AND has_function_privilege(current_user,'webos_mail.finish_queued_delivery(text,text,text,text)','EXECUTE')
+                  AND has_function_privilege(current_user,'webos_mail.admit_inbound(text,jsonb)','EXECUTE')
                   AND NOT has_function_privilege(current_user,'webos_mail.reserve_outbound(text,uuid,uuid,text,uuid,jsonb,bigint,jsonb,text)','EXECUTE')
                   AND NOT (SELECT rolsuper OR rolbypassrls FROM pg_roles WHERE rolname=current_user)
             """).fetchone() != (True,):
@@ -375,10 +376,32 @@ class MailBilling:
         return self._read('select webos_mail.finish_queued_delivery(%s,%s,%s,%s)',
                           (queue,recipient,outcome,evidence),worker=True)
 
+    def admit_inbound(self, queue, sender, recipients):
+        directory = self.control.inbound_directory()
+        eligible = {}
+        for email in recipients:
+            recipient = email.lower()
+            if recipient not in directory:
+                raise BillingError('The outside mail recipient is unavailable.',403)
+            owner = directory[recipient]
+            if owner is not None:
+                eligible.setdefault(owner,recipient)
+        if not eligible:
+            return True
+        if not sender:
+            raise BillingError('This return path has no verified delivery reference.',403)
+        routes = [{'subject':owner,'key':observation_key(self.secret,recipient),
+                   'reference':str(uuid5(NAMESPACE_URL,f'webos:mailqueue:{queue}:{owner}'))}
+                  for owner,recipient in sorted(eligible.items())]
+        return self._read('select webos_mail.admit_inbound(%s,%s)',(queue,Jsonb(routes)),worker=True)
+
     def set_budget(self, principal, cap):
         if type(cap) is not int or not 0<=cap<2**31:
             raise BillingError('Enter a whole daily receiving limit.')
         return self._read('select webos_mail.set_inbound_budget(%s,%s,%s)',(principal.sub,principal.sid,cap))
+
+    def inbound_budget(self, principal):
+        return self._read('select webos_mail.inbound_budget(%s,%s)',(principal.sub,principal.sid))
 
     def payers(self, principal):
         return self._read('select webos_mail.outbound_payers(%s,%s)',(principal.sub,principal.sid))

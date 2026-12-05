@@ -82,12 +82,14 @@ def load_bindings(path):
 
 
 class MailGateway:
-    def __init__(self, origin, binding_file, live, upstream="http://127.0.0.1:28881", *, control=None, billing=None):
+    def __init__(self, origin, binding_file, live, upstream="http://127.0.0.1:28881", *,
+                 control=None, billing=None, meter_inbound=False):
         self.origin = origin
         self.host = urlsplit(origin).netloc
         self.bindings = load_bindings(binding_file)
         self.control = control
         self.billing = billing
+        self.meter_inbound = meter_inbound
         self.upstream = upstream
         self.live = live
         self.tickets = {}
@@ -96,7 +98,9 @@ class MailGateway:
 
     def issue(self, principal, request):
         operation = request.get("operation")
-        if self.billing and operation in ("inbound-budget","billing-workspaces"):
+        if self.billing and operation in ("inbound-budget","inbound-settings","billing-workspaces"):
+            if operation.startswith("inbound-") and not self.meter_inbound:
+                raise Denied("Outside mail billing is unavailable.")
             expected = {"resource","operation"}
             if operation == "inbound-budget":
                 expected.add("cap")
@@ -107,6 +111,8 @@ class MailGateway:
             try:
                 if operation == "billing-workspaces":
                     return {"workspaces":self.billing.payers(principal)}
+                if operation == "inbound-settings":
+                    return self.billing.inbound_budget(principal)
                 return {"cap": self.billing.set_budget(principal, request["cap"])}
             except BillingError as error:
                 kind = {403:web.HTTPForbidden,409:web.HTTPConflict,422:web.HTTPUnprocessableEntity}.get(error.status,web.HTTPServiceUnavailable)
@@ -138,6 +144,7 @@ class MailGateway:
         result = {"address": binding.address, "session": self.origin + PREFIX + "/session", "ticket": token}
         if self.billing:
             result["billing"] = True
+            result["inboundBudget"] = self.meter_inbound
         return result
 
     def find_binding(self, subject):

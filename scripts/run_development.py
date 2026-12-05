@@ -618,6 +618,7 @@ async def create_application(public_root, private_root, origin, *, account_trans
         mail = None
         mail_control = None
         mail_billing = None
+        mail_observer = None
         if metadata.get('managedMail') == 'postgresql' and not postgres_mail_service:
             raise ValueError('The retained volume requires its PostgreSQL mail control service')
         if managed_mail:
@@ -642,7 +643,9 @@ async def create_application(public_root, private_root, origin, *, account_trans
                     raise ValueError('Mail billing requires the PostgreSQL mailbox controller and provisioning key.')
                 from mail_billing import MailBilling
                 mail_billing = MailBilling(mail_control,mail_worker_service,mail_control.provision_key)
-            mail = MailGateway(origin, binding_file, relay_sessions(accounts), control=mail_control, billing=mail_billing)
+                mail_observer = json.loads(binding_file.with_name('mail-delivery-observer').read_bytes())
+            mail = MailGateway(origin,binding_file,relay_sessions(accounts),control=mail_control,billing=mail_billing,
+                               meter_inbound=mail_observer is not None and mail_observer.get('inboundPort') is not None)
         management = None
         if postgres_management_service:
             from webos_accounts.postgres_management import PostgresAccountManagement
@@ -890,7 +893,7 @@ async def create_application(public_root, private_root, origin, *, account_trans
             if mail_billing is not None:
                 from configure_relay import HOST
                 from mail_transport import attach_transport
-                attach_transport(app,mail_billing,binding_file.with_name('mail-delivery-observer'),HOST)
+                attach_transport(app,mail_billing,mail_observer,HOST)
         if mail_control is not None:
             app.cleanup_ctx.append(mail_control.retry_pending)
         if management:
