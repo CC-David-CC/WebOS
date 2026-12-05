@@ -22,11 +22,13 @@ ESCAPE = re.compile(r'\\(?:["\\rnt]|x[0-9a-f]{2})')
 READ_LIMIT = 128*1024
 TRACE_FIELDS = {'queueId','queueName','to','hostname','code','reason','domain','ip','remoteIp','details','total'}
 TRACE_BOUNDARIES = {'server.startup','server.shutdown','telemetry.log-error'}
+BEFORE_RECIPIENT_FAILURES = ('delivery.greeting-failed','delivery.start-tls-error',
+                             'delivery.implicit-tls-error','delivery.auth-failed')
 RETRY_TRACE_EVENTS = (
     'queue.authenticated-message-queued',
     'delivery.attempt-start','delivery.attempt-end','delivery.domain-delivery-start',
     'delivery.ip-lookup','delivery.connect','delivery.connect-error','delivery.rcpt-to-failed',
-    'delivery.greeting-failed','delivery.dsn-perm-fail','delivery.completed',
+    *BEFORE_RECIPIENT_FAILURES,'delivery.dsn-perm-fail','delivery.completed',
     'server.startup','server.shutdown','telemetry.log-error',
 )
 TRACE_EVENTS = frozenset((*DELIVERY_EVENTS,*RETRY_TRACE_EVENTS))
@@ -73,14 +75,14 @@ class DomainConnection:
     candidates: Counter | None = None
     refused: Counter = field(default_factory=Counter)
     connected: Counter = field(default_factory=Counter)
-    greeting_failed: bool = False
+    failed_before_recipient: bool = False
 
     def ended_before_recipient(self):
         if not self.candidates:
             return False
         if self.connected:
-            # Stalwart exits the current relay host on a failed greeting.
-            return (self.greeting_failed and self.connected.total()==1
+            # These Stalwart errors leave the SMTP session before RCPT TO.
+            return (self.failed_before_recipient and self.connected.total()==1
                     and (self.connected+self.refused)<=self.candidates)
         return self.refused==self.candidates
 
@@ -92,6 +94,7 @@ class RetryHistory:
     other_activity: set = field(default_factory=set)
     attempt: dict | None = None
     connections: dict = field(default_factory=dict)
+    active_domain: str | None = None
     terminal: dict = field(default_factory=dict)
     expired: set = field(default_factory=set)
     complete: bool = False
@@ -143,19 +146,21 @@ class RetryTrace:
                 history.attempt = {address.lower():recipient_domain(address) for address in recipient
                                    if isinstance(address,str) and address.lower() in history.recipients}
                 history.connections = {}
+                history.active_domain = None
             return []
         if history.attempt is None:
             return []
-        domain = fields.get('domain')
+        domain = history.active_domain if kind=='delivery.auth-failed' else fields.get('domain')
         if kind in ('delivery.rcpt-to','delivery.rcpt-to-rejected','delivery.rcpt-to-failed','delivery.delivered'):
             if isinstance(recipient,str):
                 history.other_activity.add(recipient_domain(recipient))
         elif kind=='delivery.domain-delivery-start' and domain:
+            history.active_domain = domain
             if domain in history.connections:
                 history.other_activity.add(domain)
             else:
                 history.connections[domain] = DomainConnection()
-        elif kind in ('delivery.ip-lookup','delivery.connect','delivery.connect-error','delivery.greeting-failed') and domain in history.connections:
+        elif kind in ('delivery.ip-lookup','delivery.connect','delivery.connect-error',*BEFORE_RECIPIENT_FAILURES) and domain in history.connections:
             connection = history.connections[domain]
             if fields.get('hostname')!=self.relay_host:
                 history.other_activity.add(domain)
@@ -172,8 +177,8 @@ class RetryTrace:
                     socket_results.update(endpoints)
                 else:
                     history.other_activity.add(domain)
-            elif connection.connected.total()==1 and not connection.greeting_failed:
-                connection.greeting_failed = True
+            elif connection.connected.total()==1 and not connection.failed_before_recipient:
+                connection.failed_before_recipient = True
             else:
                 history.other_activity.add(domain)
         elif kind=='delivery.failed' and isinstance(recipient,str):
