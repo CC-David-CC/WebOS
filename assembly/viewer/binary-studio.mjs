@@ -78,7 +78,7 @@ export function createAppProjectStore({resource, name, maxBytes}) {
   };
 }
 
-export function mountBinaryStudio(host, {name, extension, openExtensions, imports, projectImportLabel = 'Import', mime = 'application/octet-stream', openInNewWindow, multipleProjects = false, fileExport, sourceArchive, savedProjectCommand, projectStore, branchApp, scopedStorage = false, browserSession = false, nativeURL = "./native/index.html?webos", saveExtensions = [extension]}) {
+export function mountBinaryStudio(host, {name, extension, openExtensions, imports, projectImportLabel = 'Import', mime = 'application/octet-stream', openInNewWindow, multipleProjects = false, fileExport, sourceArchive, savedProjectCommand, projectStore, branchApp, showProjectReference = false, scopedStorage = false, browserSession = false, nativeURL = "./native/index.html?webos", saveExtensions = [extension]}) {
   const session = host.session();
   const owner = host.storage.workspaceOwner();
   const appProjects = session.public.kind === 'registered' ? projectStore : null;
@@ -162,6 +162,7 @@ export function mountBinaryStudio(host, {name, extension, openExtensions, import
     ['Save', () => save(false, false)],
     ['Save as', () => save(true, false)],
     ...(appProjects ? [['Download', downloadProject]] : []),
+    ...(appProjects && showProjectReference ? [['Copy project reference', copyProjectReference]] : []),
   ]) {
     const button = create('button', {type:'button', textContent:label, disabled:true});
     button.addEventListener('click', () => invoke(action), {signal});
@@ -212,6 +213,16 @@ export function mountBinaryStudio(host, {name, extension, openExtensions, import
       if (binding || restored || createAttempt) setBinding(restored ?? null);
     }
     return next;
+  }
+
+  async function copyProjectReference() {
+    check();
+    currentProject();
+    if (!binding?.acceptedRevision) throw Error('Save the project to copy its accepted revision.');
+    const revision = binding.acceptedRevision;
+    const reminder = bridge.project_dirty() ? ' · Save to include your current edits.' : '';
+    notify('Accepted revision '+revision+reminder);
+    await navigator.clipboard?.writeText(revision).catch(() => {});
   }
 
   function acceptDiscard(all = false) {
