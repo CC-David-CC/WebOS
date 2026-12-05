@@ -9,7 +9,7 @@
     "apps/scene-viewer": {
       "url": "https://github.com/CC-David-CC/scene-viewer.git",
       "objectFormat": "sha256",
-      "commit": "84339c3bf20d49bd46cba61b9a3522a3dcb9af2949a2a349fa932d32b87de0a4"
+      "commit": "1845aaa9f5c5e82cef6a4224a531642147101e6fb76d51a9c73aa6bc0c13e7bb"
     },
     "apps/splat-studio": {
       "url": "https://github.com/CC-David-CC/splat-studio.git",
