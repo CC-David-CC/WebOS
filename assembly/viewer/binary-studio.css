@@ -88,7 +88,7 @@
 :is(.binary-studio-resident-repairs,.binary-studio-vacant-checks,.binary-studio-equipment-service,.binary-studio-warranty) article :is(h3,h4) { margin-block-start: 0; }
 :is(.binary-studio-resident-repairs,.binary-studio-vacant-checks,.binary-studio-equipment-service,.binary-studio-warranty) article p { white-space: pre-wrap; }
 
-:is(.binary-studio-town-budget,.binary-studio-assessments) {
+:is(.binary-studio-town-budget,.binary-studio-assessments,.binary-studio-utility) {
   width: min(39rem, calc(100vw - 2rem));
   max-height: 85dvh;
   box-sizing: border-box;
@@ -97,7 +97,7 @@
   padding: 0;
   scroll-padding-top: 5.5rem;
 }
-:is(.binary-studio-town-budget,.binary-studio-assessments) > header {
+:is(.binary-studio-town-budget,.binary-studio-assessments,.binary-studio-utility) > header {
   position: sticky;
   top: 0;
   z-index: 1;
@@ -106,19 +106,19 @@
   background: Canvas;
   color: CanvasText;
 }
-:is(.binary-studio-town-budget,.binary-studio-assessments) > header > div { display: flex; justify-content: space-between; align-items: center; gap: .75rem; }
-:is(.binary-studio-town-budget,.binary-studio-assessments) > header h2 { margin: 0; font-size: 1.2rem; }
-:is(.binary-studio-town-budget,.binary-studio-assessments) > header button { min-height: 2.5rem; }
-:is(.binary-studio-town-budget,.binary-studio-assessments) > header p { margin: .35rem 0 0; }
-:is(.binary-studio-town-budget,.binary-studio-assessments) > header p:empty { margin: 0; }
-:is(.binary-studio-town-budget,.binary-studio-assessments) > section { padding: .65rem 1rem 1rem; }
-:is(.binary-studio-town-budget,.binary-studio-assessments) :is(form, form section, .town-budget-field, .assessment-field) {
+:is(.binary-studio-town-budget,.binary-studio-assessments,.binary-studio-utility) > header > div { display: flex; justify-content: space-between; align-items: center; gap: .75rem; }
+:is(.binary-studio-town-budget,.binary-studio-assessments,.binary-studio-utility) > header h2 { margin: 0; font-size: 1.2rem; }
+:is(.binary-studio-town-budget,.binary-studio-assessments,.binary-studio-utility) > header button { min-height: 2.5rem; }
+:is(.binary-studio-town-budget,.binary-studio-assessments,.binary-studio-utility) > header p { margin: .35rem 0 0; }
+:is(.binary-studio-town-budget,.binary-studio-assessments,.binary-studio-utility) > header p:empty { margin: 0; }
+:is(.binary-studio-town-budget,.binary-studio-assessments,.binary-studio-utility) > section { padding: .65rem 1rem 1rem; }
+:is(.binary-studio-town-budget,.binary-studio-assessments,.binary-studio-utility) :is(form, form section, .town-budget-field, .assessment-field, .utility-field) {
   display: grid;
   gap: .55rem;
 }
-:is(.binary-studio-town-budget,.binary-studio-assessments) form { margin-block: .8rem; }
-:is(.binary-studio-town-budget,.binary-studio-assessments) :is(input, select, textarea) { font: inherit; width: 100%; box-sizing: border-box; }
-:is(.binary-studio-town-budget,.binary-studio-assessments) article { margin-block: .75rem; padding: .7rem; border: 1px solid currentColor; }
-:is(.binary-studio-town-budget,.binary-studio-assessments) article h3 { margin-block-start: 0; }
-:is(.binary-studio-town-budget,.binary-studio-assessments) dl { display: grid; grid-template-columns: 3fr 2fr; gap: .25rem .6rem; }
-:is(.binary-studio-town-budget,.binary-studio-assessments) dd { margin: 0; text-align: end; font-variant-numeric: tabular-nums; }
+:is(.binary-studio-town-budget,.binary-studio-assessments,.binary-studio-utility) form { margin-block: .8rem; }
+:is(.binary-studio-town-budget,.binary-studio-assessments,.binary-studio-utility) :is(input, select, textarea) { font: inherit; width: 100%; box-sizing: border-box; }
+:is(.binary-studio-town-budget,.binary-studio-assessments,.binary-studio-utility) article { margin-block: .75rem; padding: .7rem; border: 1px solid currentColor; }
+:is(.binary-studio-town-budget,.binary-studio-assessments,.binary-studio-utility) article h3 { margin-block-start: 0; }
+:is(.binary-studio-town-budget,.binary-studio-assessments,.binary-studio-utility) dl { display: grid; grid-template-columns: 3fr 2fr; gap: .25rem .6rem; }
+:is(.binary-studio-town-budget,.binary-studio-assessments,.binary-studio-utility) dd { margin: 0; text-align: end; font-variant-numeric: tabular-nums; }
