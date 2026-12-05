@@ -41,6 +41,8 @@ Thirteen of the 80 numbered handoffs passed in rehearsal. Workflow 7 also passed
 
 The euro flour exercise also covered a change of bookkeeper. Two appointed bookkeepers independently recovered the mill’s full Accounting file through addressed Records deliveries. The former appointment lost direct business access and the replacement’s delivery remained private. The mill, town and carrier reopened byte-identical copies of their own books. A separate dated reporting copy used the agreed illustrative USD 1.10 per EUR to show the mill’s €36 receivable as $39.60. The earlier euro report reopened byte for byte.
 
+The Property Management register for workflow 3 passed its signed save and reopen exercise at 1280 × 850 and 411 × 724. One parcel held a leased flat, an owner-occupied shop and a shared stairwell. The register and CSV showed the owner, tenant or permitted users, maintenance and governing responsibilities, and supporting record references. Only the flat counted toward rental occupancy. The Contracts and Records handoffs are being qualified separately.
+
 ## Delivery order
 
 | Order | Work | First end-to-end evidence |
