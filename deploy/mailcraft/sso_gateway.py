@@ -83,13 +83,12 @@ def load_bindings(path):
 
 class MailGateway:
     def __init__(self, origin, binding_file, live, upstream="http://127.0.0.1:28881", *,
-                 control=None, billing=None, meter_inbound=False):
+                 control=None, billing=None):
         self.origin = origin
         self.host = urlsplit(origin).netloc
         self.bindings = load_bindings(binding_file)
         self.control = control
         self.billing = billing
-        self.meter_inbound = meter_inbound
         self.upstream = upstream
         self.live = live
         self.tickets = {}
@@ -98,26 +97,14 @@ class MailGateway:
 
     def issue(self, principal, request):
         operation = request.get("operation")
-        if self.billing and operation in ("inbound-budget","inbound-settings","billing-workspaces"):
-            if operation.startswith("inbound-") and not self.meter_inbound:
-                raise Denied("Outside mail billing is unavailable.")
-            expected = {"resource","operation"}
-            payer = None
-            if operation == "inbound-budget":
-                expected.add("cap")
-                if "sponsorship" in request:
-                    expected.add("sponsorship")
-                    payer = {"sponsorship":request["sponsorship"]}
-            if (set(request) != expected or principal.kind != "registered"
+        if self.billing and operation == "billing-workspaces":
+            if (request != {"resource": "mailcraft", "operation": "billing-workspaces"}
+                or principal.kind != "registered"
                 or principal.deadline <= time.time() or not self.live(principal.sub, principal.sid)):
                 raise Denied("Sign in to access mail billing.")
             from mail_billing import BillingError
             try:
-                if operation == "billing-workspaces":
-                    return {"workspaces":self.billing.payers(principal)}
-                if operation == "inbound-settings":
-                    return self.billing.inbound_budget(principal)
-                return {"cap": self.billing.set_budget(principal, request["cap"], payer)}
+                return {"workspaces": self.billing.payers(principal)}
             except BillingError as error:
                 kind = {403:web.HTTPForbidden,409:web.HTTPConflict,422:web.HTTPUnprocessableEntity}.get(error.status,web.HTTPServiceUnavailable)
                 raise kind(text=str(error)) from None
@@ -148,7 +135,6 @@ class MailGateway:
         result = {"address": binding.address, "session": self.origin + PREFIX + "/session", "ticket": token}
         if self.billing:
             result["billing"] = True
-            result["inboundBudget"] = self.meter_inbound
         return result
 
     def find_binding(self, subject):

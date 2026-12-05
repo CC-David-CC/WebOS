@@ -199,7 +199,7 @@ def main():
     for name in ("policy", "subject_mailboxes"):
         path = "deploy/mailcraft/" + name + ".py"
         (out / "packages" / ("mailcraft_policy.py" if name == "policy" else name + ".py")).write_bytes(git(".", "show", "HEAD:" + path))
-    for module in ('access_policy', 'mail_control', 'mail_billing'):
+    for module in ('access_policy', 'configure_relay', 'mail_control', 'mail_billing', 'mail_recovery', 'mail_transport'):
         data = git('.', 'show', f'HEAD:deploy/mailcraft/{module}.py')
         (out / 'packages' / f'{module}.py').write_bytes(data)
     mail_gateway = git('.', 'show', 'HEAD:deploy/mailcraft/sso_gateway.py')

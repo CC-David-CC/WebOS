@@ -44,22 +44,6 @@ def queue_identity(body):
         raise BillingError('No authorized WebOS message matches this queue entry.',403) from error
 
 
-def ingress_identity(body, port):
-    try:
-        context = body['context']
-        if (context['stage']!='data' or context['server']['port']!=port or context.get('sasl') is not None
-                or context['protocol']['version']!=1):
-            raise ValueError
-        envelope = body['envelope']
-        sender = envelope['from']['address']
-        recipients = [entry['address'] for entry in envelope['to']]
-        if not isinstance(sender,str) or not 1<=len(recipients)<=100 or any(not isinstance(row,str) for row in recipients):
-            raise ValueError
-        return queue_reference(context),sender,recipients
-    except (KeyError,TypeError,ValueError) as error:
-        raise BillingError('No eligible outside mail delivery matches this queue entry.',403) from error
-
-
 def delivery_observation(kind, info, evidence, relay_host):
     queue,recipient,code = (info.get(field) for field in ('queueId','to','code'))
     if type(queue) is not int or not 0<queue<2**64 or not isinstance(recipient,str):
@@ -99,7 +83,7 @@ def delivery_observations(body, relay_host):
                 yield observation
 
 
-def transport_app(billing, hook_token, signature_key, relay_host, *, inbound_port=None):
+def transport_app(billing, hook_token, signature_key, relay_host):
     if len(hook_token)<32 or not hook_token.isascii() or len(signature_key)<32:
         raise ValueError('Use independent credentials for the private Stalwart hook and delivery webhook.')
     relay_host = relay_host.lower()
@@ -122,20 +106,6 @@ def transport_app(billing, hook_token, signature_key, relay_host, *, inbound_por
                 'message':'The message has no matching WebOS delivery approval.'}})
         return web.json_response({'action':'accept'})
 
-    async def inbound(request):
-        authenticate_hook(request)
-        try:
-            entry = ingress_identity(parse_json(await request.read()),inbound_port)
-            if not await asyncio.to_thread(billing.admit_inbound,*entry):
-                return web.json_response({'action':'reject','response':{'status':452,
-                    'message':'Outside mail is temporarily unavailable for a recipient.'}})
-        except (BillingError,OSError) as error:
-            if isinstance(error,OSError) or error.status==503:
-                raise web.HTTPServiceUnavailable() from None
-            return web.json_response({'action':'reject','response':{'status':550,
-                'message':'Outside mail is unavailable for a recipient.'}})
-        return web.json_response({'action':'accept'})
-
     async def events(request):
         supplied = request.headers.getall('X-Signature',[])
         if len(supplied)!=1 or not supplied[0].isascii():
@@ -154,10 +124,6 @@ def transport_app(billing, hook_token, signature_key, relay_host, *, inbound_por
     app = web.Application(client_max_size=80*1024*1024)
     app.router.add_post('/queue',queue)
     app.router.add_post('/events',events)
-    if inbound_port is not None:
-        if type(inbound_port) is not int or not 1<=inbound_port<=65535:
-            raise ValueError('Choose the outside SMTP listener port.')
-        app.router.add_post('/inbound',inbound)
     return app
 
 
@@ -167,8 +133,7 @@ def attach_transport(parent, billing, settings, relay_host):
     port = settings['port']
     if type(port) is not int or not 1024<=port<=65535:
         raise ValueError('Choose a loopback port for Stalwart delivery observations.')
-    private = transport_app(billing,settings['queueToken'],settings['eventSignature'].encode('ascii'),relay_host,
-                            inbound_port=settings.get('inboundPort'))
+    private = transport_app(billing,settings['queueToken'],settings['eventSignature'].encode('ascii'),relay_host)
     history = TraceReplay(Path(settings['traceDirectory']),settings['traceOwnerUid'],billing,relay_host)
 
     async def replay_trace():

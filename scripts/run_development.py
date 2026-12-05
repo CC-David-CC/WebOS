@@ -644,8 +644,7 @@ async def create_application(public_root, private_root, origin, *, account_trans
                 from mail_billing import MailBilling
                 mail_billing = MailBilling(mail_control,mail_worker_service,mail_control.provision_key)
                 mail_observer = json.loads(binding_file.with_name('mail-delivery-observer').read_bytes())
-            mail = MailGateway(origin,binding_file,relay_sessions(accounts),control=mail_control,billing=mail_billing,
-                               meter_inbound=mail_observer is not None and mail_observer.get('inboundPort') is not None)
+            mail = MailGateway(origin,binding_file,relay_sessions(accounts),control=mail_control,billing=mail_billing)
         management = None
         if postgres_management_service:
             from webos_accounts.postgres_management import PostgresAccountManagement

@@ -169,14 +169,6 @@ class MailControl:
         }
         return addresses, {}, "mailbox" in grants and "send_local" in grants, "mailbox" in grants and "send_external" in grants
 
-    def inbound_directory(self):
-        with self.transaction(write=False) as db:
-            _,installed,_,_,_ = self.inventory(db)
-            if self.read_policy()!=recipient_policy(installed):
-                raise OSError('Installed mail routes are waiting for reconciliation')
-            owners = dict(db.execute('SELECT account_id,subject FROM am_mail_binding'))
-        return {box.destination:owners.get(box.account_id) for box in installed if box.allows('receive_external')}
-
     def install(self, db, *, excluding=None, force=False):
         roles, previous, desired, claims, identity_updates = self.inventory(db, excluding=excluding)
         if not force and not identity_updates and all(

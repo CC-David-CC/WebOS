@@ -16,7 +16,7 @@ from aiohttp.test_utils import TestClient, TestServer
 from mail_billing import MailBilling
 from mail_recovery import RetryTrace, TraceReplay
 from mail_transport import transport_app
-from sso_gateway import MailGateway
+from sso_gateway import Denied, MailGateway
 
 ORIGIN = 'https://ksu.codes'
 PREFIX = '/api/mailcraft/jmap'
@@ -148,6 +148,14 @@ class BilledMailTests(IsolatedAsyncioTestCase):
             self.assertEqual(response.status,200,await response.text())
             return await response.json()
 
+    async def test_receiving_has_no_billing_settings_or_sponsor_payer(self):
+        principal = SimpleNamespace(sub=ACTOR,sid='fixture',deadline=10**10,kind='registered')
+        for request in ({'operation':'inbound-settings'},
+                        {'operation':'inbound-budget','cap':1,'sponsorship':str(uuid4())}):
+            with self.assertRaises(Denied):
+                self.gateway.issue(principal, {'resource':'mailcraft',**request})
+        self.assertEqual(self.billing.jobs,{})
+
     async def test_mixed_alias_group_quote_actual_submission_and_replay(self):
         headers = self.headers()
         draft = message('alias@ksu.codes','outside@relay.example','pair@ksu.codes','one@ksu.codes',
@@ -205,8 +213,8 @@ class DeliveryObserverTests(IsolatedAsyncioTestCase):
         self.hook_token = 'queue-token-for-local-testing-only'
         self.signature_key = b'independent-test-webhook-signing-key'
         billing = SimpleNamespace(bind_queue=lambda *item:self.queues.append(item),
-                                  observe_queue=lambda *item:self.events.append(item),admit_inbound=lambda *_:False)
-        app = transport_app(billing,self.hook_token,self.signature_key,'relay.example.net',inbound_port=25)
+                                  observe_queue=lambda *item:self.events.append(item))
+        app = transport_app(billing,self.hook_token,self.signature_key,'relay.example.net')
         self.client = TestClient(TestServer(app))
         await self.client.start_server()
         self.addAsyncCleanup(self.client.close)
@@ -241,17 +249,10 @@ class DeliveryObserverTests(IsolatedAsyncioTestCase):
             self.assertEqual(response.status,204)
         self.assertEqual(self.events,[(str(queue),recipient,'relay-rejected','stalwart:3')])
 
-    async def test_inbound_hook_requires_unauthenticated_smtp(self):
-        data = {'context':{'stage':'data','server':{'port':25},'protocol':{'version':1},'queue':{'id':'1a3'}},
-                'envelope':{'from':{'address':'outside@relay.example.net'},'to':[{'address':'inbox@ksu.codes'}]}}
-        async with self.client.post('/inbound',json=data) as response:
-            self.assertEqual(response.status,403)
-        authorization = {'Authorization':'Bearer '+self.hook_token}
-        async with self.client.post('/inbound',json=data,headers=authorization) as response:
-            self.assertEqual((await response.json())['response']['status'],452)
-        data['context']['sasl'] = {'login':'outside@relay.example.net'}
-        async with self.client.post('/inbound',json=data,headers=authorization) as response:
-            self.assertEqual((await response.json())['response']['status'],550)
+    async def test_incoming_messages_have_no_billing_hook(self):
+        async with self.client.post('/inbound', json={}) as response:
+            self.assertEqual(response.status, 404)
+        self.assertEqual(self.events, [])
 
 
 class DeliveryTraceTests(TestCase):
