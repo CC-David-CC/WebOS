@@ -55,32 +55,33 @@
   overflow-wrap: anywhere;
 }
 
-.binary-studio-resident-repairs {
+:is(.binary-studio-resident-repairs,.binary-studio-vacant-checks) {
   width: min(36rem, calc(100vw - 2rem));
   max-height: 85dvh;
   box-sizing: border-box;
   overflow: auto;
   overflow-wrap: anywhere;
 }
-.binary-studio-resident-repairs form,
-.binary-studio-resident-repairs .repair-field {
+:is(.binary-studio-resident-repairs,.binary-studio-vacant-checks) form,
+.binary-studio-resident-repairs .repair-field,
+.binary-studio-vacant-checks .vacant-field {
   display: grid;
   gap: .35rem;
 }
-.binary-studio-resident-repairs form {
+:is(.binary-studio-resident-repairs,.binary-studio-vacant-checks) form {
   gap: .65rem;
   margin-block: .6rem;
 }
-.binary-studio-resident-repairs :is(input,select,textarea) {
+:is(.binary-studio-resident-repairs,.binary-studio-vacant-checks) :is(input,select,textarea) {
   box-sizing: border-box;
   width: 100%;
   min-width: 0;
   font: inherit;
 }
-.binary-studio-resident-repairs article {
+:is(.binary-studio-resident-repairs,.binary-studio-vacant-checks) article {
   margin-block: .75rem;
   padding: .65rem;
   border: 1px solid currentColor;
 }
-.binary-studio-resident-repairs article h3 { margin-block-start: 0; }
-.binary-studio-resident-repairs article p { white-space: pre-wrap; }
+:is(.binary-studio-resident-repairs,.binary-studio-vacant-checks) article :is(h3,h4) { margin-block-start: 0; }
+:is(.binary-studio-resident-repairs,.binary-studio-vacant-checks) article p { white-space: pre-wrap; }
