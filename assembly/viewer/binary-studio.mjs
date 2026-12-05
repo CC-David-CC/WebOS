@@ -225,6 +225,11 @@ export function mountBinaryStudio(host, {name, extension, openExtensions, import
     await navigator.clipboard?.writeText(revision).catch(() => {});
   }
 
+  if (appProjects && showProjectReference) {
+    view.savedProjectReference = () => initialized && !pending && !paused && !signal.aborted &&
+      bridge.project_identity() === project && !bridge.project_dirty() ? binding?.acceptedRevision ?? null : null;
+  }
+
   function acceptDiscard(all = false) {
     const dirty = all && bridge?.workspace_dirty ? bridge.workspace_dirty() : bridge?.project_dirty();
     return !dirty ||
