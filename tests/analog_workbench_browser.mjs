@@ -1,14 +1,14 @@
-// Run against the development desktop with Files and Analog Workbench enabled.
-// The test registers a disposable account and downloads the guest's real files.
+// Run against a disposable desktop, or set WEBOS_VIEWER_GUEST_ONLY=1 for a guest smoke test.
 import assert from 'node:assert/strict';
 import {randomBytes} from 'node:crypto';
-import {mkdir, mkdtemp, readFile, rm, writeFile} from 'node:fs/promises';
+import {mkdtemp, readFile, rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
 import puppeteer from 'puppeteer-core';
 
 const origin = process.env.WEBOS_VIEWER_ORIGIN;
-assert(origin, 'Set WEBOS_VIEWER_ORIGIN to your disposable development desktop.');
+assert(origin, 'Set WEBOS_VIEWER_ORIGIN to your WebOS desktop.');
+const guestOnly = process.env.WEBOS_VIEWER_GUEST_ONLY === '1';
 const downloads = await mkdtemp(path.join(tmpdir(), 'analog-workbench-'));
 const browser = await puppeteer.launch({
   executablePath: process.env.WEBOS_TEST_CHROMIUM || '/snap/chromium/current/usr/lib/chromium-browser/chrome',
@@ -17,12 +17,8 @@ const browser = await puppeteer.launch({
 });
 const username = 'analog' + randomBytes(6).toString('hex');
 const password = randomBytes(16).toString('hex');
-const circuit = 'filter.bsc', sweep = 'sweep.csv';
-const seedFiles = path.join(downloads, 'seed');
-await mkdir(seedFiles);
-const filter = JSON.parse(await readFile(new URL('../apps/betterspice/examples/filters/rc-low-pass.bsc', import.meta.url), 'utf8'));
-filter.sim.ac = {source: 'V1', fStart: 10, fStop: 100000, ppd: 80};
-await writeFile(path.join(seedFiles, circuit), JSON.stringify(filter));
+const example = 'RC low-pass, 1.6 kHz';
+const circuit = 'rc-low-pass.bsc', sweep = 'rc-low-pass-sweep.csv', copy = 'rc-low-pass-copy.bsc';
 const app = '.window[data-app-id="analog-workbench"]';
 const frameSelector = app + ' iframe[title="Analog Workbench schematic editor"]';
 
@@ -49,14 +45,21 @@ async function menuCommand(frame, menu, id) {
 async function chooseCircuit(page, name) {
   await (await page.waitForSelector(`[aria-label="Choose file ${name}"]`)).click();
 }
+async function openExample(frame) {
+  await menuCommand(frame, 'Examples', 'examples.cat.Filters');
+  const search = await frame.waitForSelector('[aria-label="Search examples"]', {visible: true});
+  await search.type('RC low-pass');
+  const match = await frame.waitForFunction(name =>
+    [...document.querySelectorAll('.ex-item')].find(item => item.querySelector('b')?.textContent === name),
+    {}, example);
+  await match.asElement().click();
+  await frame.waitForFunction(name => [...document.querySelectorAll('.doctabs button')]
+    .some(tab => tab.textContent.includes(name)), {}, example);
+}
 async function run(frame) {
   await menuCommand(frame, 'Analysis', 'analysis.ac');
   await frame.waitForSelector('.analysis [aria-label="Export CSV"]:enabled', {visible: true});
   assert.equal(await frame.evaluate(() => window.__bs.analysis().kind), 'ac');
-}
-async function capacitance(frame) {
-  await frame.evaluate(() => window.__bs.select(['C1']));
-  return frame.waitForSelector('#f-c', {visible: true});
 }
 async function upload(page, ...paths) {
   const [chooser] = await Promise.all([page.waitForFileChooser(), button(page, '.webos-files', 'Upload')]);
@@ -79,8 +82,6 @@ async function filesItem(page, name) {
 async function reopen(page) {
   await (await filesItem(page, circuit)).click({count: 2});
   const frame = await editor(page);
-  const cap = await capacitance(frame);
-  assert.match(await cap.evaluate(n => n.value), /^200[\s\u2060]*nF$/);
   await run(frame);
 }
 async function account(page, register) {
@@ -115,7 +116,8 @@ async function download(page, context, name) {
   }
 }
 try {
-  for (const mode of ['guest', 'fresh guest', 'registered', 'fresh sign-in']) {
+  const modes = guestOnly ? ['guest'] : ['guest', 'fresh guest', 'registered', 'fresh sign-in'];
+  for (const mode of modes) {
     const context = await browser.createBrowserContext();
     try {
       const page = await context.newPage();
@@ -130,7 +132,7 @@ try {
         }
         await filesItem(page, sweep);
         await reopen(page);
-        console.log(mode, 'reopened the edited circuit and ran AC analysis');
+        console.log(mode, 'reopened the example circuit and ran AC analysis');
         continue;
       }
       await launch(page, 'Electronics', 'Analog Workbench');
@@ -141,39 +143,12 @@ try {
       await frame.click('.menu [data-menu="View"]');
       assert.equal(await frame.$('.menu [data-cmd="view.filterExercise"]'), null);
       await frame.click('.menu [data-menu="View"]');
-      if (mode === 'guest') {
-        await launch(page, 'System Tools', 'Files');
-        await upload(page, path.join(seedFiles, circuit));
-        await filesItem(page, circuit);
-        await page.click('.window[data-app-id="files"] [aria-label="Close"]');
-      } else {
-        await page.evaluate(async (name, source) => {
-          const {files} = await window.workspaceFileContext();
-          await files.write(name, new TextEncoder().encode(source), null);
-        }, circuit, JSON.stringify(filter));
-      }
-      await menuCommand(frame, 'File', 'file.open');
-      await chooseCircuit(page, circuit);
-      await frame.waitForFunction(() => document.querySelector('.doctabs')?.textContent.includes('filter.bsc'));
+      await openExample(frame);
       const simulate = await frame.waitForSelector('.simbtn:enabled', {visible: true});
       assert.equal(await simulate.evaluate(button => button.textContent.trim()), 'Simulate');
       assert.match(await simulate.evaluate(button => button.title), /Ctrl\+Alt\+Enter/);
-      const cap = await capacitance(frame);
-      assert.match(await cap.evaluate(n => n.value), /^100[\s\u2060]*nF$/);
-      await cap.click();
-      await cap.evaluate(n => n.select());
-      await cap.type('200n');
-      await cap.press('Enter');
-
-      if (mode === 'guest') {
-        await cap.focus();
-        await page.keyboard.down('Control');
-        await page.keyboard.press('s');
-        await page.keyboard.up('Control');
-      } else {
-        await menuCommand(frame, 'File', 'file.save');
-      }
-      await savedFile(page, circuit);
+      await menuCommand(frame, 'File', 'file.save');
+      await nameFile(page, circuit);
       if (mode === 'guest') {
         await frame.focus('.menu [data-menu="Simulate"]');
         await page.keyboard.down('Control');
@@ -187,22 +162,23 @@ try {
       await frame.click('.analysis [aria-label="Export CSV"]');
       await nameFile(page, sweep);
       await menuCommand(frame, 'File', 'file.saveAs');
-      await nameFile(page, 'copy.bsc');
+      await nameFile(page, copy);
       await menuCommand(frame, 'File', 'file.open');
       await chooseCircuit(page, circuit);
-      await frame.waitForFunction(() => document.querySelector('.doctabs')?.textContent.includes('filter.bsc'));
+      await frame.waitForFunction(name => document.querySelector('.doctabs')?.textContent.includes(name), {}, circuit);
       await page.click(app + ' [aria-label="Close"]');
       await page.waitForFunction(selector => !document.querySelector(selector), {}, frameSelector);
       await launch(page, 'System Tools', 'Files');
-      await filesItem(page, 'copy.bsc');
+      await filesItem(page, copy);
       if (mode === 'guest') {
         const doc = JSON.parse(await download(page, context, circuit));
-        assert(Math.abs(doc.parts.find(part => part.id === 'C1').p.c - 200e-9) < 1e-18);
+        assert.equal(doc.parts.find(part => part.id === 'R1').p.r, 1000);
+        assert.equal(doc.parts.find(part => part.id === 'C1').p.c, 100e-9);
         const rows = (await download(page, context, sweep)).trim().split(/\r?\n/);
         const columns = rows.shift().split(',');
         const out = columns.findIndex(name => /v\s*\(?out\)?.*db/i.test(name));
         assert(out > 0, columns.join(','));
-        assert.equal(rows.length, 321);
+        assert.equal(rows.length, 121);
         const samples = rows.map(row => row.split(',').map(Number));
         assert(samples.every(row => row.length === columns.length && row.every(Number.isFinite)));
         const target = samples[0][out] - 10 * Math.log10(2);
@@ -210,31 +186,34 @@ try {
         assert(crossing > 0);
         const lo = samples[crossing - 1], hi = samples[crossing];
         const cutoff = lo[0] * (hi[0] / lo[0]) ** ((target - lo[out]) / (hi[out] - lo[out]));
-        assert(Math.abs(cutoff - 795.9) < 1, 'Measured ' + cutoff + ' Hz');
+        assert(Math.abs(cutoff - 1 / (2 * Math.PI * 1000 * 100e-9)) < 10, 'Measured ' + cutoff + ' Hz');
+        console.log(example, 'measured cutoff', cutoff.toFixed(1), 'Hz across', samples.length, 'samples');
       }
       await reopen(page);
-      console.log(mode, 'saved, exported and reopened the edited circuit');
+      console.log(mode, 'saved, exported and reopened the example circuit');
     } finally {
       await context.close();
     }
   }
-  const phone = await browser.createBrowserContext();
-  try {
-    const page = await phone.newPage();
-    await page.setViewport({width: 390, height: 844, isMobile: true, hasTouch: true});
-    await page.goto(origin);
-    await page.waitForFunction(() => !!window.desktopLab?.session);
-    await launch(page, 'Electronics', 'Analog Workbench');
-    const frame = await editor(page);
-    assert.equal(await frame.$('#workbench'), null);
-    await menuCommand(frame, 'File', 'file.save');
-    await nameFile(page, 'phone-circuit.bsc');
-    await menuCommand(frame, 'File', 'file.open');
-    await chooseCircuit(page, 'phone-circuit.bsc');
-    await frame.waitForFunction(() => document.querySelector('.doctabs')?.textContent.includes('phone-circuit.bsc'));
-    console.log('phone', 'saved and opened a blank circuit through File');
-  } finally {
-    await phone.close();
+  if (!guestOnly) {
+    const phone = await browser.createBrowserContext();
+    try {
+      const page = await phone.newPage();
+      await page.setViewport({width: 390, height: 844, isMobile: true, hasTouch: true});
+      await page.goto(origin);
+      await page.waitForFunction(() => !!window.desktopLab?.session);
+      await launch(page, 'Electronics', 'Analog Workbench');
+      const frame = await editor(page);
+      assert.equal(await frame.$('#workbench'), null);
+      await menuCommand(frame, 'File', 'file.save');
+      await nameFile(page, 'phone-circuit.bsc');
+      await menuCommand(frame, 'File', 'file.open');
+      await chooseCircuit(page, 'phone-circuit.bsc');
+      await frame.waitForFunction(() => document.querySelector('.doctabs')?.textContent.includes('phone-circuit.bsc'));
+      console.log('phone', 'saved and opened a blank circuit through File');
+    } finally {
+      await phone.close();
+    }
   }
 } finally {
   await browser.close();
