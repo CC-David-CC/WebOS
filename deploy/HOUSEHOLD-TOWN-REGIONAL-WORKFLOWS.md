@@ -144,6 +144,23 @@ Use a single product, one store business day, USD and zero tax. Each worker sign
 
 The aisle 4 and endcap displays may carry the same barcode. A scan at lane 2 then proves a sale from the store. A verified aisle or endcap balance additionally requires a recorded source location or a subsequent physical count. For workflow 81, attach the recorded shelf source to the sale and return so that the 8 and 2 balances are independently reproducible.
 
+## EarthCraft site handoffs
+
+EarthCraft qualification begins at **91** and has its own tally. All three workflows below are planned. Start with the existing Turnover job whose Field Service visit links to a Property Management unit and whose manager-approved PDF is saved in Files. [Turnover walkthrough](TURNOVER-WORKFLOW.md)
+
+| # | Workflow | People and starting points | Evidence required |
+| --- | --- | --- | --- |
+| 91 | Open a turnover job from its site on the globe | Property manager and technicians. EarthCraft, Property Management, Field Service, Turnover and Files. Builds on 18. | Prove saved coordinates, grouped work, an exact property and visit link, an exact approved PDF link, and access changing when a visit is reassigned. |
+| 92 | Open a freezer service visit and its equipment history | Buymart Marietta manager and assigned technician. EarthCraft, Field Service and Asset Register. Builds on 23. | Open the assigned freezer visit from the store pin. Follow its equipment reference to the same freezer serial, signed work, parts used and next service date. |
+| 93 | Open the store's indoor stock locations | Buymart stocker and receiver. EarthCraft and Inventory. Builds on 82 and 84. | From the Buymart Marietta pin, open that store's saved indoor Inventory view. Follow the receiving dock, aisle 4 and bin B7 to the relevant stock record. |
+
+### Workflow 91 rehearsal
+
+1. Open the existing linked property, visit and report. Verify that the property's own location record can persist latitude and longitude. If the site has only an address, have an authorized manager place its pin once, then reopen the property and verify the saved coordinates. Keep sites awaiting coordinates visible in a list.
+2. In a selected business, draw one pin per saved site. Show three visits to one site together under its pin, alongside the site name, upcoming visits and available reports. Give the manager two sites in scope and a technician one assigned visit. Verify each person's list and pins reflect their access.
+3. Check record-ID navigation before qualifying the map. **Open property**, **Open visit** and **Open report** must go directly to the selected property or unit, Field Service visit, or approved Files PDF. Verify the property and visit identifiers and the PDF's saved revision or digest. EarthCraft displays the sites and links. The originating apps keep the records and enforce their access rules.
+4. Sign in as the manager on the desktop and open the approved PDF from the pin. Sign in as the technician on a phone-sized desktop and open their exact visit from the same site's pin. Reassign the visit and verify the former technician loses the visit from the map and is refused at the saved destination. Confirm the new assignee opens the same visit and the manager can still reach the original report.
+
 ## Recording a result
 
 Use the original row's people and acceptance criteria. Record what each person did in the normal desktop, what survived a fresh sign-in, and the source records that reconcile the outcome. For a wallet payment, keep the principal, actual fee, full debit and all parties' deltas under one reference. For an outside-currency exchange, keep the native proceeds and fee. Verify retry behavior where an action can create money movements, stock or duplicate work. Test authorization at the server for scoped or addressed records. Keep test identities, private evidence and original files outside published repositories.
