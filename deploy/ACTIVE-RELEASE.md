@@ -1,5 +1,9 @@
 # Active ksu.codes release
 
+## Include supplier prices on Inventory order sheets
+
+Inventory includes agreed unit prices, line totals and the currency in supplier order exports. A quoted line with ten sacks at EUR 12.00 exported as EUR 120.00. The live browser reproduced the same CSV and print sheet as rehearsal. Existing unpriced order lists keep their original columns. All 665 native Inventory tests passed. [Deployed WebOS revision](https://github.com/CC-David-CC/WebOS/commit/658a759a7b8dabe4127c3e6b0780d37692b1ece7) · [Inventory source](https://github.com/CC-David-CC/inventory/commit/fe0628665b81744cf3e662dcb28d751ee46fbbaa)
+
 ## Apply CodiCoin receipts to invoices
 
 Open a saved Invoicing book, choose **CodiCoin settlements**, and review the Ledger transfer reference. The receiving account chooses the invoice, the CC principal to apply, and the agreed amount in the invoice currency. The settlement clears that portion of the balance. The receipt identifies the payer and shows the fee on the original transfer. Bookkeepers record the consideration in Accounting using the verified receipt and their chosen journal account. Bank and cash exports continue to show conventional receipts.
