@@ -306,6 +306,7 @@ for (const id of browserProjects) {
     ...(['accounting','records','crm','hiring'].includes(id) ? {'business-books.mjs':'assembly/viewer/business-books.mjs',
       'businesses.mjs':'apps/account-management/businesses.mjs','business-books.css':'assembly/viewer/business-books.css'} : {}),
     ...(manifest.teamProjects === true ? {'team-projects.mjs':'assembly/viewer/team-projects.mjs'} : {}),
+    ...(['accounting','property-management','field-service'].includes(id) ? {'branch-workspace.mjs':'assembly/viewer/branch-workspace.mjs'} : {}),
     'index.mjs':'apps/'+id+'/webos/index.mjs','app.json':'apps/'+id+'/webos/app.json',
     'binary-studio.mjs':'assembly/viewer/binary-studio.mjs','workspace.css':'assembly/viewer/binary-studio.css',
     ...(names.has('native.html') ? {'project-frame-storage.js':'assembly/viewer/project-frame-storage.js'} : {}),

@@ -78,7 +78,7 @@ export function createAppProjectStore({resource, name, maxBytes}) {
   };
 }
 
-export function mountBinaryStudio(host, {name, extension, openExtensions, imports, projectImportLabel = 'Import', mime = 'application/octet-stream', openInNewWindow, multipleProjects = false, fileExport, sourceArchive, savedProjectCommand, projectStore, scopedStorage = false, browserSession = false, nativeURL = "./native/index.html?webos", saveExtensions = [extension]}) {
+export function mountBinaryStudio(host, {name, extension, openExtensions, imports, projectImportLabel = 'Import', mime = 'application/octet-stream', openInNewWindow, multipleProjects = false, fileExport, sourceArchive, savedProjectCommand, projectStore, branchApp, scopedStorage = false, browserSession = false, nativeURL = "./native/index.html?webos", saveExtensions = [extension]}) {
   const session = host.session();
   const owner = host.storage.workspaceOwner();
   const appProjects = session.public.kind === 'registered' ? projectStore : null;
@@ -658,14 +658,45 @@ export function mountBinaryStudio(host, {name, extension, openExtensions, import
   })();
   ready.catch(error => { if (!signal.aborted) notify(error?.message || String(error)); });
 
+  const inspect = () => ({
+    path:binding?.path ?? null, acceptedRevision:binding?.acceptedRevision ?? null, dirty:initialized && bridge.project_dirty(),
+    ...(binding?.id ? {project:binding.id, title:binding.title} : {}),
+  });
+  if (branchApp && appProjects) {
+    ready.then(async () => {
+      const {installBranchWorkspace} = await import('./branch-workspace.mjs');
+      await installBranchWorkspace({app:branchApp, context, signal, toolbar:tools, inspect, projectStore:appProjects,
+        openCopy:async (title, data) => {
+          check();
+          if (pending || paused) throw Error('Wait for the current project operation.');
+          pending = Promise.resolve().then(async () => {
+            if (!await acceptDiscard()) return false;
+            check();
+            if (!await bridge.open_project(title, data)) throw Error(name + ' could not open this branch project.');
+            check();
+            project = bridge.project_identity();
+            setBinding(null);
+            notify('Opened branch copy of ' + title);
+            focusEditor();
+            return true;
+          });
+          controls();
+          try { return await pending; }
+          finally { pending = null; controls(); }
+        },
+      });
+    }).catch(error => {
+      if (!signal.aborted && error.name !== 'AbortError' && ![403,404].includes(error.status)) {
+        console.warn('Branch workspace unavailable.', error.message);
+      }
+    });
+  }
+
   return {
     element,
     ready,
     focus:focusEditor,
-    inspect:() => ({
-      path:binding?.path ?? null, acceptedRevision:binding?.acceptedRevision ?? null, dirty:initialized && bridge.project_dirty(),
-      ...(binding?.id ? {project:binding.id, title:binding.title} : {}),
-    }),
+    inspect,
     ...(imports ? {async importData(fileName, data) {
       check();
       if (!initialized || pending) throw Error('Wait for the current project operation.');
