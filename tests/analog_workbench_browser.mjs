@@ -44,7 +44,7 @@ async function editor(page) {
 }
 async function menuCommand(frame, menu, id) {
   await frame.click(`.menu [data-menu="${menu}"]`);
-  await frame.click(`.menu [data-cmd="${id}"]`);
+  await (await frame.waitForSelector(`.menu [data-cmd="${id}"]`, {visible: true})).click();
 }
 async function chooseCircuit(page, name) {
   await (await page.waitForSelector(`[aria-label="Choose file ${name}"]`)).click();
