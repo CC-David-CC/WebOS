@@ -10,6 +10,8 @@ The November 24, 2026 source catalog documented 143 app repositories and eight p
 
 [App-by-app qualification goal](deploy/APP-QUALIFICATION.md)
 
+[Household, town, regional and Buymart retail qualification](deploy/HOUSEHOLD-TOWN-REGIONAL-WORKFLOWS.md)
+
 ## Earlier release notes
 
 **Weather integration checkpoint.** [Weather and Weather Maps sources, GitHub queue and resume checkpoint](migration/WEATHER-APPS.md).

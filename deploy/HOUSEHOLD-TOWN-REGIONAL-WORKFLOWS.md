@@ -99,6 +99,45 @@ Town Clerk has a dedicated source repository for workflows 25 and 28. Follow a r
 | 65–72 | Treasury, financing and settlement | Wallet ownership and signer, invoice installments, disputed lines, outside exchange receipts, custody balances, loans, distributions and reconciliation. |
 | 73–80 | Working across owners and closing the books | Matched trade documents, intercompany eliminations, bookkeeper replacement, forecasts, reproducible reporting basis, period close, corrections and public accounts. |
 
+## Buymart retail qualification
+
+The household, town and regional tally is **35 of 80 passed in rehearsal**, with workflow 30 the latest pass. Buymart has its own tally starting at **81**. All ten retail workflows below are planned. Each uses the same Buymart location and merchandise identity where the story continues across apps. Pickup, shipping, and concurrent claims on the last unit have separate acceptance checks.
+
+| # | Store workflow | People and starting points | Evidence required |
+| --- | --- | --- | --- |
+| 81 | Run one SKU through a full store day | Manager, buyer, receiver, stocker, cashier, self-checkout shopper, returns clerk, bookkeeper and next manager. Inventory, Point of Sale, Invoicing and Accounting. | Carry one item through ordering, partial receipt, shelf placement, sales, one refund, shelf refill and close. The next manager recovers the exact balances below. The buyer opens that same item's sales and outstanding order when deciding whether to buy more. |
+| 82 | Set up the store and its merchandise | Manager, stocker and cashier. Account Management, Inventory and Point of Sale. Builds on 3, 4 and 58. | Save one product bought by the case and sold by the unit. Its supplier pack, unit barcode, shelf price, B7 bin, aisle 4 shelf and endcap share the same product identity. A stocker locates it from the saved item. Scanning the barcode charges the shelf price. When both displays carry that barcode, exact display balances come from a recorded source or a physical count. |
+| 83 | Order, receive and pay the supplier | Buyer, supplier, receiver and bookkeeper. Inventory, Invoicing and Accounting. Builds on 42, 49 and 73. | The supplier confirms the same purchase order the receiver opens. One accepted case adds 12 units and supports a $24 bill. The other case stays due until a later receipt or an explicit cancellation. Match the bill and payment to accepted goods, including any later delivery or cancellation, and recover the balance from fresh sign-ins. |
+| 84 | Refill the shelf and decide what to reorder | Stocker and buyer. Inventory and Point of Sale. Builds on 50 and 51. | An empty aisle 4 shelf with stock in B7 produces a refill. A signed movement from B7 to aisle 4 changes each location balance and preserves the store total. A separate low-stock state prompts a buying decision using sales, physical on-hand stock and the open purchase order. Preserve the calculation and the buyer's decision. |
+| 85 | Run staffed and attended self-checkout | Cashier, shopper and attendant. Point of Sale, Inventory and a test card processor. Builds on 46. | Complete a staffed basket and a self-checkout basket. The shopper requests an item removal and an attendant approves it. Apply a promotion and verify the receipt price. A declined payment leaves the basket recoverable with no completed sale or stock deduction. Lose the receipt after a separate successful payment and recover one receipt, one captured charge and one stock deduction. |
+| 86 | Compete for the last unit | Store shopper and online pickup customer. Point of Sale, Inventory and the connected order path. Builds on 47 and 53. | Race a store checkout and a pickup reservation for one available unit. Only one claims it. The unsuccessful claim has no captured payment. Reopen both outcomes and trace their availability to the same unit and store balance. |
+| 87 | Pick, stage and hand off a pickup order | Pickup customer, picker and pickup clerk. Connected order path and Inventory. Builds on 47 and 53. | Pick, stage and hand off against one saved reservation. The picker and clerk open the same order, the customer recovers the pickup status, and retrying pickup preserves one stock issue. Cancel a separate staged pickup, return the unit to sellable stock, and verify that the reservation releases. |
+| 88 | Ship an order and recover the delivery record | Online customer, picker, shipper and receiving customer. Connected order path, Inventory and Fleet. Builds on 47 and 53. | Reserve, pick and stage the same stock item, then record dispatch and delivery against the original order. Retrying the dispatch preserves one shipment and one stock issue. Verify that canceling a different order before dispatch releases its reservation and that the customer can recover the correct status. |
+| 89 | Process returns, damage and shrink | Returns clerk, stocker, cashier and online shopper. Point of Sale, Inventory and the connected order path. Builds on 45, 46, 50 and 79. | Refund a single line from its original receipt. Put an unopened item back on sale. Send a damaged return to quarantine and record a separate count correction for shrink. Recover the reason, actor, quantities and original receipt. The next cashier and online shopper see the resulting sellable balance. |
+| 90 | Close the day and open the next | Cashiers, closing manager, bookkeeper and next manager. Point of Sale, Inventory, Invoicing and Accounting. Builds on 46 and 72. | Count each drawer against its own opening float, reconcile card totals against processor records, and sign the reason for a shortage. A separate manager opens the next business day and recovers the correct stock by location, remaining purchase quantities, supplier balance and prior signed close. |
+
+### Workflow 81 rehearsal
+
+Use a single product, one store business day, USD and zero tax. Each worker signs in separately in the normal desktop and opens the accepted record from the previous worker. Preserve the product and barcode, store and location keys, purchase order and receipt, stock movements, sale and refund receipts, card processor reference, drawer close and supplier bill. The test card processor must supply the approval and capture evidence. The current Point of Sale guide describes manual tender recording and logging payments from an external terminal. [Point of Sale guide](../apps/point-of-sale/README.md) · [Card tender description](../apps/point-of-sale/STORE_LISTING.md)
+
+1. Start with zero units and order two cases of 12 at $2 per unit. Receive one case, leaving the other case open. Record eight units on the aisle 4 shelf and four in bin B7.
+2. Sell two units for $5 each in cash at the staffed register. Sell one unit for $5 by card at self-checkout. Record the aisle 4 shelf as the source for both sales. Lose the self-checkout receipt after payment and retry the original checkout. Compare the processor, sale and stock receipts to confirm that each posted once.
+3. Refund one unopened cash item from the original receipt, pay $5 back in cash, and return the unit to the aisle 4 shelf. The stocker then moves two units from B7 to that shelf.
+4. Close the business day and sign in as the next manager. Reopen the purchase order and supplier bill, both sales and the line refund, the processor payment, the drawer close and the location counts. Have the buyer use the reopened sales, 10 units in stock and 12 due to record the next buying decision.
+
+| Next-manager check | Expected result |
+| --- | --- |
+| Aisle 4 shelf | 8 units |
+| Bin B7 | 2 units |
+| Total on hand | 10 units |
+| Original purchase order still due | 12 units |
+| Net sales | $10 |
+| Cash added to the drawer, excluding opening float | $5 |
+| Card payments | $5 from one captured payment |
+| Supplier bill for the accepted case | $24 outstanding |
+
+The aisle 4 and endcap displays may carry the same barcode. A scan at lane 2 then proves a sale from the store. A verified aisle or endcap balance additionally requires a recorded source location or a subsequent physical count. For workflow 81, attach the recorded shelf source to the sale and return so that the 8 and 2 balances are independently reproducible.
+
 ## Recording a result
 
 Use the original row's people and acceptance criteria. Record what each person did in the normal desktop, what survived a fresh sign-in, and the source records that reconcile the outcome. For a wallet payment, keep the principal, actual fee, full debit and all parties' deltas under one reference. For an outside-currency exchange, keep the native proceeds and fee. Verify retry behavior where an action can create money movements, stock or duplicate work. Test authorization at the server for scoped or addressed records. Keep test identities, private evidence and original files outside published repositories.
