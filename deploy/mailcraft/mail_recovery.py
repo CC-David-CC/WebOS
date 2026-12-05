@@ -1,5 +1,8 @@
 """Replay authoritative events from the dedicated Stalwart delivery tracer."""
+from collections import Counter, deque
+from dataclasses import dataclass, field
 from hashlib import sha256
+from ipaddress import ip_address
 import json
 import os
 import re
@@ -11,39 +14,180 @@ from mail_transport import DELIVERY_EVENTS, delivery_observation
 TRACE_NAME = re.compile(r'webos-ledger\.\d{4}-\d{2}-\d{2}')
 HEADER = re.compile(r'\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ [A-Z]+ [^()\r\n]+ \(([-a-z.]+)\) ')
 STRING = r'"(?:[^"\\\x00-\x1f]|\\(?:["\\rnt]|x[0-9a-f]{2}))*"'
-FIELD = re.compile(r'([a-zA-Z]+) = ('+STRING+r'|\[(?:'+STRING+r'(?:, '+STRING+
-                   r')*)?\]|[0-9]+(?:ms)?|\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ|\(null\))(?:, |$)')
+ATOM = r'(?:'+STRING+r'|[a-zA-Z0-9.:+/%-]+|\(null\))'
+ARRAY = r'\[(?:'+ATOM+r'(?:, '+ATOM+r')*)?\]'
+NESTED = r'[A-Za-z][A-Za-z0-9 :/-]+ \([-a-z.]+\) \{ [a-zA-Z]+ = '+ATOM+r'(?:, [a-zA-Z]+ = '+ATOM+r')* \}'
+FIELD = re.compile(r'([a-zA-Z]+) = ('+STRING+'|'+ARRAY+'|'+NESTED+'|'+ATOM+r')(?:, |$)')
 ESCAPE = re.compile(r'\\(?:["\\rnt]|x[0-9a-f]{2})')
 READ_LIMIT = 128*1024
-TRACE_FIELDS = {'queueId','queueName','to','hostname','code','reason'}
+TRACE_FIELDS = {'queueId','queueName','to','hostname','code','reason','domain','ip','remoteIp','details','total'}
+TRACE_BOUNDARIES = {'server.startup','server.shutdown','telemetry.log-error'}
+RETRY_TRACE_EVENTS = (
+    'queue.authenticated-message-queued',
+    'delivery.attempt-start','delivery.attempt-end','delivery.domain-delivery-start',
+    'delivery.ip-lookup','delivery.connect','delivery.connect-error','delivery.rcpt-to-failed',
+    'delivery.dsn-perm-fail','delivery.completed','server.startup','server.shutdown','telemetry.log-error',
+)
+TRACE_EVENTS = frozenset((*DELIVERY_EVENTS,*RETRY_TRACE_EVENTS))
 
 
-def observation_from_line(raw, relay_host):
+def trace_event(raw):
     try:
         line = raw.decode('utf-8').rstrip('\n')
     except UnicodeDecodeError:
         return None
     start = HEADER.match(line)
-    if not start or start[1] not in DELIVERY_EVENTS:
+    if not start or start[1] not in TRACE_EVENTS:
         return None
     position = start.end()
     fields = {}
     while position<len(line):
         item = FIELD.match(line,position)
         if not item:
-            return None
+            return start[1],None
         key,value = item[1],item[2]
         if key in TRACE_FIELDS:
             if key in fields:
-                return None
+                return start[1],None
             if value.startswith('"'):
                 value = json.loads(ESCAPE.sub(lambda match: '\\u00'+match[0][2:]
                                               if match[0].startswith('\\x') else match[0],value))
+            elif value.startswith('['):
+                if key=='to':
+                    try:
+                        value = json.loads(value)
+                    except json.JSONDecodeError:
+                        return start[1],None
+                elif key=='ip':
+                    value = value[1:-1].split(', ') if len(value)>2 else []
             elif value.isdecimal() and len(value)<=20:
                 value = int(value)
             fields[key] = value
         position = item.end()
-    return delivery_observation(start[1],fields,'stalwart-file:'+sha256(raw).hexdigest(),relay_host)
+    return start[1],fields
+
+
+@dataclass
+class DomainConnection:
+    candidates: Counter | None = None
+    refused: Counter = field(default_factory=Counter)
+
+
+@dataclass
+class RetryHistory:
+    recipients: set
+    failed_attempts: Counter = field(default_factory=Counter)
+    other_activity: set = field(default_factory=set)
+    attempt: dict | None = None
+    connections: dict = field(default_factory=dict)
+    terminal: dict = field(default_factory=dict)
+    complete: bool = False
+
+
+def recipient_domain(address):
+    return address.rpartition('@')[2].lower()
+
+
+def endpoint_ips(items):
+    if not isinstance(items,list) or not items:
+        return None
+    try:
+        return Counter(str(ip_address(item)) for item in items)
+    except ValueError:
+        return None
+
+
+class RetryTrace:
+    """Require positive failures for every known relay address in every recorded attempt."""
+    def __init__(self, relay_host):
+        self.relay_host = relay_host
+        self.histories = {}
+
+    def observe(self, kind, fields):
+        if kind in TRACE_BOUNDARIES or fields is None:
+            self.histories.clear()
+            return []
+        queue = fields.get('queueId')
+        if type(queue) is not int or not 0<queue<2**64:
+            return []
+        recipient = fields.get('to')
+        if kind=='queue.authenticated-message-queued' and isinstance(recipient,list):
+            self.histories[queue] = RetryHistory({value.lower() for value in recipient if isinstance(value,str)})
+            return []
+        history = self.histories.get(queue)
+        if not history:
+            return []
+        if kind=='delivery.completed':
+            history.complete = True
+        if fields.get('queueName')!='remote':
+            if history.complete and history.attempt is None:
+                self.histories.pop(queue,None)
+            return []
+        if kind=='delivery.attempt-start':
+            if history.attempt is not None or not isinstance(recipient,list):
+                self.histories.pop(queue,None)
+            else:
+                history.attempt = {address.lower():recipient_domain(address) for address in recipient
+                                   if isinstance(address,str) and address.lower() in history.recipients}
+                history.connections = {}
+            return []
+        if history.attempt is None:
+            return []
+        domain = fields.get('domain')
+        if kind in ('delivery.rcpt-to','delivery.rcpt-to-rejected','delivery.rcpt-to-failed','delivery.delivered'):
+            if isinstance(recipient,str):
+                history.other_activity.add(recipient_domain(recipient))
+        elif kind=='delivery.domain-delivery-start' and domain:
+            if domain in history.connections:
+                history.other_activity.add(domain)
+            else:
+                history.connections[domain] = DomainConnection()
+        elif kind=='delivery.connect' and domain:
+            history.other_activity.add(domain)
+        elif kind in ('delivery.ip-lookup','delivery.connect-error') and domain in history.connections:
+            connection = history.connections[domain]
+            if fields.get('hostname')!=self.relay_host:
+                history.other_activity.add(domain)
+            elif kind=='delivery.ip-lookup':
+                candidates = endpoint_ips(fields.get('ip'))
+                if not candidates or connection.candidates:
+                    history.other_activity.add(domain)
+                else:
+                    connection.candidates = candidates
+            else:
+                refused = endpoint_ips([fields.get('remoteIp')])
+                if refused:
+                    connection.refused.update(refused)
+                else:
+                    history.other_activity.add(domain)
+        elif kind=='delivery.dsn-perm-fail' and isinstance(recipient,str):
+            retries = fields.get('total')
+            details = fields.get('details')
+            if (type(retries) is int and retries>0 and isinstance(details,str) and
+                    fields.get('hostname')==self.relay_host and details.startswith('Connection failed: ')):
+                history.terminal[recipient.lower()] = retries
+        elif kind=='delivery.attempt-end':
+            return self._close_attempt(queue,history)
+        return []
+
+    def _close_attempt(self, queue, history):
+        release = []
+        for recipient,domain in history.attempt.items():
+            connection = history.connections.get(domain)
+            if domain in history.other_activity:
+                continue
+            if connection is not None:
+                if connection.candidates and connection.candidates==connection.refused:
+                    history.failed_attempts[recipient] += 1
+                else:
+                    history.other_activity.add(domain)
+            elif history.terminal.get(recipient)==history.failed_attempts[recipient] and history.failed_attempts[recipient]>0:
+                release.append((str(queue),recipient))
+        history.attempt = None
+        history.terminal.clear()
+        if history.complete:
+            self.histories.pop(queue,None)
+        return release
 
 
 class TraceReplay:
@@ -55,6 +199,8 @@ class TraceReplay:
         self.billing = billing
         self.relay_host = relay_host.lower()
         self.offsets = {}
+        self.retries = RetryTrace(self.relay_host)
+        self.pending_releases = deque()
         descriptor = self._open_directory()
         os.close(descriptor)
 
@@ -72,9 +218,12 @@ class TraceReplay:
         return descriptor
 
     def replay(self):
+        self._release_finished_retries()
         directory = self._open_directory()
         try:
             names = sorted(name for name in os.listdir(directory) if TRACE_NAME.fullmatch(name))
+            if self.offsets.keys()-set(names):
+                self.retries.histories.clear()
             self.offsets = {name:self.offsets[name] for name in names if name in self.offsets}
             for name in names:
                 try:
@@ -93,6 +242,8 @@ class TraceReplay:
         identity = (info.st_dev,info.st_ino)
         last,offset = self.offsets.get(name,(None,0))
         if last!=identity or offset>info.st_size:
+            if last is not None:
+                self.retries.histories.clear()
             offset = 0
         source.seek(offset)
         for _ in range(4096):
@@ -101,7 +252,21 @@ class TraceReplay:
                 raise OSError('The Stalwart trace entry exceeds the configured record size.')
             if not raw.endswith(b'\n'):
                 break
-            observation = observation_from_line(raw,self.relay_host)
-            if observation:
-                self.billing.observe_queue(*observation)
+            event = trace_event(raw)
+            if event:
+                kind,fields = event
+                evidence = 'stalwart-file:'+sha256(raw).hexdigest()
+                if fields is not None and kind in DELIVERY_EVENTS:
+                    observation = delivery_observation(kind,fields,evidence,self.relay_host)
+                    if observation:
+                        self.billing.observe_queue(*observation)
+                for queue,recipient in self.retries.observe(kind,fields):
+                    self.pending_releases.append((queue,recipient,evidence))
             self.offsets[name] = identity,source.tell()
+            self._release_finished_retries()
+
+    def _release_finished_retries(self):
+        while self.pending_releases:
+            queue,recipient,evidence = self.pending_releases[0]
+            self.billing.observe_queue(queue,recipient,'rejected-before-relay',evidence)
+            self.pending_releases.popleft()

@@ -14,7 +14,7 @@ from aiohttp import web
 from aiohttp.test_utils import TestClient, TestServer
 
 from mail_billing import MailBilling
-from mail_recovery import TraceReplay
+from mail_recovery import RetryTrace, TraceReplay
 from mail_transport import transport_app
 from sso_gateway import MailGateway
 
@@ -255,6 +255,32 @@ class DeliveryObserverTests(IsolatedAsyncioTestCase):
 
 
 class DeliveryTraceTests(TestCase):
+    def test_retry_release_requires_each_resolved_address_and_a_closed_attempt(self):
+        queue = 4421
+        destination = 'receiver@outside.example'
+        domain = 'outside.example'
+        relay = 'relay.example.net'
+        ips = ['192.0.2.10','2001:db8::10']
+        info = {'queueId':queue,'queueName':'remote'}
+        for complete,interrupted in ((True,False),(False,False),(True,True)):
+            with self.subTest(complete=complete,interrupted=interrupted):
+                retry = RetryTrace(relay)
+                retry.observe('queue.authenticated-message-queued',info|{'to':[destination]})
+                retry.observe('delivery.attempt-start',info|{'to':[destination]})
+                retry.observe('delivery.domain-delivery-start',info|{'domain':domain})
+                retry.observe('delivery.ip-lookup',info|{'domain':domain,'hostname':relay,'ip':ips})
+                retry.observe('delivery.connect-error',info|{'domain':domain,'hostname':relay,'remoteIp':ips[0]})
+                if complete:
+                    retry.observe('delivery.connect-error',info|{'domain':domain,'hostname':relay,'remoteIp':ips[1]})
+                retry.observe('delivery.attempt-end',info)
+                if interrupted:
+                    retry.observe('telemetry.log-error',{})
+                retry.observe('delivery.attempt-start',info|{'to':[destination]})
+                retry.observe('delivery.dsn-perm-fail',info|{'to':destination,'total':1,'hostname':relay,
+                              'details':'Connection failed: I/O error: Connection refused'})
+                self.assertEqual(retry.observe('delivery.attempt-end',info),
+                                 [(str(queue),destination)] if complete and not interrupted else [])
+
     def test_replays_complete_trusted_records_and_skips_forged_reply_details(self):
         trace = ('2026-12-05T12:46:00Z INFO SMTP RCPT TO rejected (delivery.rcpt-to-rejected) '
                  'queueId = 4421, queueName = "remote", from = "sender@ksu.codes", size = 203, '
