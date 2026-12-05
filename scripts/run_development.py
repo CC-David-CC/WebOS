@@ -904,6 +904,9 @@ async def create_application(public_root, private_root, origin, *, account_trans
                 csp = csp.replace("connect-src 'self'", "connect-src 'self' blob: data:")
                 if name.startswith('assets/desktop/apps/scene-viewer/'):
                     csp += "; font-src 'self' data:"
+            if name == 'pcbcraft/index.html':
+                # glTF embedded connector textures are decoded from local blobs.
+                csp = csp.replace("connect-src 'self'", "connect-src 'self' blob:")
             if name == 'bimcraft/index.html':
                 # The pinned edition needs one inline import map. Executable startup scripts are external files.
                 csp = csp.replace("script-src 'self'", "script-src 'self' 'sha256-n0xCAsgiOktMvZb6iSMbMZc5kgHwbm52ubgEHp8geRE='")
