@@ -713,6 +713,17 @@ export function mountBinaryStudio(host, {name, extension, openExtensions, import
     ready,
     focus:focusEditor,
     inspect,
+    ...(appProjects && showProjectReference ? {async refreshSavedProject(id, expectedRevision) {
+      check();
+      const current = inspect();
+      if (!initialized || pending || current.project !== id || current.dirty) {
+        throw Error('Reopen the saved project to see the accepted change.');
+      }
+      pending = Promise.resolve().then(() => loadProject(id, expectedRevision));
+      controls();
+      try { await pending; }
+      finally { pending = null; controls(); }
+    }} : {}),
     ...(imports ? {async importData(fileName, data) {
       check();
       if (!initialized || pending) throw Error('Wait for the current project operation.');
