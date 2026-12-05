@@ -155,6 +155,9 @@ try {
       await menuCommand(frame, 'File', 'file.open');
       await chooseCircuit(page, circuit);
       await frame.waitForFunction(() => document.querySelector('.doctabs')?.textContent.includes('filter.bsc'));
+      const simulate = await frame.waitForSelector('.simbtn:enabled', {visible: true});
+      assert.equal(await simulate.evaluate(button => button.textContent.trim()), 'Simulate');
+      assert.match(await simulate.evaluate(button => button.title), /Ctrl\+Alt\+Enter/);
       const cap = await capacitance(frame);
       assert.match(await cap.evaluate(n => n.value), /^100[\s\u2060]*nF$/);
       await cap.click();
