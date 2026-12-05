@@ -315,6 +315,7 @@ for (const id of browserProjects) {
       'public-works.mjs':'assembly/viewer/public-works.mjs',
     } : {}),
     ...(['records','childcare','inventory'].includes(id) ? {'community-programs.mjs':'assembly/viewer/community-programs.mjs'} : {}),
+    ...(['field-service','inventory'].includes(id) ? {'van-stock.mjs':'assembly/viewer/van-stock.mjs'} : {}),
     ...(['help-desk','shifts','fleet'].includes(id) ? {'emergency-relief.mjs':'assembly/viewer/emergency-relief.mjs'} : {}),
     ...(['hiring','contracts','asset-register','shifts'].includes(id) ? {'staff-placement.mjs':'assembly/viewer/staff-placement.mjs'} : {}),
     ...(id === 'accounting' ? {'public-budget.mjs':'apps/accounting/webos/public-budget.mjs'} : {}),
