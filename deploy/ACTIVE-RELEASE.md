@@ -1,5 +1,11 @@
 # Active ksu.codes release
 
+## Service sponsorships
+
+Open **Account Management → Sponsorships** to offer a capped agreement from a regular wallet for a four-hour renewal, an eligible company opening statement, or both. The beneficiary accepts the offer and selects the renewal payer. If the selected sponsor cannot pay, the charge pauses until an authorized payer is available. The beneficiary can choose self-payment. Ledger identifies both parties on the receipt and returns a reversal to the original wallet.
+
+The funded rehearsal posted a 200 CC renewal and a 1 CC company opening statement. The beneficiary's trial balance stayed intact, a retry kept one renewal receipt, and a second funded sponsor could not charge the same period. The live test offered, accepted and ended an agreement at 411 × 724 and 1280 × 850. Both account statements matched before and after. Activation preserved 808 earlier Ledger receipts and the public four-hour signup term with a 24-hour recovery period. [Deployed WebOS revision](https://github.com/CC-David-CC/WebOS/commit/b52dfa9051e07c3d40aa0ef5dadd35f5a7217fb2) · [Viewer manifest](https://ksu.codes/viewer-release.json)
+
 ## Save an accepted invoice in Files
 
 In **Records → Document exchange**, accept the delivery and choose **Save to My files** beside its original. Choose a folder. A repeat save keeps the same file revision when the bytes match. If another document occupies that name, Records leaves it in place and asks for a different folder. Both parties can reopen the delivery receipt, which identifies the sender’s original and the buyer’s acknowledged project revision.
