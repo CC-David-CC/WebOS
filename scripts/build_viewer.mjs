@@ -402,7 +402,7 @@ if (flags['--turnover'] !== undefined) {
   if (flags['--turnover'] !== 'enabled') throw Error('Use --turnover enabled to package Turnover.');
   const component = 'apps/turnover';
   const files = [];
-  const sources = ['index.mjs','queue.mjs','report.mjs','move-in.mjs','style.css','package-lock.json',
+  const sources = ['index.mjs','queue.mjs','report.mjs','move-in.mjs','cleaning.mjs','style.css','package-lock.json',
     'node_modules/pdfmake/build/pdfmake.min.js','node_modules/pdfmake/build/vfs_fonts.js',
     'node_modules/pdfmake/LICENSE'];
   for (const name of sources) {
