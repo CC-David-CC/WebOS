@@ -314,6 +314,7 @@ for (const id of browserProjects) {
       'utility-metering.mjs':'assembly/viewer/utility-metering.mjs',
       'public-works.mjs':'assembly/viewer/public-works.mjs',
     } : {}),
+    ...(['records','childcare','inventory'].includes(id) ? {'community-programs.mjs':'assembly/viewer/community-programs.mjs'} : {}),
     ...(id === 'accounting' ? {'public-budget.mjs':'apps/accounting/webos/public-budget.mjs'} : {}),
     ...(id === 'property-management' ? {'assessments.mjs':'apps/property-management/webos/assessments.mjs'} : {}),
     ...(['accounting','property-management','field-service'].includes(id) ? {'branch-workspace.mjs':'assembly/viewer/branch-workspace.mjs'} : {}),
