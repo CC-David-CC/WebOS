@@ -5,6 +5,16 @@
       "url": "https://github.com/CC-David-CC/Turnover.git",
       "objectFormat": "sha256",
       "commit": "7c84d949f1d31315ac82c07c289fc64ff8314bed180ac4c2ffbbee18cc3c0467"
+    },
+    "apps/scene-viewer": {
+      "url": "https://github.com/CC-David-CC/scene-viewer.git",
+      "objectFormat": "sha256",
+      "commit": "78c066181a883a49894ad624376ba87903ca1f7c10a2b5163cb5227c799d8c0f"
+    },
+    "apps/splat-studio": {
+      "url": "https://github.com/CC-David-CC/splat-studio.git",
+      "objectFormat": "sha256",
+      "commit": "7622eb659b9176031f797ea150960e309322ef68aab907c661bb6f5d31864057"
     }
   }
 }

@@ -16,3 +16,5 @@ artifacts/*
 
 # Independent checkout materialized from component-sources.json.
 /apps/turnover/
+/apps/scene-viewer/
+/apps/splat-studio/

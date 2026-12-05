@@ -4,7 +4,7 @@
 import {textRecovery} from './text-recovery.mjs';
 import {wordcraftRecovery} from './wordcraft-recovery.mjs';
 import {pdfcraftRecovery} from './pdfcraft-recovery.mjs';
-import {accountFileApp,accountFileOpenChoices,isFpgaSource,isMcraftPackage,isProjectJson,isTextCraftSource} from './file-associations.mjs';
+import {accountFileApp,accountFileOpenChoices,isPly,isFpgaSource,isMcraftPackage,isProjectJson,isTextCraftSource} from './file-associations.mjs';
 
 const restoredOfficeApps = new Set(['document-editor','spreadsheet','data-explorer']);
 const mirrorFileEditors = new Set([
@@ -12,7 +12,7 @@ const mirrorFileEditors = new Set([
   'notebook', 'image-editor', 'svg-editor', 'excalidraw', 'diagrams-net', 'replicad', 'embroidery-studio',
   'stitch-converter', 'arduino-simulator', 'digital-logic', 'circuitjs', 'electronics-design', 'kiri-moto', 'mesh-tool'
 ]);
-const appSpecificFileOpeners = new Set(['analog-workbench','bimcraft','accounting','expenses','invoicing','contracts','help-desk','crm','inventory','time-tracking','point-of-sale','cap-table','field-service','legal-case-management','childcare','property-management','asset-register','fleet','shifts','hiring','workspace-wiki','surveys','records','honeydew','stitch-converter','firecraft','pixelcraft','lemon-studio','chromaforge','procraft','oxybrush','humanmotioncraft','align','mixstudio','retake','suhina','pro-wave','earthcraft','picasso-suite','lovecraft','freedawm','oxiguitar','circuit-lab','pico-simulator','esp32sim','riscv-rust','projectcraft','metriccraft','gcode-preview','opencadstudio','sewing-pattern-drafter','prosecraft','chiralcraft','fashioncraft','clothcraft','fontcraft','diacraft']);
+const appSpecificFileOpeners = new Set(['analog-workbench','scene-viewer','splat-studio','robot-workbench','bimcraft','accounting','expenses','invoicing','contracts','help-desk','crm','inventory','time-tracking','point-of-sale','cap-table','field-service','legal-case-management','childcare','property-management','asset-register','fleet','shifts','hiring','workspace-wiki','surveys','records','honeydew','stitch-converter','firecraft','pixelcraft','lemon-studio','chromaforge','procraft','oxybrush','humanmotioncraft','align','mixstudio','retake','suhina','pro-wave','earthcraft','picasso-suite','lovecraft','freedawm','oxiguitar','circuit-lab','pico-simulator','esp32sim','riscv-rust','projectcraft','metriccraft','gcode-preview','opencadstudio','sewing-pattern-drafter','prosecraft','chiralcraft','fashioncraft','clothcraft','fontcraft','diacraft']);
 
 function gridCell(args, write) {
   return args && typeof args === 'object' && !Array.isArray(args) &&
@@ -89,12 +89,23 @@ export function mountAccountApp(mount, host, kind, officeRecovery = null, appAge
           return !!host.desktop.activateAccountFile({path: file.path, owner: context.owner}, 'text');
         }
         const target = accountFileApp(file.path, kind);
-        if (/[.]doc$/i.test(file.path) || isProjectJson(file.path) || isFpgaSource(file.path) || isMcraftPackage(file.path) || appSpecificFileOpeners.has(target) || restoredOfficeApps.has(target)) return false;
+        if (/[.]doc$/i.test(file.path) || isPly(file.path) || isProjectJson(file.path) || isFpgaSource(file.path) || isMcraftPackage(file.path) || appSpecificFileOpeners.has(target) || restoredOfficeApps.has(target)) return false;
       }
       return !!host.desktop.activateAccountFile({path: file.path, owner: context.owner});
     };
     const appAvailable = id => host.desktop.appAvailable?.(id) ?? window.CODI_VIEWER_PROFILE?.apps.includes(id);
-    const openChoices = path => accountFileOpenChoices(path).filter(app=>appAvailable(app.id));
+    const openChoices = (path, data) => accountFileOpenChoices(path, data).filter(app=>appAvailable(app.id));
+    const resolveOpenChoices = async item => {
+      if (!isPly(item.path)) return openChoices(item.path);
+      const file = await context.files.read(item.path, {signal:host.signal});
+      if (!valid()) throw new DOMException('Account view closed.', 'AbortError');
+      if (item.sha256 !== file.sha256 || (item.acceptedRevision && item.acceptedRevision !== file.acceptedRevision)) {
+        throw Error('This file changed. Select it again before opening.');
+      }
+      const choices = openChoices(item.path, file.data);
+      if (!choices.length) throw Error('No installed viewer supports this PLY format.');
+      return choices;
+    };
     const activateBeforeRead = async file => {
       if (activateFile(file)) return true;
       if (guest || !mirrorFileEditors.has(accountFileApp(file.path, kind))) return false;
@@ -119,12 +130,16 @@ export function mountAccountApp(mount, host, kind, officeRecovery = null, appAge
       if (!valid()) throw new DOMException('Account view closed.', 'AbortError');
       // A second Files instance may have opened it while this read waited.
       if (file.openWith===undefined && activateFile(file)) return {status: 'activated'};
-      if (file.openWith!==undefined && (kind!=='files' || !openChoices(file.path).some(app=>app.id===file.openWith))) {
+      if (file.openWith!==undefined && (kind!=='files' || !openChoices(file.path, file.data).some(app=>app.id===file.openWith))) {
         throw Error('That app is unavailable for this file.');
       }
       let target = file.openWith ?? accountFileApp(file.path,kind,file.data);
       if (window.CODI_VIEWER_PROFILE?.accountCanaries?.includes(target) && !appAvailable(target)) {
         throw Error('This app preview is unavailable for your account. Use Download to keep a copy.');
+      }
+      if (isPly(file.path) && target === 'text') throw Error('No installed viewer supports this PLY format.');
+      if (['scene-viewer','splat-studio','robot-workbench'].includes(target) && !appAvailable(target)) {
+        throw Error('The app for this file is unavailable. Use Download to keep a copy.');
       }
       if (target === 'bimcraft' && !window.CODI_VIEWER_PROFILE?.apps.includes(target)) target = 'text';
       if (!file.openWith && target === 'clothcraft' && !window.CODI_VIEWER_PROFILE?.apps.includes(target) &&
@@ -166,7 +181,7 @@ export function mountAccountApp(mount, host, kind, officeRecovery = null, appAge
     };
     view = mount({instanceId, sessionId, resource, files: context.files, authority, authorize,
       ...(kind === 'files' ? {
-        openChoices,
+        openChoices, resolveOpenChoices,
         openConflictMirror: !guest && host.storage.mirrorFileContext ? async () => {
           const mirror = await host.storage.mirrorFileContext();
           if (!valid() || !context.valid() || !mirror.valid() || mirror.owner !== context.owner) {

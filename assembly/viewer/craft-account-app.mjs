@@ -220,6 +220,43 @@ export function mountCraftAccount(host, {app, name, extension, recovery, deviceI
     return {outcome:'destination', path:projectPath((folder === '/' ? '' : folder.slice(1) + '/') + filename + suffix)};
   }
 
+  async function exportAssembly({name: suggested, bytes}) {
+    if (!loaded || !valid() || dialog) return;
+    const controller = new AbortController();
+    dialog = controller;
+    const {signal} = controller;
+    try {
+      check();
+      if (typeof suggested !== 'string' || suggested.length > 255 || !/^[^/\\\x00-\x1f]+[.]glb$/i.test(suggested) ||
+          !(bytes instanceof ArrayBuffer) || bytes.byteLength < 20 || bytes.byteLength > MAX_BYTES) {
+        throw Error('PCBCraft did not send a supported GLB export.');
+      }
+      const header = new DataView(bytes);
+      if (header.getUint32(0,true) !== 0x46546c67 || header.getUint32(4,true) !== 2 ||
+          header.getUint32(8,true) !== bytes.byteLength) throw Error('PCBCraft sent an invalid GLB export.');
+      const folder = await pickFile({foldersOnly:true, signal});
+      check();
+      if (signal.aborted || folder === null) return;
+      if (typeof folder !== 'string' || !folder.startsWith('/')) throw Error('Choose a folder in Files.');
+      const input = await host.ui.prompt('File name', {title:'Save PCBCraft assembly',value:suggested,confirmLabel:'Save',signal});
+      check();
+      if (signal.aborted || input === null) return;
+      const fileName = input.trim();
+      if (!fileName || fileName.includes('/') || fileName === '.' || fileName === '..') throw Error('Enter one GLB name.');
+      const suffix = fileName.toLowerCase().endsWith('.glb') ? '' : '.glb';
+      const path = craftProjectPath((folder === '/' ? '' : folder.slice(1)+'/') + fileName + suffix, '.glb');
+      const file = new Blob([bytes], {type:'model/gltf-binary'});
+      const receipt = await context.files.write(path,file,null,{signal});
+      check();
+      if (!/^[a-f0-9]{64}$/.test(receipt.sha256)) throw Error('Files did not confirm the GLB export.');
+      host.ui.feedback('Saved '+path+' to Files.');
+    } catch (error) {
+      if (valid() && !signal.aborted) host.ui.feedback(error.message);
+    } finally {
+      if (dialog === controller) dialog = null;
+    }
+  }
+
   async function chooseArtwork(signal) {
     const picked = await pickFile({extensions:artworkExtensions, signal});
     check();
@@ -308,6 +345,7 @@ export function mountCraftAccount(host, {app, name, extension, recovery, deviceI
     storage = createCraftStorage({name, extension, legacyExtensions, files:context.files, operations:host.documentOperations, valid});
     native = connectCraftAccount(frame, {
       app, name, url, signal:abort.signal, originalStore, accountOpenTimeoutMs, onSave:packet => void save(packet), onDialog:handleDialog,
+      onAssemblyExport:app === 'pcbcraft' ? packet => void exportAssembly(packet) : undefined,
       onLocalFile:deviceImport ? launchLocal : undefined,
       onProjectState(packet) {
         drafts?.receive(packet);

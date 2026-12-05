@@ -428,3 +428,21 @@ test('Files keeps stitch artwork and machine patterns with their converter', () 
   assert.deepEqual(accountFileOpenChoices('Sail.stitch.svg').map(app => app.id), ['stitch-converter', 'svg-editor']);
   assert.deepEqual(accountFileOpenChoices('Sail.svg').map(app => app.id), ['svg-editor', 'stitch-converter']);
 });
+
+test('Files opens 3D models and projects while restricting splat choices to Gaussian PLY', () => {
+  assert.equal(accountFileApp('Board.GLB','files'),'scene-viewer');
+  assert.equal(accountFileApp('Board.gltf','files'),'scene-viewer');
+  assert.deepEqual(accountFileOpenChoices('Board.GLB').map(app=>app.id),['scene-viewer','robot-workbench']);
+  assert.equal(accountFileApp('Room.ssproj','files'),'splat-studio');
+  assert.equal(accountFileApp('Board.robotbench','files'),'robot-workbench');
+  const header = fields => new TextEncoder().encode([
+    'ply','format binary_little_endian 1.0','element vertex 1',
+    ...fields.map(name=>'property float '+name),'end_header',''
+  ].join('\n'));
+  const ordinary = header(['x','y','z']);
+  const gaussian = header(['x','y','z','opacity','scale_0','scale_1','scale_2','rot_0','rot_1','rot_2','rot_3','f_dc_0','f_dc_1','f_dc_2']);
+  assert.equal(accountFileApp('Room.ply','files',gaussian),'scene-viewer');
+  assert.deepEqual(accountFileOpenChoices('Room.ply',gaussian).map(app=>app.id),['scene-viewer','splat-studio']);
+  assert.equal(accountFileApp('Mesh.ply','files',ordinary),'text');
+  assert.deepEqual(accountFileOpenChoices('Mesh.ply',ordinary),[]);
+});

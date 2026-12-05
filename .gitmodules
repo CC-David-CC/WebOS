@@ -673,3 +673,6 @@
 [submodule "apps/betterspice"]
 	path = apps/betterspice
 	url = https://github.com/CC-David-CC/BetterSPICE.git
+[submodule "robot-workbench"]
+	path = apps/robot-workbench
+	url = https://github.com/CC-David-CC/robot-workbench.git
