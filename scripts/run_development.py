@@ -232,8 +232,13 @@ def compute_gateway_type(directory, monitor, chat=None, mail=None, management=No
                     posting_delivery.notify(principal)
                 return result
             if resource == 'expenses' and expenses is not None:
-                result = expenses(self.store, principal, request)
-                if posting_delivery and request['operation'] in ('ledger-route', 'ledger-status'):
+                operation = request.get('operation')
+                if isinstance(operation, str) and operation.startswith('reimbursement-'):
+                    result = expenses(self.store, principal, request, transfers=bool(
+                        getattr(ledger, 'party_wallets', False) and getattr(ledger, 'transfers', False)))
+                else:
+                    result = expenses(self.store, principal, request)
+                if posting_delivery and operation in ('ledger-route', 'ledger-status', 'reimbursement-pay'):
                     posting_delivery.notify(principal)
                 return result
             if resource == 'childcare' and childcare is not None:
