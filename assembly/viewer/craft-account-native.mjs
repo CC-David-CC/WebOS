@@ -3,7 +3,7 @@ const originalRequestPattern = /^[1-9][0-9]{0,19}$/;
 const saveFields = ['ticket', 'documentId', 'revision', 'path'];
 
 /** Connect a Craft editor to its own account window in the classic Desktop. */
-export function connectCraftAccount(frame, {app, name, url, signal, originalStore, accountOpenTimeoutMs = 30_000, onSave, onDialog, onLocalFile, onCloseIntent, onProjectState, onUnavailable}) {
+export function connectCraftAccount(frame, {app, name, url, signal, originalStore, accountOpenTimeoutMs = 30_000, onSave, onDialog, onAssemblyExport, onLocalFile, onCloseIntent, onProjectState, onUnavailable}) {
   const prefix = app + ':account-';
   const desktop = frame.ownerDocument.defaultView;
   if (url.origin !== desktop.location.origin) throw Error(`${name} requires the desktop origin.`);
@@ -96,6 +96,7 @@ export function connectCraftAccount(frame, {app, name, url, signal, originalStor
     }
     if (kind === 'save') onSave(data);
     if (kind === 'dialog') onDialog?.(data);
+    if (kind === 'assembly-export' && app === 'pcbcraft') onAssemblyExport?.(data);
     if (kind === 'local-file') onLocalFile?.(data.file);
     if (kind === 'close-intent') onCloseIntent?.();
     if (kind === 'project-state') onProjectState?.(data);

@@ -69,8 +69,39 @@ function isPhotoCatalogBackup(data) {
   return /^[^\r\n]{1,64} library backup \(browser version\)\r?\n\r?\nlibrary\/ +the catalog \(catalog[.]snap \+ catalog[.]log\),/.test(prefix);
 }
 
+export const isPly = path => /[.]ply$/i.test(path);
+
+function isGaussianPly(data) {
+  const bytes = data instanceof ArrayBuffer ? new Uint8Array(data) : data;
+  if (!ArrayBuffer.isView(bytes)) return false;
+  const header = new TextDecoder().decode(new Uint8Array(bytes.buffer, bytes.byteOffset, Math.min(bytes.byteLength, 65536)));
+  const end = /^end_header\r?$/m.exec(header);
+  if (!header.startsWith('ply') || !end) return false;
+  const lines = header.slice(0, end.index).split(/\r?\n/);
+  if (lines[0] !== 'ply' || !lines.includes('format binary_little_endian 1.0')) return false;
+  const vertex = lines.findIndex(line => /^element vertex [0-9]+$/.test(line));
+  if (vertex < 0) return false;
+  const fields = new Set();
+  for (const line of lines.slice(vertex + 1)) {
+    if (line.startsWith('element ')) break;
+    const field = /^property (?:float|float32|double|float64) (\w+)$/.exec(line);
+    if (field) fields.add(field[1]);
+  }
+  return ['x','y','z','opacity','scale_0','scale_1','scale_2','rot_0','rot_1','rot_2','rot_3','f_dc_0','f_dc_1','f_dc_2']
+    .every(name => fields.has(name));
+}
+
+const sceneViewer = {id:'scene-viewer',label:'Scene Viewer'};
+const splatStudio = {id:'splat-studio',label:'Splat Studio'};
+const robotWorkbench = {id:'robot-workbench',label:'Robot Workbench'};
+
 /** Alternatives exposed by Files in their usual order. */
-export function accountFileOpenChoices(path) {
+export function accountFileOpenChoices(path, data) {
+  if (/[.]glb$/i.test(path)) return [sceneViewer, robotWorkbench];
+  if (/[.]gltf$/i.test(path)) return [sceneViewer, {id:'text',label:'Text Editor'}];
+  if (isPly(path) && (data === undefined || isGaussianPly(data))) return [sceneViewer, splatStudio];
+  if (/[.]ssproj$/i.test(path)) return [splatStudio];
+  if (/[.]robotbench$/i.test(path)) return [robotWorkbench];
   if (/[.]clothcraft[.]json$/i.test(path)) return [{id:'clothcraft',label:'ClothCraft'},{id:'fashioncraft',label:'FashionCraft'}];
   if (/[.]obj$/i.test(path)) return [{id:'text',label:'Text Editor'},{id:'fashioncraft',label:'FashionCraft avatar'}];
   if (/[.](diacraft|vsdx|odg)$/i.test(path)) return [{id:'diacraft',label:'DiaCraft'}];
@@ -95,6 +126,9 @@ export function accountFileOpenChoices(path) {
 
 export function accountFileApp(path, sourceApp, data) {
   if(sourceApp==='files'){
+    if (/[.](glb|gltf)$/i.test(path) || (isPly(path) && isGaussianPly(data))) return 'scene-viewer';
+    if (/[.]ssproj$/i.test(path)) return 'splat-studio';
+    if (/[.]robotbench$/i.test(path)) return 'robot-workbench';
     if (/[.]ifc$/i.test(path)) return 'bimcraft';
     if (path.toLowerCase().endsWith('.accountingbook')) return 'accounting';
     if (path.toLowerCase().endsWith('.expensebook')) return 'expenses';
