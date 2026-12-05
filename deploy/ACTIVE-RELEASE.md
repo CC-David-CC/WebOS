@@ -1,5 +1,11 @@
 # Active ksu.codes release
 
+## Apply CodiCoin receipts to invoices
+
+Open a saved Invoicing book, choose **CodiCoin settlements**, and review the Ledger transfer reference. The receiving account chooses the invoice, the CC principal to apply, and the agreed amount in the invoice currency. The settlement clears that portion of the balance. The receipt identifies the payer and shows the fee on the original transfer. Bookkeepers record the consideration in Accounting using the verified receipt and their chosen journal account. Bank and cash exports continue to show conventional receipts.
+
+The funded rehearsal cleared the €80 repair with 5,000 CC and one 10,000 CC fee. Both parties also reconciled four installments across three transfers. Visible Chromium on ksu.codes reopened the prior invoice at 411 × 724 and 1280 × 850 and exported the identical PDF. The settlement controls refused a reference with no authorized incoming transfer. The migration preserved 808 prior Ledger receipts. [Deployed WebOS revision](https://github.com/CC-David-CC/WebOS/commit/0a800d4cdfbae6e283a322d1747d490cec14755b) · [Invoicing source](https://github.com/CC-David-CC/invoicing/commit/a7b47c9ef651607d1939c2fd24e9d2b4d287facf)
+
 ## Share an editable Accounting book
 
 Records can deliver a saved Accounting book to an addressed recipient. The recipient can save the original in My files and open it in Accounting. On ksu.codes, a supplier sent a 16,338-byte book containing its issued €80 repair invoice. The recipient saved it at 411 × 724, repeated the save and recovered the same file revision. On a 1280 × 850 desktop, the recipient reopened the journal and exported the original bytes, including the invoice PDF. A third account received HTTP 403 for the saved reference. All 36 earlier document deliveries retained their receipts. [Deployed WebOS revision](https://github.com/CC-David-CC/WebOS/commit/22f2741874e4cffcc1976db29c170d07e54a0e2c) · [Records component](https://github.com/CC-David-CC/records/commit/47fee747f9038a7689e5abe685186bfe120dd5c4)
