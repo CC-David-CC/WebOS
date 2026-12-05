@@ -155,19 +155,21 @@ The aisle 4 and endcap displays may carry the same barcode. A scan at lane 2 the
 
 ## EarthCraft site handoffs
 
-EarthCraft qualification begins at **91** and has its own tally. All three workflows below are planned. Start with the existing Turnover job whose Field Service visit links to a Property Management unit and whose manager-approved PDF is saved in Files. [Turnover walkthrough](TURNOVER-WORKFLOW.md)
+The WebOS catalog lists EarthCraft as a live globe viewer with geographic annotations. Qualification for site handoffs begins at **91** and is **0 of 3**. Start with one existing Turnover job whose Field Service visit links to a Property Management unit and whose manager-approved PDF is saved in Files. [WebOS app catalog](../apps/CATALOG.md) · [Turnover walkthrough](TURNOVER-WORKFLOW.md)
 
 | # | Workflow | People and starting points | Evidence required |
 | --- | --- | --- | --- |
 | 91 | Open a turnover job from its site on the globe | Property manager and technicians. EarthCraft, Property Management, Field Service, Turnover and Files. Builds on 18. | Prove saved coordinates, grouped work, an exact property and visit link, an exact approved PDF link, and access changing when a visit is reassigned. |
-| 92 | Open a freezer service visit and its equipment history | Buymart Marietta manager and assigned technician. EarthCraft, Field Service and Asset Register. Builds on 23. | Open the assigned freezer visit from the store pin. Follow its equipment reference to the same freezer serial, signed work, parts used and next service date. |
-| 93 | Open the store's indoor stock locations | Buymart stocker and receiver. EarthCraft and Inventory. Builds on 82 and 84. | From the Buymart Marietta pin, open that store's saved indoor Inventory view. Follow the receiving dock, aisle 4 and bin B7 to the relevant stock record. |
+| 92 | Open a freezer service visit and its equipment history | Buymart Marietta manager and assigned technician. EarthCraft, Field Service and Asset Register. Extends the equipment service workflow proven in 23 to a store freezer. | Open the assigned freezer visit from the store pin. Follow its equipment reference to the same freezer serial, signed work, parts used and next service date. |
+| 93 | Open the store's indoor stock locations | Buymart stocker and receiver. EarthCraft and Inventory. Builds on 82, 84 and 92. | Use the same Buymart Marietta pin from 92 to open that store's saved indoor Inventory view. Follow the receiving dock, aisle 4 and bin B7 to the relevant stock record. |
 
 ### Workflow 91 rehearsal
 
+Check two prerequisites first. Confirm that coordinates can be saved on the source property location and survive a fresh sign-in. Confirm that WebOS can pass the exact property or unit ID, visit ID and approved PDF file and revision to the destination apps. A destination opened from a pin must display the selected record ready to use, without a manual search.
+
 1. Open the existing linked property, visit and report. Verify that the property's own location record can persist latitude and longitude. If the site has only an address, have an authorized manager place its pin once, then reopen the property and verify the saved coordinates. Keep sites awaiting coordinates visible in a list.
-2. In a selected business, draw one pin per saved site. Show three visits to one site together under its pin, alongside the site name, upcoming visits and available reports. Give the manager two sites in scope and a technician one assigned visit. Verify each person's list and pins reflect their access.
-3. Check record-ID navigation before qualifying the map. **Open property**, **Open visit** and **Open report** must go directly to the selected property or unit, Field Service visit, or approved Files PDF. Verify the property and visit identifiers and the PDF's saved revision or digest. EarthCraft displays the sites and links. The originating apps keep the records and enforce their access rules.
+2. In the selected business, draw one pin per site with saved coordinates. Show three visits to one site together under its pin, alongside the site name, upcoming visits and available reports. Give the manager two sites in scope and a technician one assigned visit. Verify each person's list, pins and pin contents reflect their own access.
+3. Match **Open property**, **Open visit** and **Open report** against the source records. Record the property and visit IDs and the PDF's saved revision or digest. EarthCraft displays the sites and links. The originating apps keep the records and enforce their access rules.
 4. Sign in as the manager on the desktop and open the approved PDF from the pin. Sign in as the technician on a phone-sized desktop and open their exact visit from the same site's pin. Reassign the visit and verify the former technician loses the visit from the map and is refused at the saved destination. Confirm the new assignee opens the same visit and the manager can still reach the original report.
 
 ## Recording a result
