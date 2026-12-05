@@ -713,7 +713,7 @@ export function mountBinaryStudio(host, {name, extension, openExtensions, import
     ready,
     focus:focusEditor,
     inspect,
-    ...(appProjects && showProjectReference ? {async refreshSavedProject(id, expectedRevision) {
+    ...(appProjects && (showProjectReference || savedProjectCommand) ? {async refreshSavedProject(id, expectedRevision) {
       check();
       const current = inspect();
       if (!initialized || pending || current.project !== id || current.dirty) {

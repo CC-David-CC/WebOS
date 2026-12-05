@@ -55,34 +55,35 @@
   overflow-wrap: anywhere;
 }
 
-:is(.binary-studio-resident-repairs,.binary-studio-vacant-checks,.binary-studio-equipment-service) {
+:is(.binary-studio-resident-repairs,.binary-studio-vacant-checks,.binary-studio-equipment-service,.binary-studio-warranty) {
   width: min(36rem, calc(100vw - 2rem));
   max-height: 85dvh;
   box-sizing: border-box;
   overflow: auto;
   overflow-wrap: anywhere;
 }
-:is(.binary-studio-resident-repairs,.binary-studio-vacant-checks,.binary-studio-equipment-service) form,
+:is(.binary-studio-resident-repairs,.binary-studio-vacant-checks,.binary-studio-equipment-service,.binary-studio-warranty) form,
 .binary-studio-resident-repairs .repair-field,
 .binary-studio-vacant-checks .vacant-field,
-.binary-studio-equipment-service .equipment-service-field {
+.binary-studio-equipment-service .equipment-service-field,
+.binary-studio-warranty .warranty-field {
   display: grid;
   gap: .35rem;
 }
-:is(.binary-studio-resident-repairs,.binary-studio-vacant-checks,.binary-studio-equipment-service) form {
+:is(.binary-studio-resident-repairs,.binary-studio-vacant-checks,.binary-studio-equipment-service,.binary-studio-warranty) form {
   gap: .65rem;
   margin-block: .6rem;
 }
-:is(.binary-studio-resident-repairs,.binary-studio-vacant-checks,.binary-studio-equipment-service) :is(input,select,textarea) {
+:is(.binary-studio-resident-repairs,.binary-studio-vacant-checks,.binary-studio-equipment-service,.binary-studio-warranty) :is(input,select,textarea) {
   box-sizing: border-box;
   width: 100%;
   min-width: 0;
   font: inherit;
 }
-:is(.binary-studio-resident-repairs,.binary-studio-vacant-checks,.binary-studio-equipment-service) article {
+:is(.binary-studio-resident-repairs,.binary-studio-vacant-checks,.binary-studio-equipment-service,.binary-studio-warranty) article {
   margin-block: .75rem;
   padding: .65rem;
   border: 1px solid currentColor;
 }
-:is(.binary-studio-resident-repairs,.binary-studio-vacant-checks,.binary-studio-equipment-service) article :is(h3,h4) { margin-block-start: 0; }
-:is(.binary-studio-resident-repairs,.binary-studio-vacant-checks,.binary-studio-equipment-service) article p { white-space: pre-wrap; }
+:is(.binary-studio-resident-repairs,.binary-studio-vacant-checks,.binary-studio-equipment-service,.binary-studio-warranty) article :is(h3,h4) { margin-block-start: 0; }
+:is(.binary-studio-resident-repairs,.binary-studio-vacant-checks,.binary-studio-equipment-service,.binary-studio-warranty) article p { white-space: pre-wrap; }
