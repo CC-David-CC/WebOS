@@ -13,8 +13,9 @@ from uuid import uuid4
 from aiohttp import web
 from aiohttp.test_utils import TestClient, TestServer
 
-from mail_billing import MailBilling
+from mail_billing import MailBilling, RELAY_HEADER, observation_key
 from mail_recovery import RetryTrace, TraceReplay
+from mail_relay_events import PATH as RELAY_EVENTS_PATH, attach_relay_events
 from mail_transport import transport_app
 from sso_gateway import Denied, MailGateway
 
@@ -253,6 +254,77 @@ class DeliveryObserverTests(IsolatedAsyncioTestCase):
         async with self.client.post('/inbound', json={}) as response:
             self.assertEqual(response.status, 404)
         self.assertEqual(self.events, [])
+
+
+class RelayEventTests(IsolatedAsyncioTestCase):
+    async def test_provider_identity_and_original_recipient_are_verified(self):
+        billing = MailBilling.__new__(MailBilling)
+        billing.secret = bytes(range(32))
+        calls = []
+        billing._read = lambda statement, args, *, worker: calls.append((statement, args, worker))
+        batch = uuid4()
+        tag = billing.relay_tag(batch)
+        token = 'fixture-provider-password-used-only-here'
+        recipient = 'one@relay.example.net'
+        headers = {'Authorization':'Bearer '+token}
+        notification = {'event':'bounce', 'id':42, 'email_id':'fixture-mail', 'auth':'fixture-username',
+                        'rcpt':recipient, RELAY_HEADER.lower():tag}
+        app = web.Application()
+        attach_relay_events(app,billing,{'token':token,'smtpUsername':'fixture-username'})
+        async with TestClient(TestServer(app)) as client:
+            for event, credentials, status in [
+                (notification, {}, 403),
+                (notification|{'auth':'different-username'}, headers, 403),
+                (notification|{RELAY_HEADER.lower():tag[:-1]+('0' if tag[-1]!='0' else '1')}, headers, 403),
+                (notification|{RELAY_HEADER:tag}, headers, 403),
+                (notification|{'rcpt':None}, headers, 422),
+                (notification|{'event':'processed'}, headers, 204),
+            ]:
+                async with client.post(RELAY_EVENTS_PATH,json=event,headers=credentials) as response:
+                    self.assertEqual(response.status,status)
+            self.assertEqual(calls,[])
+            for event, identifier in [('bounce',42),('bounce',42),('delivered',43)]:
+                async with client.post(RELAY_EVENTS_PATH,json=notification|{'event':event,'id':identifier},
+                                       headers=headers) as response:
+                    self.assertEqual(response.status,204)
+        self.assertEqual(calls[0],calls[1])
+        self.assertEqual(len(calls),3)
+        for (statement, args, worker), outcome in zip(calls, ['bounce','bounce','recipient-server-accepted']):
+            self.assertIn('record_provider_result',statement)
+            self.assertEqual(args[:3],(batch,observation_key(billing.secret,recipient),outcome))
+            self.assertRegex(args[3],r'^smtp2go:[0-9a-f]{64}$')
+            self.assertTrue(worker)
+
+    async def test_authenticated_queue_tags_outside_messages_only(self):
+        batch = uuid4()
+        billing = MailBilling.__new__(MailBilling)
+        billing.secret = bytes(range(32))
+        queues = []
+
+        def bind_queue(*entry):
+            queues.append(entry)
+            return batch
+
+        billing.bind_queue = bind_queue
+        token = 'fixture-private-hook-token-for-tests'
+        headers = {'Authorization':'Bearer '+token}
+        hook = transport_app(billing,token,b'fixture-private-signing-key-only','relay.example.net',provider_events=True)
+        message = {'context':{'stage':'data','server':{'port':0},'sasl':{'login':'sender@ksu.codes'},
+                              'protocol':{'version':1},'queue':{'id':'1234'}},
+                   'message':{'headers':[['Message-ID','<draft@ksu.codes>']]},
+                   'envelope':{'to':[{'address':'one@ksu.codes'}]}}
+        async with TestClient(TestServer(hook)) as client:
+            async with client.post('/queue',json=message,headers=headers) as response:
+                self.assertEqual(await response.json(),{'action':'accept'})
+            message['envelope']['to'].append({'address':'one@relay.example.net'})
+            async with client.post('/queue',json=message,headers=headers) as response:
+                self.assertEqual(await response.json(),{'action':'accept', 'modifications':[
+                    {'type':'addHeader','name':RELAY_HEADER,'value':billing.relay_tag(batch)}]})
+            message['message']['headers'].append([RELAY_HEADER.lower(),billing.relay_tag(batch)])
+            async with client.post('/queue',json=message,headers=headers) as response:
+                result = await response.json()
+                self.assertEqual((result['action'],result['response']['status']),('reject',550))
+        self.assertEqual(len(queues),2)
 
 
 class DeliveryTraceTests(TestCase):

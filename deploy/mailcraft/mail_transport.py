@@ -9,7 +9,7 @@ import re
 
 from aiohttp import web
 
-from mail_billing import BillingError, address, message_identifier, parse_json
+from mail_billing import BillingError, RELAY_HEADER, address, message_identifier, parse_json
 
 
 DELIVERY_EVENTS = ('delivery.rcpt-to','delivery.rcpt-to-rejected','delivery.delivered',
@@ -83,7 +83,7 @@ def delivery_observations(body, relay_host):
                 yield observation
 
 
-def transport_app(billing, hook_token, signature_key, relay_host):
+def transport_app(billing, hook_token, signature_key, relay_host, *, provider_events=False):
     if len(hook_token)<32 or not hook_token.isascii() or len(signature_key)<32:
         raise ValueError('Use independent credentials for the private Stalwart hook and delivery webhook.')
     relay_host = relay_host.lower()
@@ -97,14 +97,23 @@ def transport_app(billing, hook_token, signature_key, relay_host):
     async def queue(request):
         authenticate_hook(request)
         try:
-            entry = queue_identity(parse_json(await request.read()))
-            await asyncio.to_thread(billing.bind_queue,*entry)
+            message = parse_json(await request.read())
+            entry = queue_identity(message)
+            if provider_events and any(isinstance(field,list) and len(field)==2 and isinstance(field[0],str)
+                    and field[0].lower()==RELAY_HEADER.lower() for field in message['message']['headers']):
+                return web.json_response({'action':'reject','response':{'status':550,
+                    'message':'The message includes a reserved delivery tracking header.'}})
+            batch = await asyncio.to_thread(billing.bind_queue,*entry)
         except BillingError as error:
             if error.status==503:
                 raise web.HTTPServiceUnavailable() from None
             return web.json_response({'action':'reject','response':{'status':550,
                 'message':'The message has no matching WebOS delivery approval.'}})
-        return web.json_response({'action':'accept'})
+        result = {'action':'accept'}
+        local_domain = entry[1].rpartition('@')[2].lower()
+        if provider_events and any(recipient.rpartition('@')[2].lower()!=local_domain for recipient in entry[3]):
+            result['modifications'] = [{'type':'addHeader','name':RELAY_HEADER,'value':billing.relay_tag(batch)}]
+        return web.json_response(result)
 
     async def events(request):
         supplied = request.headers.getall('X-Signature',[])
@@ -129,11 +138,18 @@ def transport_app(billing, hook_token, signature_key, relay_host):
 
 def attach_transport(parent, billing, settings, relay_host):
     from mail_recovery import TraceReplay
+    from mail_relay_events import attach_relay_events
 
     port = settings['port']
     if type(port) is not int or not 1024<=port<=65535:
         raise ValueError('Choose a loopback port for Stalwart delivery observations.')
-    private = transport_app(billing,settings['queueToken'],settings['eventSignature'].encode('ascii'),relay_host)
+    relay_settings = settings.get('providerEvents')
+    if relay_settings is not None:
+        if relay_settings['token'] in (settings['queueToken'],settings['eventSignature']):
+            raise ValueError('Use a separate token for the paid relay webhook.')
+        attach_relay_events(parent,billing,relay_settings)
+    private = transport_app(billing,settings['queueToken'],settings['eventSignature'].encode('ascii'),relay_host,
+                            provider_events=relay_settings is not None)
     history = TraceReplay(Path(settings['traceDirectory']),settings['traceOwnerUid'],billing,relay_host)
 
     async def replay_trace():

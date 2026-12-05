@@ -15,6 +15,7 @@ from psycopg.types.json import Jsonb
 
 
 DELIVERY_PRICE = {'local': 1, 'relay': 100}
+RELAY_HEADER = 'X-WebOS-Delivery'
 ADDRESS = re.compile(r"[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+(?:[.][A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+)*")
 DOMAIN_LABEL = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?")
 JMAP_IDENTIFIER = re.compile(r"#[A-Za-z0-9_-]{1,128}|[A-Za-z0-9_-]{1,128}")
@@ -222,6 +223,7 @@ class MailBilling:
                   AND NOT has_table_privilege(current_user,'webos_mail.billable_delivery','INSERT,UPDATE,DELETE')
                   AND has_function_privilege(current_user,'webos_mail.bind_submission_queue(text,text,text,text[])','EXECUTE')
                   AND has_function_privilege(current_user,'webos_mail.finish_queued_delivery(text,text,text,text)','EXECUTE')
+                  AND has_function_privilege(current_user,'webos_mail.record_provider_result(uuid,text,text,text)','EXECUTE')
                   AND NOT has_function_privilege(current_user,'webos_mail.reserve_outbound(text,uuid,uuid,text,uuid,jsonb,bigint,jsonb,text)','EXECUTE')
                   AND NOT (SELECT rolsuper OR rolbypassrls FROM pg_roles WHERE rolname=current_user)
             """).fetchone() != (True,):
@@ -374,6 +376,20 @@ class MailBilling:
             return None
         return self._read('select webos_mail.finish_queued_delivery(%s,%s,%s,%s)',
                           (queue,recipient,outcome,evidence),worker=True)
+
+    def relay_tag(self, batch):
+        identifier = UUID(str(batch)).hex
+        proof = hmac.new(self.secret, wire(['smtp2go-delivery',identifier]), sha256).hexdigest()[:32]
+        return identifier+'.'+proof
+
+    def record_provider_result(self, tag, recipient, outcome, evidence):
+        if not isinstance(tag,str) or not re.fullmatch(r'[0-9a-f]{32}\.[0-9a-f]{32}',tag):
+            raise BillingError('The relay notification has no valid delivery reference.',403)
+        batch = UUID(hex=tag[:32])
+        if not hmac.compare_digest(tag,self.relay_tag(batch)):
+            raise BillingError('The relay notification has no valid delivery reference.',403)
+        return self._read('select webos_mail.record_provider_result(%s,%s,%s,%s)',
+                          (batch,observation_key(self.secret,recipient),outcome,evidence),worker=True)
 
     def payers(self, principal):
         return self._read('select webos_mail.outbound_payers(%s,%s)',(principal.sub,principal.sid))
