@@ -27,6 +27,8 @@ The December 4 revised brief defines 80 handoffs, two worked transactions, 11 mo
 
 Twelve of the 80 numbered handoffs passed in rehearsal. Workflow 7 also passed on the live desktop. The ordinary PDF opened offline and the buyer recovered the exact issued bytes after signing in again. The people registers added 13 signed app sessions. The funded organization-wallet and appointment exercises used 27 sessions at 411 × 724 and 1280 × 850. PostgreSQL reconciled five relationship periods for one person across two organizations and one receipt for the closure. The two town cases used 23 sign-ins at 411 × 724 and 1250 × 850. The book and authority checks used 27 signed app sessions at 411 × 724 and 1280 × 850. PostgreSQL reconciled each 1 CC opening-statement charge from the chosen payer’s trial wallet to Treasury. The local permit fee and the remaining hosted actions have separate acceptance checks.
 
+The euro flour exercise also covered a change of bookkeeper. Two appointed bookkeepers independently recovered the mill’s full Accounting file through addressed Records deliveries. The former appointment lost direct business access and the replacement’s delivery remained private. The mill, town and carrier reopened byte-identical copies of their own books. A separate dated reporting copy used the agreed illustrative USD 1.10 per EUR to show the mill’s €36 receivable as $39.60. The earlier euro report reopened byte for byte.
+
 ## Delivery order
 
 | Order | Work | First end-to-end evidence |
