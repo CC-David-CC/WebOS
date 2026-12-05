@@ -44,7 +44,7 @@ const editorSilos = {
 };
 const browserProjects = ['accounting','expenses','invoicing','contracts','help-desk','crm','inventory','time-tracking','point-of-sale','cap-table','field-service','legal-case-management','childcare','property-management','asset-register','fleet','shifts','hiring','workspace-wiki','surveys','records'];
 const filesPreview = flags['--profile'] === 'files-preview';
-const knownFlags = ['--turnover','--bimcraft-site','--profile', ...browserProjects.map(id => '--'+id+'-site'), ...Object.keys(editorSilos).map(id => '--' + id + '-site'), '--account-management','--ledger','--image-studio','--gpu-text','--freedawm-site','--lovecraft-site','--owner-monitor','--rustirc-demo','--webos-chat','--webos-chat-demo','--gpu-monitor','--hdl-workbench-site','--tracedraw-site','--scriobh-site','--mathcraft2-site','--subcraft-site','--transit-site','--matcraft-site','--wordcraft-latex-runtime','--cuepool-site','--clothcraft-site','--paintcraft-site','--paint-rs-site','--learning-games','--notebook-site','--notecraft-site','--i-success-site','--acad-site','--speech-inputs','--output','--wordcraft-site','--pdfcraft-site','--gridcraft-site','--deckcraft-site','--terminal','--terminal-x86-inputs','--terminal-arm64-inputs','--linux-x11-arm64-inputs','--linux-x11-packages','--linux-x11-chromium-inputs',
+const knownFlags = ['--analog-workbench-site','--turnover','--bimcraft-site','--profile', ...browserProjects.map(id => '--'+id+'-site'), ...Object.keys(editorSilos).map(id => '--' + id + '-site'), '--account-management','--ledger','--image-studio','--gpu-text','--freedawm-site','--lovecraft-site','--owner-monitor','--rustirc-demo','--webos-chat','--webos-chat-demo','--gpu-monitor','--hdl-workbench-site','--tracedraw-site','--scriobh-site','--mathcraft2-site','--subcraft-site','--transit-site','--matcraft-site','--wordcraft-latex-runtime','--cuepool-site','--clothcraft-site','--paintcraft-site','--paint-rs-site','--learning-games','--notebook-site','--notecraft-site','--i-success-site','--acad-site','--speech-inputs','--output','--wordcraft-site','--pdfcraft-site','--gridcraft-site','--deckcraft-site','--terminal','--terminal-x86-inputs','--terminal-arm64-inputs','--linux-x11-arm64-inputs','--linux-x11-packages','--linux-x11-chromium-inputs',
   '--photocraft-site','--test-photocraft-site',
   ...['vectorcraft','figcraft','anicraft','lightcraft','designcraft','soundcraft','filmcraft','effectcraft','cadcraft','texturecraft','materialcraft','sketchcraft','solidcraft','pcbcraft','fieldcraft'].flatMap(id=>['--'+id+'-site','--test-'+id+'-site'])];
 if(!flags['--output']||(!flags['--wordcraft-site'] && !filesPreview)||(flags['--profile'] && !filesPreview)||Object.keys(flags).some(k=>!knownFlags.includes(k))) {
@@ -268,6 +268,27 @@ async function registerFiles(id,files,styles=[]){
     for(const f of files)await put(prefix+'/'+f.name,f.bytes);
     const entry=inventory['index.mjs'];if(!entry)throw Error('Missing app entry');
     apps.push({id,kind:'browser',path:prefix+'/index.mjs',sha256:entry.sha256,bytes:entry.bytes,bundleSHA256,files:inventory,styles});
+}
+
+if (flags['--analog-workbench-site']) {
+  const site = path.resolve(flags['--analog-workbench-site']);
+  const source = 'apps/betterspice', pin = componentCommit(root,source,filesPreview ? ':' : 'HEAD');
+  const receipt = JSON.parse(await readFile(path.join(site,'component-build.json')));
+  if (receipt.component !== 'analog-workbench' || receipt.sourceCommit !== pin) throw Error('Analog Workbench package differs from the selected source');
+  const names = new Set(), bundle = [];
+  for (const file of receipt.files) {
+    if (!safe(file.path) || !/^[-a-zA-Z0-9_./]+$/.test(file.path) || names.has(file.path)) throw Error('Invalid Analog Workbench asset');
+    const bytes = await readFile(path.join(site,file.path));
+    if (bytes.length !== file.bytes || hash(bytes) !== file.sha256) throw Error('Changed Analog Workbench asset '+file.path);
+    names.add(file.path);
+    bundle.push({name:file.path,bytes});
+  }
+  if (!['index.mjs','native/workbench.html','native/LICENSE','native/source.html'].every(name=>names.has(name)) ||
+      !bundle.some(f=>f.name.endsWith('.wasm') && f.bytes.subarray(0,4).equals(Buffer.from([0,97,115,109])))) throw Error('Incomplete Analog Workbench package');
+  const entry = execFileSync('git',['-C',path.join(root,source),'show',pin+':webos/index.mjs']);
+  if (!entry.equals(bundle.find(f=>f.name==='index.mjs').bytes)) throw Error('Analog Workbench mount differs from the source pin');
+  sourceInputs.set(source+'/webos/index.mjs',hash(entry));
+  await registerFiles('analog-workbench',bundle);
 }
 
 for (const id of browserProjects) {

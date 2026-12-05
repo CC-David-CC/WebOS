@@ -66,8 +66,10 @@ test('Files opens SPICE netlists in Circuit Lab with Text Editor available',()=>
   for(const extension of ['cir','sp','SPICE']){
     const path='Documents/divider.'+extension;
     assert.equal(accountFileApp(path,'files'),'circuit-lab');
-    assert.deepEqual(accountFileOpenChoices(path).map(choice=>choice.id),['circuit-lab','text']);
+    assert.deepEqual(accountFileOpenChoices(path).map(choice=>choice.id),extension==='cir'?['circuit-lab','analog-workbench','text']:['circuit-lab','text']);
   }
+  assert.equal(accountFileApp('Documents/filter.BSC','files'),'analog-workbench');
+  for (const ext of ['asc','kicad_sch']) assert.deepEqual(accountFileOpenChoices('filter.'+ext).map(c=>c.id),['text','analog-workbench']);
   assert.equal(accountFileApp('Documents/divider.cir.txt','files'),'text');
   assert.deepEqual(accountFileOpenChoices('Documents/divider.cir.txt').map(choice=>choice.id),['text','textcraft']);
   assert.equal(accountFileApp('Documents/divider.circuit','files'),'circuitjs');

@@ -82,6 +82,9 @@ export function accountFileOpenChoices(path) {
   }
   if (/[.]prosecraft$/i.test(path)) return [{id:'prosecraft',label:'ProseCraft'},{id:'lovecraft',label:'LoveCraft'}];
   if (/[.]pdf$/i.test(path)) return [{id:'pdfcraft',label:'PdfCraft'},{id:'pdf-viewer',label:'PDF Viewer (PDF.js)'}];
+  const workbench = {id:'analog-workbench',label:'Analog Workbench'};
+  if (/[.]cir$/i.test(path)) return [{id:'circuit-lab',label:'Circuit Lab'},workbench,{id:'text',label:'Text Editor'}];
+  if (/[.](asc|kicad_sch)$/i.test(path)) return [{id:'text',label:'Text Editor'},workbench];
   if (spiceNetlist.test(path)) return [{id:'circuit-lab',label:'Circuit Lab'},{id:'text',label:'Text Editor'}];
   if (gcodeToolpath.test(path)) return [{id:'gcode-preview',label:'G-code Preview'},{id:'text',label:'Text Editor'}];
   if (/[.]dxf$/i.test(path)) return [{id:'cadcraft',label:'CADCraft'},{id:'opencadstudio',label:'OpenCADStudio'}];
@@ -182,6 +185,7 @@ export function accountFileApp(path, sourceApp, data) {
   if (/[.]meshproj$/i.test(path)) return 'mesh-tool';
   if (/[.]hex$/i.test(path)) return 'arduino-simulator';
   if (/[.]logic[.]json$/i.test(path)) return 'digital-logic';
+  if (/[.]bsc$/i.test(path)) return 'analog-workbench';
   if (/[.]circuit$/i.test(path)) return 'circuitjs';
   if (/[.]dez$/i.test(path)) return 'electronics-design';
   if (/[.]pcnd$/i.test(path)) return 'paintcraft';

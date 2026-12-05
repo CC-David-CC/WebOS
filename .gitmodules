@@ -670,3 +670,6 @@
 [submodule "apps/linux-x11-arm64"]
 	path = apps/linux-x11-arm64
 	url = https://github.com/CC-David-CC/linux-x11-arm64.git
+[submodule "apps/betterspice"]
+	path = apps/betterspice
+	url = https://github.com/CC-David-CC/BetterSPICE.git
