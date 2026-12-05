@@ -102,8 +102,12 @@ class MailGateway:
             if operation.startswith("inbound-") and not self.meter_inbound:
                 raise Denied("Outside mail billing is unavailable.")
             expected = {"resource","operation"}
+            payer = None
             if operation == "inbound-budget":
                 expected.add("cap")
+                if "sponsorship" in request:
+                    expected.add("sponsorship")
+                    payer = {"sponsorship":request["sponsorship"]}
             if (set(request) != expected or principal.kind != "registered"
                 or principal.deadline <= time.time() or not self.live(principal.sub, principal.sid)):
                 raise Denied("Sign in to access mail billing.")
@@ -113,7 +117,7 @@ class MailGateway:
                     return {"workspaces":self.billing.payers(principal)}
                 if operation == "inbound-settings":
                     return self.billing.inbound_budget(principal)
-                return {"cap": self.billing.set_budget(principal, request["cap"])}
+                return {"cap": self.billing.set_budget(principal, request["cap"], payer)}
             except BillingError as error:
                 kind = {403:web.HTTPForbidden,409:web.HTTPConflict,422:web.HTTPUnprocessableEntity}.get(error.status,web.HTTPServiceUnavailable)
                 raise kind(text=str(error)) from None

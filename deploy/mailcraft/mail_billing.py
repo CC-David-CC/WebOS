@@ -395,10 +395,16 @@ class MailBilling:
                   for owner,recipient in sorted(eligible.items())]
         return self._read('select webos_mail.admit_inbound(%s,%s)',(queue,Jsonb(routes)),worker=True)
 
-    def set_budget(self, principal, cap):
+    def set_budget(self, principal, cap, payer=None):
         if type(cap) is not int or not 0<=cap<2**31:
             raise BillingError('Enter a whole daily receiving limit.')
-        return self._read('select webos_mail.set_inbound_budget(%s,%s,%s)',(principal.sub,principal.sid,cap))
+        if payer is not None:
+            try:
+                sponsor = str(UUID(payer['sponsorship'])) if payer['sponsorship'] is not None else None
+            except (ValueError,TypeError,AttributeError):
+                raise BillingError('Choose an outside mail sponsorship.') from None
+            payer = Jsonb({'sponsorship':sponsor})
+        return self._read('select webos_mail.set_inbound_budget(%s,%s,%s,%s)',(principal.sub,principal.sid,cap,payer))
 
     def inbound_budget(self, principal):
         return self._read('select webos_mail.inbound_budget(%s,%s)',(principal.sub,principal.sid))
