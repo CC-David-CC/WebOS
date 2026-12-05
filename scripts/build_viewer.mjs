@@ -310,7 +310,10 @@ for (const id of browserProjects) {
     ...(['property-management','field-service'].includes(id) ? {'vacant-property.mjs':'assembly/viewer/vacant-property.mjs'} : {}),
     ...(['asset-register','field-service'].includes(id) ? {'equipment-service.mjs':'assembly/viewer/equipment-service.mjs'} : {}),
     ...(['asset-register','field-service','invoicing'].includes(id) ? {'warranty-callbacks.mjs':'assembly/viewer/warranty-callbacks.mjs'} : {}),
-    ...(['asset-register','field-service'].includes(id) ? {'utility-metering.mjs':'assembly/viewer/utility-metering.mjs'} : {}),
+    ...(['asset-register','field-service'].includes(id) ? {
+      'utility-metering.mjs':'assembly/viewer/utility-metering.mjs',
+      'public-works.mjs':'assembly/viewer/public-works.mjs',
+    } : {}),
     ...(id === 'accounting' ? {'public-budget.mjs':'apps/accounting/webos/public-budget.mjs'} : {}),
     ...(id === 'property-management' ? {'assessments.mjs':'apps/property-management/webos/assessments.mjs'} : {}),
     ...(['accounting','property-management','field-service'].includes(id) ? {'branch-workspace.mjs':'assembly/viewer/branch-workspace.mjs'} : {}),
