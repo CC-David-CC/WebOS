@@ -4,6 +4,8 @@ The December 4 revised brief defines 80 handoffs, two worked transactions, 11 mo
 
 ## Qualification record
 
+The December 5 mail billing decision charges 100 CC per distinct outside recipient when the delivery attempt reaches the paid relay, including a rejection there. A recipient stopped before the relay releases its reservation. Replays keep the original charge. This replaces the outside-recipient pricing rule in the December 4 brief.
+
 | Scope | Environment | Observed result |
 | --- | --- | --- |
 | Personal wallet transfer | December 4 PostgreSQL 16 rehearsal, normal WebOS desktop in visible Chromium, independent sender, recipient and Treasury logins | A sender with 30,000 regular CC reviewed a 5,000 CC payment, a 10,000 CC fee and a 15,000 CC total. Dropping the response after commitment and reopening Ledger recovered the original receipt. The sender had 15,000 CC left. The recipient and Treasury statements showed the same reference and their respective credits of 5,000 and 10,000 CC. |

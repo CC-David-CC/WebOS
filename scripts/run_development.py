@@ -635,7 +635,14 @@ async def create_application(public_root, private_root, origin, *, account_trans
         if os.environ.get('WEBOS_MAILCRAFT_SSO') == '1':
             from mailcraft_sso import MailGateway
             binding_file = Path(os.environ['CREDENTIALS_DIRECTORY']) / 'mailcraft-bindings'
-            mail = MailGateway(origin, binding_file, relay_sessions(accounts), control=mail_control)
+            mail_billing = None
+            mail_worker_service = os.environ.get('WEBOS_MAIL_BILLING_WORKER_SERVICE')
+            if mail_worker_service:
+                if not postgres_mail_service or not mail_control or not mail_control.provision_key:
+                    raise ValueError('Mail billing requires the PostgreSQL mailbox controller and provisioning key.')
+                from mail_billing import MailBilling
+                mail_billing = MailBilling(mail_control,mail_worker_service,mail_control.provision_key)
+            mail = MailGateway(origin, binding_file, relay_sessions(accounts), control=mail_control, billing=mail_billing)
         management = None
         if postgres_management_service:
             from webos_accounts.postgres_management import PostgresAccountManagement

@@ -1,0 +1,190 @@
+"""Regress the real gateway's quoted JMAP envelope and replay protocol."""
+import copy
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from types import SimpleNamespace
+from unittest import IsolatedAsyncioTestCase
+from uuid import uuid4
+
+from aiohttp import web
+from aiohttp.test_utils import TestClient, TestServer
+
+from mail_billing import MailBilling
+from sso_gateway import MailGateway
+
+ORIGIN = 'https://ksu.codes'
+PREFIX = '/api/mailcraft/jmap'
+ACTOR = 'user:00000000-0000-0000-0000-000000000001'
+OTHER = 'user:00000000-0000-0000-0000-000000000002'
+
+
+def message(*recipients):
+    return {'using': ['urn:ietf:params:jmap:core','urn:ietf:params:jmap:submission'],
+        'methodCalls':[
+            ['Email/import',{'accountId':'A1','emails':{'original':{'blobId':'B1'}}},'import'],
+            ['EmailSubmission/set',{'accountId':'A1','create':{'send':{
+                'identityId':'I1','emailId':'#original','envelope':{
+                    'mailFrom':{'email':'sender@ksu.codes','parameters':None},
+                    'rcptTo':[{'email':x,'parameters':None} for x in recipients]
+                }
+            }}},'submit']
+        ]}
+
+
+class MeteredBackend(MailBilling):
+    """Represent the database contract while this suite exercises the HTTP boundary."""
+    def __init__(self):
+        self.control = SimpleNamespace(delivery_directory=lambda _actor: ({
+            'one@ksu.codes':('mail-one','one@ksu.codes'),
+            'alias@ksu.codes':('mail-one','one@ksu.codes'),
+            'two@ksu.codes':('mail-two','two@ksu.codes'),
+        }, {'pair@ksu.codes':('one@ksu.codes','two@ksu.codes')},True,True))
+        self.secret = bytes(range(32))
+        self.requests = {}
+        self.jobs = {}
+        self.debits = []
+
+    def _read(self, statement, parameters, *, worker=False):
+        if 'outbound_payers' in statement:
+            return []
+        if 'outbound_funding' in statement:
+            actor, _sid, _business, price = parameters
+            return {'payer':actor,'payerName':'Sender','trial':str(price),'regular':'0','available':True}
+        if 'outbound_statement' in statement:
+            actor, _sid, reference = parameters
+            return copy.deepcopy(self.requests.get((actor,str(reference))))
+        if 'reserve_outbound' in statement:
+            actor, _sid, reference, _digest, _business, routes, price, _funding = parameters
+            if (actor,reference) in self.requests:
+                return copy.deepcopy(self.requests[(actor,reference)])
+            identifier = str(uuid4())
+            values = {'id':identifier,'reference':reference,'submissionResponse':None,'dispatchStarted':False,
+                      'held':str(price),'charged':'0','released':'0',
+                      'deliveries':copy.deepcopy(routes.obj)}
+            for line in values['deliveries']:
+                line['outcome'] = None
+                line['status'] = 'held'
+            self.requests[(actor,reference)] = values
+            self.jobs[identifier] = values
+            return copy.deepcopy(values)
+        job = self.jobs[parameters[0]]
+        assert worker
+        if 'claim_dispatch' in statement:
+            if job['dispatchStarted']:
+                return False
+            job['dispatchStarted'] = True
+            return True
+        if 'record_submission' in statement:
+            _batch, submission, response = parameters
+            job['submission'] = submission
+            job['submissionResponse'] = response.obj
+            return copy.deepcopy(job)
+        if 'finish_delivery' in statement:
+            _batch, target, outcome, _observation = parameters
+            recipient = next(x for x in job['deliveries'] if x['key']==target)
+            if recipient['outcome'] is None:
+                recipient['outcome'] = outcome
+                price = 100 if recipient['unit']=='relay' else 1
+                job['held'] = str(int(job['held'])-price)
+                if outcome == 'rejected-before-relay':
+                    job['released'] = str(int(job['released'])+price)
+                    recipient['status'] = 'released'
+                else:
+                    self.debits.append((job['id'],target,price))
+                    job['charged'] = str(int(job['charged'])+price)
+                    recipient['status'] = 'posted'
+            return copy.deepcopy(job)
+        raise AssertionError(statement)
+
+
+class BilledMailTests(IsolatedAsyncioTestCase):
+    async def asyncSetUp(self):
+        tmp = TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        binding = Path(tmp.name)/'bindings.json'
+        binding.write_text(json.dumps({
+            ACTOR:{'address':'sender@ksu.codes','password':'fixture-sender'},
+            OTHER:{'address':'other@ksu.codes','password':'fixture-other'},
+        }))
+        self.billing = MeteredBackend()
+        self.sent = []
+        self.reject_submission = False
+
+        async def jmap(request):
+            self.sent.append(await request.json())
+            result = {'notCreated':{'send':{'type':'invalidRecipients'}}} if self.reject_submission else {
+                'created':{'send':{'id':'accepted-one'}}
+            }
+            return web.json_response({'methodResponses':[['Email/import',{'created':{'original':{'id':'draft'}}},'import'],
+                ['EmailSubmission/set',result,'submit']]})
+        app = web.Application()
+        app.router.add_post('/jmap/',jmap)
+        testmail = TestServer(app)
+        await testmail.start_server()
+        self.addAsyncCleanup(testmail.close)
+        self.gateway = MailGateway(ORIGIN,binding,lambda *_:True,
+            str(testmail.make_url('/')).rstrip('/'),billing=self.billing)
+        app = web.Application()
+        self.gateway.register(app)
+        self.client = TestClient(TestServer(app))
+        await self.client.start_server()
+        self.addAsyncCleanup(self.client.close)
+
+    def headers(self, actor=ACTOR):
+        principal = SimpleNamespace(sub=actor,sid='fixture',deadline=10**10,kind='registered')
+        key = self.gateway.issue(principal,{'resource':'mailcraft','operation':'ticket'})['ticket']
+        return {'Host':'ksu.codes','Origin':ORIGIN,'Authorization':'Bearer '+key}
+
+    async def quote(self, header, data):
+        async with self.client.post(PREFIX+'/delivery-quote',headers=header,json={'request':data,'business':None}) as response:
+            self.assertEqual(response.status,200,await response.text())
+            return await response.json()
+
+    async def test_mixed_alias_group_quote_actual_submission_and_replay(self):
+        headers = self.headers()
+        draft = message('alias@ksu.codes','outside@relay.example','pair@ksu.codes','one@ksu.codes')
+        async with self.client.post(PREFIX+'/',headers=headers,json=draft) as unreviewed:
+            self.assertEqual(unreviewed.status,409)
+        self.assertEqual(self.sent,[])
+        review = await self.quote(headers,draft)
+        self.assertEqual((review['local'],review['external'],review['total']),(2,1,102))
+        send = dict(headers,**{'X-WebOS-Mail-Confirmation':review['confirmation']})
+        async with self.client.post(PREFIX+'/',headers=send,json=message('one@ksu.codes')) as edited:
+            self.assertEqual(edited.status,409)
+        async with self.client.post(PREFIX+'/',headers=send,json=draft) as submitted:
+            self.assertEqual(submitted.status,200)
+            actual = await submitted.json()
+        rewritten = self.sent[0]['methodCalls'][-1][1]['create']['send']['envelope']['rcptTo']
+        self.assertEqual({item['email'] for item in rewritten},{'one@ksu.codes','two@ksu.codes','outside@relay.example'})
+        self.assertEqual(len(rewritten),3)
+        batch = next(iter(self.billing.jobs.values()))
+        for delivery in batch['deliveries']:
+            self.billing.record_destination(batch['id'],delivery['key'],
+                'relay-rejected' if delivery['unit']=='relay' else 'local-delivery','fixture-delivery')
+        async with self.client.post(PREFIX+'/',headers=send,json=draft) as duplicate:
+            self.assertEqual(await duplicate.json(),actual)
+        self.assertEqual(len(self.sent),1)
+        self.assertEqual(sorted(debit[2] for debit in self.billing.debits),[1,1,100])
+        async with self.client.get(PREFIX+'/delivery/'+review['reference'],headers=headers) as response:
+            receipt = await response.json()
+            self.assertEqual((receipt['held'],receipt['charged'],receipt['released']),('0','102','0'))
+            self.assertNotIn('submissionResponse', receipt)
+            self.assertNotIn('outside@relay.example', json.dumps(receipt))
+        async with self.client.get(PREFIX+'/delivery/'+review['reference'],headers=self.headers(OTHER)) as denied:
+            self.assertEqual(denied.status,404)
+
+    async def test_jmap_pre_submission_rejection_releases_confirmation(self):
+        self.reject_submission = True
+        headers = self.headers()
+        draft = message('outside@relay.example')
+        review = await self.quote(headers,draft)
+        send = dict(headers,**{'X-WebOS-Mail-Confirmation':review['confirmation']})
+        for _ in range(2):
+            async with self.client.post(PREFIX+'/',headers=send,json=draft) as response:
+                self.assertEqual(response.status,200)
+        async with self.client.get(PREFIX+'/delivery/'+review['reference'],headers=headers) as response:
+            receipt = await response.json()
+            self.assertEqual((receipt['held'],receipt['charged'],receipt['released']),('0','0','100'))
+        self.assertEqual(self.billing.debits,[])
+        self.assertEqual(len(self.sent),1)

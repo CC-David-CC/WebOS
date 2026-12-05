@@ -55,11 +55,12 @@ def load_bindings(path):
 
 
 class MailGateway:
-    def __init__(self, origin, binding_file, live, upstream="http://127.0.0.1:28881", *, control=None):
+    def __init__(self, origin, binding_file, live, upstream="http://127.0.0.1:28881", *, control=None, billing=None):
         self.origin = origin
         self.host = urlsplit(origin).netloc
         self.bindings = load_bindings(binding_file)
         self.control = control
+        self.billing = billing
         self.upstream = upstream
         self.live = live
         self.tickets = {}
@@ -67,6 +68,22 @@ class MailGateway:
         self.http = None
 
     def issue(self, principal, request):
+        operation = request.get("operation")
+        if self.billing and operation in ("inbound-budget","billing-workspaces"):
+            expected = {"resource","operation"}
+            if operation == "inbound-budget":
+                expected.add("cap")
+            if (set(request) != expected or principal.kind != "registered"
+                or principal.deadline <= time.time() or not self.live(principal.sub, principal.sid)):
+                raise Denied("Sign in to access mail billing.")
+            from mail_billing import BillingError
+            try:
+                if operation == "billing-workspaces":
+                    return {"workspaces":self.billing.payers(principal)}
+                return {"cap": self.billing.set_budget(principal, request["cap"])}
+            except BillingError as error:
+                kind = {403:web.HTTPForbidden,409:web.HTTPConflict,422:web.HTTPUnprocessableEntity}.get(error.status,web.HTTPServiceUnavailable)
+                raise kind(text=str(error)) from None
         if request != {"resource": "mailcraft", "operation": "ticket"}:
             raise Denied("Unknown MailCraft operation.")
         now = time.time()
@@ -91,7 +108,10 @@ class MailGateway:
             self.tickets[sha256(token.encode()).digest()] = Ticket(
                 principal.sub, principal.sid, min(now + TTL, principal.deadline),
             )
-        return {"address": binding.address, "session": self.origin + PREFIX + "/session", "ticket": token}
+        result = {"address": binding.address, "session": self.origin + PREFIX + "/session", "ticket": token}
+        if self.billing:
+            result["billing"] = True
+        return result
 
     def find_binding(self, subject):
         if subject in self.bindings:
@@ -99,7 +119,7 @@ class MailGateway:
         if self.control and self.control.provision_key is not None:
             return Binding(*self.control.binding_details(subject))
 
-    def binding(self, authorization):
+    def authorize(self, authorization):
         match = TICKET.fullmatch(authorization)
         if not match:
             raise web.HTTPUnauthorized()
@@ -112,7 +132,7 @@ class MailGateway:
         binding = self.find_binding(ticket.subject)
         if binding is None:
             raise web.HTTPUnauthorized()
-        return binding
+        return ticket, binding
 
     async def start(self, _app):
         self.http = ClientSession(timeout=ClientTimeout(total=45, connect=5), auto_decompress=False)
@@ -127,6 +147,9 @@ class MailGateway:
         app.router.add_post(PREFIX, self.proxy)
         app.router.add_post(PREFIX + "/", self.proxy)
         app.router.add_post(PREFIX + "/upload/{tail:.+}", self.proxy)
+        if self.billing is not None:
+            app.router.add_post(PREFIX + "/delivery-quote", self.proxy)
+            app.router.add_get(PREFIX + "/delivery/{reference}", self.proxy, allow_head=False)
         app.on_startup.append(self.start)
         app.on_cleanup.append(self.stop)
 
@@ -151,7 +174,7 @@ class MailGateway:
         authorization = request.headers.getall("Authorization", [])
         if len(authorization) != 1:
             raise web.HTTPUnauthorized()
-        binding = await asyncio.to_thread(self.binding, authorization[0])
+        ticket, binding = await asyncio.to_thread(self.authorize, authorization[0])
         raw_path, mark, query = request.raw_path.partition("?")
         if len(query) > 4096:
             raise web.HTTPBadRequest()
@@ -165,6 +188,40 @@ class MailGateway:
             f"{binding.login or binding.address}:{binding.password}".encode()
         ).decode()}
         body = None
+        if self.billing and (tail == "/delivery-quote" or tail.startswith("/delivery/") or
+                             (request.method == "POST" and tail in ("", "/"))):
+            from mail_billing import BillingError, parse_json, submission_batch
+            try:
+                if tail.startswith("/delivery/"):
+                    statement = await asyncio.to_thread(self.billing.statement,ticket,request.match_info["reference"])
+                    if statement is None:
+                        raise web.HTTPNotFound()
+                    return web.json_response(statement,headers={"Cache-Control":"no-store"})
+                if request.content_length is None or request.content_length > 4*1024*1024:
+                    raise BillingError("The mail request is too large.")
+                raw = bytearray()
+                async for part in request.content.iter_chunked(32768):
+                    raw.extend(part)
+                    if len(raw)>4*1024*1024:
+                        raise BillingError("The mail request is too large.")
+                message = parse_json(raw)
+                if tail == "/delivery-quote":
+                    if message.keys() != {"request","business"} or not isinstance(message["request"],dict):
+                        raise BillingError("Select the draft and who will pay for sending it.")
+                    draft = submission_batch(message["request"])
+                    if draft is None:
+                        raise BillingError("Choose a draft with an explicit delivery envelope.")
+                    quote = await asyncio.to_thread(self.billing.quote,ticket,binding,draft,message["business"])
+                    return web.json_response(quote,headers={"Cache-Control":"no-store"})
+                draft = submission_batch(message)
+                if draft is not None:
+                    return await self.billable_submit(request,headers,ticket,binding,draft)
+                body = bytes(raw)
+            except BillingError as error:
+                return web.json_response({"error":str(error)},status=error.status,headers={"Cache-Control":"no-store"})
+            except OSError:
+                return web.json_response({"error":"Mail billing is temporarily unavailable."},status=503,
+                                         headers={"Cache-Control":"no-store"})
         if request.method == "POST":
             size = request.content_length
             if size is None:
@@ -174,7 +231,8 @@ class MailGateway:
                 raise web.HTTPRequestEntityTooLarge(max_size=limit, actual_size=size)
             headers["Content-Length"] = str(size)
             headers["Content-Type"] = request.headers.get("Content-Type", "application/octet-stream")
-            body = request.content.iter_chunked(65536)
+            if body is None:
+                body = request.content.iter_chunked(65536)
         target = URL(self.upstream + "/jmap" + tail + mark + query, encoded=True)
         try:
             async with self.http.request(request.method, target, headers=headers,
@@ -200,3 +258,52 @@ class MailGateway:
                 return result
         except (ClientError, TimeoutError, json.JSONDecodeError):
             raise web.HTTPBadGateway(text="The mail service is temporarily unavailable.")
+
+    async def billable_submit(self, request, headers, ticket, binding, draft):
+        from mail_billing import BillingError, parse_json, wire
+
+        confirmation = request.headers.getall("X-WebOS-Mail-Confirmation", [])
+        if len(confirmation) != 1:
+            raise BillingError("Review the delivery quote before sending.",409)
+        batch,destinations = await asyncio.to_thread(self.billing.reserve,ticket,binding,draft,confirmation[0])
+        if batch.get("submissionResponse"):
+            return web.json_response(batch["submissionResponse"],headers={"Cache-Control":"no-store"})
+        if not await asyncio.to_thread(self.billing.claim,batch["id"]):
+            raise BillingError("This submission is already being checked. Open its delivery receipt before retrying.",409)
+
+        envelope = draft.document["methodCalls"][-1][1]["create"][draft.creation]["envelope"]
+        envelope["rcptTo"] = [{"email":item.address,"parameters":None} for item in destinations]
+        headers["Content-Type"] = "application/json"
+        headers["X-WebOS-Submission"] = batch["id"]
+        try:
+            async with self.http.post(self.upstream+"/jmap/",headers=headers,
+                                      data=wire(draft.document),allow_redirects=False) as upstream:
+                data = bytearray()
+                async for part in upstream.content.iter_chunked(32768):
+                    data.extend(part)
+                    if len(data)>262144:
+                        raise BillingError("The submission result needs to be reconciled.",503)
+                if upstream.status!=200:
+                    raise BillingError("The submission result needs to be reconciled.",503)
+        except (ClientError,TimeoutError):
+            raise BillingError("The submission result needs to be reconciled.",503) from None
+        reply = parse_json(data)
+        methods = reply.get("methodResponses")
+        responses = [call for call in methods if isinstance(call,list) and len(call)==3
+                     and call[0]=="EmailSubmission/set" and call[2]==draft.call and isinstance(call[1],dict)] if isinstance(methods,list) else []
+        if len(responses)!=1:
+            raise BillingError("The submission result needs to be reconciled.",503)
+        answer = responses[0][1]
+        created = (answer.get("created") or {}).get(draft.creation)
+        refused = (answer.get("notCreated") or {}).get(draft.creation)
+        if isinstance(created,dict) and isinstance(created.get("id"),str) and not refused:
+            await asyncio.to_thread(self.billing.store_submission,batch["id"],created["id"],reply)
+        elif (isinstance(refused,dict) and not created and refused.get("type") in
+              ("invalidProperties","invalidRecipients","tooManyRecipients","forbidden","overQuota")):
+            for recipient in destinations:
+                await asyncio.to_thread(self.billing.record_destination,batch["id"],recipient.key,
+                                        "rejected-before-relay","submission-refused")
+            await asyncio.to_thread(self.billing.store_submission,batch["id"],None,reply)
+        else:
+            raise BillingError("The submission result needs to be reconciled.",503)
+        return web.json_response(reply,headers={"Cache-Control":"no-store"})
