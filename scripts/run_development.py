@@ -898,6 +898,10 @@ async def create_application(public_root, private_root, origin, *, account_trans
             # WordCraft prints its generated PDF in a same-origin blob frame. Keep
             # that permission off the desktop/other apps and keep object-src disabled.
             csp = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; worker-src 'self' blob:; frame-src 'self'; object-src 'none'; base-uri 'none'"
+            if re.fullmatch(r'assets/desktop/apps/(?:scene-viewer|splat-studio)/[0-9a-f]{64}/(?:upstream/)?index\.html', name):
+                # WebOS grants model bytes to the iframe. Native loaders read
+                # the resulting local blob and data URLs on this origin.
+                csp = csp.replace("connect-src 'self'", "connect-src 'self' blob: data:")
             if name == 'bimcraft/index.html':
                 # The pinned edition needs one inline import map. Executable startup scripts are external files.
                 csp = csp.replace("script-src 'self'", "script-src 'self' 'sha256-n0xCAsgiOktMvZb6iSMbMZc5kgHwbm52ubgEHp8geRE='")

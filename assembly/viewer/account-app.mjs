@@ -89,7 +89,7 @@ export function mountAccountApp(mount, host, kind, officeRecovery = null, appAge
           return !!host.desktop.activateAccountFile({path: file.path, owner: context.owner}, 'text');
         }
         const target = accountFileApp(file.path, kind);
-        if (/[.]doc$/i.test(file.path) || isProjectJson(file.path) || isFpgaSource(file.path) || isMcraftPackage(file.path) || appSpecificFileOpeners.has(target) || restoredOfficeApps.has(target)) return false;
+        if (/[.]doc$/i.test(file.path) || isPly(file.path) || isProjectJson(file.path) || isFpgaSource(file.path) || isMcraftPackage(file.path) || appSpecificFileOpeners.has(target) || restoredOfficeApps.has(target)) return false;
       }
       return !!host.desktop.activateAccountFile({path: file.path, owner: context.owner});
     };
@@ -99,7 +99,9 @@ export function mountAccountApp(mount, host, kind, officeRecovery = null, appAge
       if (!isPly(item.path)) return openChoices(item.path);
       const file = await context.files.read(item.path, {signal:host.signal});
       if (!valid()) throw new DOMException('Account view closed.', 'AbortError');
-      if (item.sha256 !== file.sha256) throw Error('This file changed. Select it again before opening.');
+      if (item.sha256 !== file.sha256 || (item.acceptedRevision && item.acceptedRevision !== file.acceptedRevision)) {
+        throw Error('This file changed. Select it again before opening.');
+      }
       const choices = openChoices(item.path, file.data);
       if (!choices.length) throw Error('No installed viewer supports this PLY format.');
       return choices;

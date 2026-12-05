@@ -2,6 +2,7 @@ import {execFileSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import {copyFile, mkdir, readFile, readdir, writeFile} from 'node:fs/promises';
 import path from 'node:path';
+import {fileURLToPath} from 'node:url';
 
 export const threeDApps = ['scene-viewer', 'splat-studio', 'robot-workbench'];
 const digest = data => createHash('sha256').update(data).digest('hex');
@@ -35,11 +36,11 @@ export async function load3DApp(id, checkout, site, pin) {
     if (bytes.length !== record.bytes || digest(bytes) !== record.sha256) throw Error('Changed '+id+' artifact '+name);
     bundle.push({name,bytes});
   }
-  if (!(names.has('index.mjs'))) throw Error('Missing '+id+' mount');
+  if (!names.has('index.mjs')) throw Error('Missing '+id+' mount');
   return {receipt,bundle};
 }
 
-if (process.argv[1] && new URL(import.meta.url).pathname === path.resolve(process.argv[1])) {
+if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) {
   const [id, checkoutArg, outputArg] = process.argv.slice(2);
   if (!checkoutArg || !outputArg || !threeDApps.includes(id)) {
     throw Error('Usage: node scripts/package_3d_app.mjs APP CHECKOUT NEW_OUTPUT_DIRECTORY');
