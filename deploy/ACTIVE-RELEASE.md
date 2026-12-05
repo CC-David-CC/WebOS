@@ -1,5 +1,11 @@
 # Active ksu.codes release
 
+## Save an accepted invoice in Files
+
+In **Records → Document exchange**, accept the delivery and choose **Save to My files** beside its original. Choose a folder. A repeat save keeps the same file revision when the bytes match. If another document occupies that name, Records leaves it in place and asks for a different folder. Both parties can reopen the delivery receipt, which identifies the sender’s original and the buyer’s acknowledged project revision.
+
+On ksu.codes, an independent supplier issued a €80 repair invoice. The buyer accepted it at 411 × 724 and recovered the same 3,361 bytes from Files after signing back in. A different same-name draft kept its original revision. An unrelated account received HTTP 403 for the saved delivery reference. Three separate accounts completed 20 signed app sessions across Invoicing, Records, CRM, Files and Account Management. An ordinary Chromium PDF viewer opened the invoice offline. [Deployed WebOS revision](https://github.com/CC-David-CC/WebOS/commit/bd804aca7505b9003758288492512519fb63a59d) · [Records change](https://github.com/CC-David-CC/records/commit/bd0a887a007101cdf5c7c8eeb7eb617cdfa7cbf0) · [Viewer manifest](https://ksu.codes/viewer-release.json)
+
 ## Organization wallets and transfer mandates
 
 An owner invites a whole-organization payer in **Account Management → My businesses**. After the person accepts, **Ledger → Organization wallets** lets the owner set a total transfer limit and expiry. Each payment consumes the principal and the 10,000 CC Treasury fee from that limit and the organization’s available regular CC. **Records → People and affiliations** shows the dated authority. **Accounting → Company books** shows the organization’s regular balance, pending regular holds, available regular CC and trial balance. The signed payment and fee appear in the wallet statements and CSV export.
