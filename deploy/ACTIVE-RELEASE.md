@@ -1,5 +1,11 @@
 # Active ksu.codes release
 
+## Service sponsorships
+
+Open **Account Management → Sponsorships** to offer a capped agreement from a regular wallet for a four-hour renewal, an eligible company opening statement, or both. The beneficiary accepts the offer and selects the renewal payer. If the selected sponsor cannot pay, the charge pauses until an authorized payer is available. The beneficiary can choose self-payment. Ledger identifies both parties on the receipt and returns a reversal to the original wallet.
+
+The funded rehearsal posted a 200 CC renewal and a 1 CC company opening statement. The beneficiary's trial balance stayed intact, a retry kept one renewal receipt, and a second funded sponsor could not charge the same period. The live test offered, accepted and ended an agreement at 411 × 724 and 1280 × 850. Both account statements matched before and after. Activation preserved 808 earlier Ledger receipts and the public four-hour signup term with a 24-hour recovery period. [Deployed WebOS revision](https://github.com/CC-David-CC/WebOS/commit/b52dfa9051e07c3d40aa0ef5dadd35f5a7217fb2) · [Viewer manifest](https://ksu.codes/viewer-release.json)
+
 ## Include supplier prices on Inventory order sheets
 
 Inventory includes agreed unit prices, line totals and the currency in supplier order exports. A quoted line with ten sacks at EUR 12.00 exported as EUR 120.00. The live browser reproduced the same CSV and print sheet as rehearsal. Existing unpriced order lists keep their original columns. All 665 native Inventory tests passed. [Deployed WebOS revision](https://github.com/CC-David-CC/WebOS/commit/658a759a7b8dabe4127c3e6b0780d37692b1ece7) · [Inventory source](https://github.com/CC-David-CC/inventory/commit/fe0628665b81744cf3e662dcb28d751ee46fbbaa)
