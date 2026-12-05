@@ -308,6 +308,7 @@ for (const id of browserProjects) {
     ...(manifest.teamProjects === true ? {'team-projects.mjs':'assembly/viewer/team-projects.mjs'} : {}),
     ...(['help-desk','property-management','field-service'].includes(id) ? {'resident-repairs.mjs':'assembly/viewer/resident-repairs.mjs'} : {}),
     ...(['property-management','field-service'].includes(id) ? {'vacant-property.mjs':'assembly/viewer/vacant-property.mjs'} : {}),
+    ...(['asset-register','field-service'].includes(id) ? {'equipment-service.mjs':'assembly/viewer/equipment-service.mjs'} : {}),
     ...(['accounting','property-management','field-service'].includes(id) ? {'branch-workspace.mjs':'assembly/viewer/branch-workspace.mjs'} : {}),
     'index.mjs':'apps/'+id+'/webos/index.mjs','app.json':'apps/'+id+'/webos/app.json',
     'binary-studio.mjs':'assembly/viewer/binary-studio.mjs','workspace.css':'assembly/viewer/binary-studio.css',
