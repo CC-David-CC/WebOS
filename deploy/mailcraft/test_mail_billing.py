@@ -276,6 +276,7 @@ class DeliveryTraceTests(TestCase):
                 if interrupted:
                     retry.observe('telemetry.log-error',{})
                 retry.observe('delivery.attempt-start',info|{'to':[destination]})
+                retry.observe('delivery.failed',info|{'to':destination})
                 retry.observe('delivery.dsn-perm-fail',info|{'to':destination,'total':1,'hostname':relay,
                               'details':'Connection failed: I/O error: Connection refused'})
                 self.assertEqual(retry.observe('delivery.attempt-end',info),

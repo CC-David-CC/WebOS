@@ -26,7 +26,8 @@ RETRY_TRACE_EVENTS = (
     'queue.authenticated-message-queued',
     'delivery.attempt-start','delivery.attempt-end','delivery.domain-delivery-start',
     'delivery.ip-lookup','delivery.connect','delivery.connect-error','delivery.rcpt-to-failed',
-    'delivery.dsn-perm-fail','delivery.completed','server.startup','server.shutdown','telemetry.log-error',
+    'delivery.greeting-failed','delivery.dsn-perm-fail','delivery.completed',
+    'server.startup','server.shutdown','telemetry.log-error',
 )
 TRACE_EVENTS = frozenset((*DELIVERY_EVENTS,*RETRY_TRACE_EVENTS))
 
@@ -71,6 +72,17 @@ def trace_event(raw):
 class DomainConnection:
     candidates: Counter | None = None
     refused: Counter = field(default_factory=Counter)
+    connected: Counter = field(default_factory=Counter)
+    greeting_failed: bool = False
+
+    def ended_before_recipient(self):
+        if not self.candidates:
+            return False
+        if self.connected:
+            # Stalwart exits the current relay host on a failed greeting.
+            return (self.greeting_failed and self.connected.total()==1
+                    and (self.connected+self.refused)<=self.candidates)
+        return self.refused==self.candidates
 
 
 @dataclass
@@ -81,6 +93,7 @@ class RetryHistory:
     attempt: dict | None = None
     connections: dict = field(default_factory=dict)
     terminal: dict = field(default_factory=dict)
+    expired: set = field(default_factory=set)
     complete: bool = False
 
 
@@ -142,9 +155,7 @@ class RetryTrace:
                 history.other_activity.add(domain)
             else:
                 history.connections[domain] = DomainConnection()
-        elif kind=='delivery.connect' and domain:
-            history.other_activity.add(domain)
-        elif kind in ('delivery.ip-lookup','delivery.connect-error') and domain in history.connections:
+        elif kind in ('delivery.ip-lookup','delivery.connect','delivery.connect-error','delivery.greeting-failed') and domain in history.connections:
             connection = history.connections[domain]
             if fields.get('hostname')!=self.relay_host:
                 history.other_activity.add(domain)
@@ -154,17 +165,22 @@ class RetryTrace:
                     history.other_activity.add(domain)
                 else:
                     connection.candidates = candidates
-            else:
-                refused = endpoint_ips([fields.get('remoteIp')])
-                if refused:
-                    connection.refused.update(refused)
+            elif kind in ('delivery.connect','delivery.connect-error'):
+                endpoints = endpoint_ips([fields.get('remoteIp')])
+                if endpoints:
+                    socket_results = connection.connected if kind=='delivery.connect' else connection.refused
+                    socket_results.update(endpoints)
                 else:
                     history.other_activity.add(domain)
+            elif connection.connected.total()==1 and not connection.greeting_failed:
+                connection.greeting_failed = True
+            else:
+                history.other_activity.add(domain)
+        elif kind=='delivery.failed' and isinstance(recipient,str):
+            history.expired.add(recipient.lower())
         elif kind=='delivery.dsn-perm-fail' and isinstance(recipient,str):
             retries = fields.get('total')
-            details = fields.get('details')
-            if (type(retries) is int and retries>0 and isinstance(details,str) and
-                    fields.get('hostname')==self.relay_host and details.startswith('Connection failed: ')):
+            if type(retries) is int and retries>0 and fields.get('hostname')==self.relay_host:
                 history.terminal[recipient.lower()] = retries
         elif kind=='delivery.attempt-end':
             return self._close_attempt(queue,history)
@@ -177,14 +193,15 @@ class RetryTrace:
             if domain in history.other_activity:
                 continue
             if connection is not None:
-                if connection.candidates and connection.candidates==connection.refused:
+                if connection.ended_before_recipient():
                     history.failed_attempts[recipient] += 1
                 else:
                     history.other_activity.add(domain)
-            elif history.terminal.get(recipient)==history.failed_attempts[recipient] and history.failed_attempts[recipient]>0:
+            elif recipient in history.expired and history.terminal.get(recipient)==history.failed_attempts[recipient]:
                 release.append((str(queue),recipient))
         history.attempt = None
         history.terminal.clear()
+        history.expired.clear()
         if history.complete:
             self.histories.pop(queue,None)
         return release
