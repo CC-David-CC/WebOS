@@ -222,8 +222,13 @@ def compute_gateway_type(directory, monitor, chat=None, mail=None, management=No
             if resource == 'legal-case-management' and legal is not None:
                 return legal(self.store, principal, request)
             if resource == 'time-tracking' and time_tracking is not None:
-                result = time_tracking(self.store, principal, request)
-                if posting_delivery and request['operation'] == 'approve-work':
+                operation = request.get('operation')
+                if operation in ('payroll-quote', 'payroll-pay'):
+                    result = time_tracking(self.store, principal, request, transfers=bool(
+                        getattr(ledger, 'party_wallets', False) and getattr(ledger, 'transfers', False)))
+                else:
+                    result = time_tracking(self.store, principal, request)
+                if posting_delivery and operation in ('approve-work', 'payroll-approve', 'payroll-pay', 'payroll-link-expense'):
                     posting_delivery.notify(principal)
                 return result
             if resource == 'invoicing' and invoicing is not None:
