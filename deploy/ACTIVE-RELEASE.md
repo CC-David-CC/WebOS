@@ -1,5 +1,9 @@
 # Active ksu.codes release
 
+## Share an editable Accounting book
+
+Records can deliver a saved Accounting book to an addressed recipient. The recipient can save the original in My files and open it in Accounting. On ksu.codes, a supplier sent a 16,338-byte book containing its issued €80 repair invoice. The recipient saved it at 411 × 724, repeated the save and recovered the same file revision. On a 1280 × 850 desktop, the recipient reopened the journal and exported the original bytes, including the invoice PDF. A third account received HTTP 403 for the saved reference. All 36 earlier document deliveries retained their receipts. [Deployed WebOS revision](https://github.com/CC-David-CC/WebOS/commit/22f2741874e4cffcc1976db29c170d07e54a0e2c) · [Records component](https://github.com/CC-David-CC/records/commit/47fee747f9038a7689e5abe685186bfe120dd5c4)
+
 ## Save an accepted invoice in Files
 
 In **Records → Document exchange**, accept the delivery and choose **Save to My files** beside its original. Choose a folder. A repeat save keeps the same file revision when the bytes match. If another document occupies that name, Records leaves it in place and asks for a different folder. Both parties can reopen the delivery receipt, which identifies the sender’s original and the buyer’s acknowledged project revision.
