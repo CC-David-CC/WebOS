@@ -4,7 +4,7 @@
     "apps/turnover": {
       "url": "https://github.com/CC-David-CC/Turnover.git",
       "objectFormat": "sha256",
-      "commit": "7c84d949f1d31315ac82c07c289fc64ff8314bed180ac4c2ffbbee18cc3c0467"
+      "commit": "6aac8c628f499ca5eddcfde87d73ddc0ba279a6392cd75345af4435be066bb37"
     },
     "apps/scene-viewer": {
       "url": "https://github.com/CC-David-CC/scene-viewer.git",
@@ -15,6 +15,11 @@
       "url": "https://github.com/CC-David-CC/splat-studio.git",
       "objectFormat": "sha256",
       "commit": "7622eb659b9176031f797ea150960e309322ef68aab907c661bb6f5d31864057"
+    },
+    "apps/town-clerk": {
+      "url": "https://github.com/CC-David-CC/Town-Clerk.git",
+      "objectFormat": "sha256",
+      "commit": "ba374d91577f48e14d239d3a3d5e53f0e1ef6c60201f74a4ba1b27433e932e6a"
     }
   }
 }

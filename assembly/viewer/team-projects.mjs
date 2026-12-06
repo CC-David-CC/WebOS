@@ -100,19 +100,24 @@ export async function installTeamProjects(studio, context, signal, {id,extension
       const managed=businesses.filter(b=>b.role==='manager');
       if (managed.length) {
         if (!managed.some(b=>b.id===selectedBusiness)) selectedBusiness=managed[0].id;
+        const grantsBusiness=selectedBusiness;
         const select=element('select'), worker=element('input');
         select.append(...managed.map(b=>new Option(b.name,b.id)));select.value=selectedBusiness;
-        select.onchange=()=>void run(async()=>{selectedBusiness=select.value;await show();});
+        select.onchange=()=>{
+          selectedBusiness=select.value;
+          void run(show);
+        };
         worker.autocomplete='off';
         body.append(element('h3','Manage access'),field('Business',select),field('Worker account ID',worker));
         body.append(button('Add worker to business',async()=>{
-          const membership=await request('team-member',{business:selectedBusiness,worker:worker.value.trim(),active:true});
+          const membership=await request('team-member',{business:select.value,worker:worker.value.trim(),active:true});
           status.textContent=membership.invited?'Invitation sent. The worker can accept in My businesses.':'Worker membership confirmed.';
         }),button('Remove worker from business',async()=>{
-          const member=worker.value.trim();
-          body.replaceChildren(element('p','Remove '+member+' and their project permissions from this business?'),
+          const member=worker.value.trim(), business=select.value;
+          const name=managed.find(item=>item.id===business).name;
+          body.replaceChildren(element('p','Remove '+member+' and their project permissions from '+name+'?'),
             button('Cancel',show),button('Confirm removal',async()=>{
-              await request('team-member',{business:selectedBusiness,worker:member,active:false});await show();status.textContent='Business membership removed.';
+              await request('team-member',{business,worker:member,active:false});await show();status.textContent='Business membership removed.';
             }));
         }));
         if (clean && !working) {
@@ -121,16 +126,21 @@ export async function installTeamProjects(studio, context, signal, {id,extension
           body.append(element('p','Sharing '+(binding.title ?? binding.path)+' gives this worker the full project, including its attachments.'),
             field('Permission',choices),button('Share saved project',async()=>{
               sameBinding(binding);
-              await teamCommand('share',{business:selectedBusiness,revision:binding.acceptedRevision,
+              await teamCommand('share',{business:select.value,revision:binding.acceptedRevision,
                 worker:worker.value.trim(),permission:choices.value});
               await show();status.textContent='Project permission saved.';
             }));
-          const {grants}=await teamCommand('grants',{business:selectedBusiness});
+          const {grants}=await teamCommand('grants',{business:grantsBusiness});
           for (const g of grants) {
+            if (select.value!==grantsBusiness) break;
             const line=element('p',g.worker+' · '+g.permission+' ');
             line.append(button('Revoke project access',async()=>{
               sameBinding(binding);
-              await teamCommand('share',{business:selectedBusiness,revision:binding.acceptedRevision,worker:g.worker,permission:'none'});
+              if (select.value!==grantsBusiness) {
+                await show();
+                throw Error('Review the project permissions for the selected business.');
+              }
+              await teamCommand('share',{business:grantsBusiness,revision:binding.acceptedRevision,worker:g.worker,permission:'none'});
               await show();status.textContent=catalog?'Project access revoked. Copies already delivered stay with the worker.':
                 'Project access revoked. Copies already delivered stay in the worker’s Files.';
             }));body.append(line);

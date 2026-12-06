@@ -45,7 +45,7 @@ const editorSilos = {
 };
 const browserProjects = ['accounting','expenses','invoicing','contracts','help-desk','crm','inventory','time-tracking','point-of-sale','cap-table','field-service','legal-case-management','childcare','property-management','asset-register','fleet','shifts','hiring','workspace-wiki','surveys','records'];
 const filesPreview = flags['--profile'] === 'files-preview';
-const knownFlags = [...threeDApps.map(id=>'--'+id+'-site'),'--analog-workbench-site','--turnover','--bimcraft-site','--profile', ...browserProjects.map(id => '--'+id+'-site'), ...Object.keys(editorSilos).map(id => '--' + id + '-site'), '--account-management','--ledger','--image-studio','--gpu-text','--freedawm-site','--lovecraft-site','--owner-monitor','--rustirc-demo','--webos-chat','--webos-chat-demo','--gpu-monitor','--hdl-workbench-site','--tracedraw-site','--scriobh-site','--mathcraft2-site','--subcraft-site','--transit-site','--matcraft-site','--wordcraft-latex-runtime','--cuepool-site','--clothcraft-site','--paintcraft-site','--paint-rs-site','--learning-games','--notebook-site','--notecraft-site','--i-success-site','--acad-site','--speech-inputs','--output','--wordcraft-site','--pdfcraft-site','--gridcraft-site','--deckcraft-site','--terminal','--terminal-x86-inputs','--terminal-arm64-inputs','--linux-x11-arm64-inputs','--linux-x11-packages','--linux-x11-chromium-inputs',
+const knownFlags = [...threeDApps.map(id=>'--'+id+'-site'),'--analog-workbench-site','--town-clerk','--earthcraft-site','--turnover','--bimcraft-site','--profile', ...browserProjects.map(id => '--'+id+'-site'), ...Object.keys(editorSilos).map(id => '--' + id + '-site'), '--account-management','--ledger','--image-studio','--gpu-text','--freedawm-site','--lovecraft-site','--owner-monitor','--rustirc-demo','--webos-chat','--webos-chat-demo','--gpu-monitor','--hdl-workbench-site','--tracedraw-site','--scriobh-site','--mathcraft2-site','--subcraft-site','--transit-site','--matcraft-site','--wordcraft-latex-runtime','--cuepool-site','--clothcraft-site','--paintcraft-site','--paint-rs-site','--learning-games','--notebook-site','--notecraft-site','--i-success-site','--acad-site','--speech-inputs','--output','--wordcraft-site','--pdfcraft-site','--gridcraft-site','--deckcraft-site','--terminal','--terminal-x86-inputs','--terminal-arm64-inputs','--linux-x11-arm64-inputs','--linux-x11-packages','--linux-x11-chromium-inputs',
   '--photocraft-site','--test-photocraft-site',
   ...['vectorcraft','figcraft','anicraft','lightcraft','designcraft','soundcraft','filmcraft','effectcraft','cadcraft','texturecraft','materialcraft','sketchcraft','solidcraft','pcbcraft','fieldcraft'].flatMap(id=>['--'+id+'-site','--test-'+id+'-site'])];
 if(!flags['--output']||(!flags['--wordcraft-site'] && !filesPreview)||(flags['--profile'] && !filesPreview)||Object.keys(flags).some(k=>!knownFlags.includes(k))) {
@@ -338,6 +338,44 @@ for (const id of browserProjects) {
     ...(['accounting','records','crm','hiring'].includes(id) ? {'business-books.mjs':'assembly/viewer/business-books.mjs',
       'businesses.mjs':'apps/account-management/businesses.mjs','business-books.css':'assembly/viewer/business-books.css'} : {}),
     ...(manifest.teamProjects === true ? {'team-projects.mjs':'assembly/viewer/team-projects.mjs'} : {}),
+    ...(['help-desk','property-management','field-service'].includes(id) ? {'resident-repairs.mjs':'assembly/viewer/resident-repairs.mjs'} : {}),
+    ...(['property-management','field-service'].includes(id) ? {'vacant-property.mjs':'assembly/viewer/vacant-property.mjs'} : {}),
+    ...(['asset-register','field-service'].includes(id) ? {'equipment-service.mjs':'assembly/viewer/equipment-service.mjs'} : {}),
+    ...(['asset-register','field-service','invoicing'].includes(id) ? {'warranty-callbacks.mjs':'assembly/viewer/warranty-callbacks.mjs'} : {}),
+    ...(['asset-register','field-service'].includes(id) ? {
+      'utility-metering.mjs':'assembly/viewer/utility-metering.mjs',
+      'public-works.mjs':'assembly/viewer/public-works.mjs',
+    } : {}),
+    ...(['records','childcare','inventory'].includes(id) ? {'community-programs.mjs':'assembly/viewer/community-programs.mjs'} : {}),
+    ...(['field-service','inventory'].includes(id) ? {'van-stock.mjs':'assembly/viewer/van-stock.mjs'} : {}),
+    ...(id === 'inventory' ? {'indoor-stockroom.mjs':'apps/inventory/webos/indoor-stockroom.mjs'} : {}),
+    ...(['crm','fleet','help-desk'].includes(id) ? {'customer-deliveries.mjs':'assembly/viewer/customer-deliveries.mjs'} : {}),
+    ...(['contracts','inventory','fleet','expenses'].includes(id) ? {'regional-shipments.mjs':'assembly/viewer/regional-shipments.mjs'} : {}),
+    ...(['contracts','records','field-service','accounting'].includes(id) ? {'procurement-tenders.mjs':'assembly/viewer/procurement-tenders.mjs'} : {}),
+    ...(['contracts','inventory','accounting'].includes(id) ? {'consignments.mjs':'assembly/viewer/consignments.mjs'} : {}),
+    ...(['contracts','field-service','accounting'].includes(id) ? {'shared-services.mjs':'assembly/viewer/shared-services.mjs'} : {}),
+    ...(['contracts','inventory','records','invoicing'].includes(id) ? {'market-trades.mjs':'assembly/viewer/market-trades.mjs'} : {}),
+    ...(['contracts','inventory','accounting'].includes(id) ? {'in-kind-settlements.mjs':'assembly/viewer/in-kind-settlements.mjs'} : {}),
+    ...(['contracts','inventory','expenses','accounting'].includes(id) ? {'purchasing-agents.mjs':'assembly/viewer/purchasing-agents.mjs'} : {}),
+    ...(['contracts','records','invoicing','accounting'].includes(id) ? {'concession-royalties.mjs':'assembly/viewer/concession-royalties.mjs'} : {}),
+    ...(['cap-table','contracts','accounting'].includes(id) ? {'joint-ventures.mjs':'assembly/viewer/joint-ventures.mjs'} : {}),
+    ...(['contracts','fleet','legal-case-management','accounting'].includes(id) ? {'cargo-claims.mjs':'assembly/viewer/cargo-claims.mjs'} : {}),
+    ...(['contracts','records','expenses','accounting'].includes(id) ? {'restricted-grants.mjs':'assembly/viewer/restricted-grants.mjs'} : {}),
+    ...(['accounting','records'].includes(id) ? {'outside-exchange.mjs':'assembly/viewer/outside-exchange.mjs'} : {}),
+    ...(['accounting','contracts','property-management','records'].includes(id) ? {'beneficiary-custody.mjs':'assembly/viewer/beneficiary-custody.mjs'} : {}),
+    ...(['accounting','contracts','invoicing'].includes(id) ? {'commercial-loans.mjs':'assembly/viewer/commercial-loans.mjs'} : {}),
+    ...(id==='accounting' ? {'intercompany-reports.mjs':'assembly/viewer/intercompany-reports.mjs',
+                              'cash-forecast.mjs':'assembly/viewer/cash-forecast.mjs',
+                              'regional-consolidation.mjs':'assembly/viewer/regional-consolidation.mjs',
+                              'owner-packets.mjs':'assembly/viewer/owner-packets.mjs'} : {}),
+    ...(['contracts','field-service','property-management','invoicing','accounting'].includes(id) ? {'vendor-bill-review.mjs':'assembly/viewer/vendor-bill-review.mjs'} : {}),
+    ...(['help-desk','invoicing','accounting'].includes(id) ? {'refund-cases.mjs':'assembly/viewer/refund-cases.mjs'} : {}),
+    ...(['help-desk','shifts','fleet'].includes(id) ? {'emergency-relief.mjs':'assembly/viewer/emergency-relief.mjs'} : {}),
+    ...(['hiring','contracts','asset-register','shifts'].includes(id) ? {'staff-placement.mjs':'assembly/viewer/staff-placement.mjs'} : {}),
+    ...(id === 'accounting' ? {'public-budget.mjs':'apps/accounting/webos/public-budget.mjs',
+                              'town-accounts-summary.mjs':'assembly/viewer/town-accounts-summary.mjs'} : {}),
+    ...(id === 'property-management' ? {'assessments.mjs':'apps/property-management/webos/assessments.mjs'} : {}),
+    ...(['accounting','property-management','field-service'].includes(id) ? {'branch-workspace.mjs':'assembly/viewer/branch-workspace.mjs'} : {}),
     'index.mjs':'apps/'+id+'/webos/index.mjs','app.json':'apps/'+id+'/webos/app.json',
     'binary-studio.mjs':'assembly/viewer/binary-studio.mjs','workspace.css':'assembly/viewer/binary-studio.css',
     ...(names.has('native.html') ? {'project-frame-storage.js':'assembly/viewer/project-frame-storage.js'} : {}),
@@ -364,7 +402,7 @@ for (const [id, pack] of [['lovecraft', packLoveCraft], ['freedawm', packFreeDAW
   await registerFiles(id, files);
 }
 
-for (const id of ['account-management', 'ledger', 'image-studio', 'gpu-text']) {
+for (const id of ['account-management', 'ledger', 'image-studio', 'gpu-text', 'town-clerk']) {
   const option = '--' + id;
   if (flags[option] === undefined) continue;
   if (flags[option] !== 'enabled') throw Error('Use ' + option + ' enabled');
@@ -374,6 +412,13 @@ for (const id of ['account-management', 'ledger', 'image-studio', 'gpu-text']) {
   if (id === 'ledger') inputs.push(['organizations.mjs', 'organizations.mjs']);
   for (const [input, name] of inputs) {
     const source = 'apps/' + id + '/' + input;
+    const bytes = await readFile(path.join(root, source));
+    sourceInputs.set(source, hash(bytes));
+    files.push({name, bytes});
+  }
+  if (id === 'town-clerk') {
+    const name = 'town-accounts-summary.mjs';
+    const source = 'assembly/viewer/' + name;
     const bytes = await readFile(path.join(root, source));
     sourceInputs.set(source, hash(bytes));
     files.push({name, bytes});
@@ -432,7 +477,7 @@ if (flags['--turnover'] !== undefined) {
   if (flags['--turnover'] !== 'enabled') throw Error('Use --turnover enabled to package Turnover.');
   const component = 'apps/turnover';
   const files = [];
-  const sources = ['index.mjs','queue.mjs','report.mjs','style.css','package-lock.json',
+  const sources = ['index.mjs','queue.mjs','report.mjs','move-in.mjs','cleaning.mjs','restoration.mjs','style.css','package-lock.json',
     'node_modules/pdfmake/build/pdfmake.min.js','node_modules/pdfmake/build/vfs_fonts.js',
     'node_modules/pdfmake/LICENSE'];
   for (const name of sources) {
@@ -670,7 +715,7 @@ if (flags['--paintcraft-site']) {
   }
   await registerFiles('paintcraft',bundle);
 }
-for (const id of ['subcraft','transit','mathcraft2','scriobh','tracedraw','hdl-workbench']) {
+for (const id of ['subcraft','transit','mathcraft2','scriobh','tracedraw','hdl-workbench','earthcraft']) {
   const siteFlag = flags['--'+id+'-site'];
   if (!siteFlag) continue;
   const site = path.resolve(siteFlag);
@@ -683,6 +728,7 @@ for (const id of ['subcraft','transit','mathcraft2','scriobh','tracedraw','hdl-w
   const licensePaths = ({
     scriobh:['legal/LICENSE','native/sqlite/LICENSE'],
     'hdl-workbench':['legal/LICENSE','native/notices/NOTICE.md'],
+    earthcraft:['legal/LICENSE'],
   })[id] ?? ['legal/LICENSE-MIT','legal/LICENSE-APACHE'];
   if (receipt.schema !== 'webos-component-build/1' || receipt.component !== id ||
       receipt.sourceCommit !== pin || git(checkout, 'rev-parse', 'HEAD') !== pin ||
@@ -709,13 +755,22 @@ for (const id of ['subcraft','transit','mathcraft2','scriobh','tracedraw','hdl-w
       licensePaths.some(name => !names.has(name))) {
     throw Error('Incomplete '+id+' package');
   }
-  for (const [name, filename] of Object.entries({
+  const wrapper = id === 'earthcraft' ? {
+    'index.mjs':'apps/earthcraft/web/mount.mjs',
+    'workspace.css':'apps/earthcraft/web/workspace.css',
+    'managed-sites.mjs':'apps/earthcraft/web/managed-sites.mjs',
+  } : {
     'index.mjs':id+'-app.mjs',
     'binary-studio.mjs':'binary-studio.mjs',
     'workspace.css':'binary-studio.css',
-  })) {
-    const source = 'assembly/viewer/'+filename;
+  };
+  for (const [name, filename] of Object.entries(wrapper)) {
+    const source = id === 'earthcraft' ? filename : 'assembly/viewer/'+filename;
     const bytes = await readFile(path.join(root, source));
+    if (id === 'earthcraft' &&
+        !bytes.equals(execFileSync('git',['-C',checkout,'show',pin+':'+filename.slice('apps/earthcraft/'.length)]))) {
+      throw Error('EarthCraft workspace file differs from its source pin');
+    }
     sourceInputs.set(source, hash(bytes));
     bundle.push({name, bytes});
   }

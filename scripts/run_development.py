@@ -155,7 +155,7 @@ def renewal_status(timer):
     return {'scheduleState': state, 'nextRun': next_run, 'lastRun': last_run}
 
 
-def compute_gateway_type(directory, monitor, chat=None, mail=None, management=None, mail_control=None, ledger=None, contracts=None, property_maintenance=None, *, accounting=None, records=None, surveys=None, wiki=None, assets=None, hiring=None, shifts=None, fleet=None, crm=None, helpdesk=None, legal=None, time_tracking=None, invoicing=None, expenses=None, childcare=None, field_service=None, turnover=None, cap_table=None, point_of_sale=None, inventory=None, posting_delivery=None, accounts=None, previews=None, compute_queue_service=None):
+def compute_gateway_type(directory, monitor, chat=None, mail=None, management=None, mail_control=None, ledger=None, contracts=None, property_maintenance=None, *, accounting=None, records=None, surveys=None, wiki=None, assets=None, hiring=None, shifts=None, fleet=None, crm=None, helpdesk=None, legal=None, time_tracking=None, invoicing=None, expenses=None, childcare=None, field_service=None, turnover=None, earthcraft=None, town_clerk=None, cap_table=None, point_of_sale=None, inventory=None, posting_delivery=None, accounts=None, previews=None, branch_workspace=None, compute_queue_service=None):
     render_enabled = bool(os.environ.get('WEBOS_IMAGE_RENDER_COMMAND'))
     text_enabled = bool(os.environ.get('WEBOS_TEXT_RENDER_COMMAND'))
     monitor_enabled = os.environ.get('WEBOS_GPU_MONITOR') == '1'
@@ -166,7 +166,7 @@ def compute_gateway_type(directory, monitor, chat=None, mail=None, management=No
         raise ValueError('The PostgreSQL compute queue requires bound credit billing')
     if text_enabled and billing == 'legacy':
         raise ValueError('The text worker requires an explicit GPU billing mode')
-    if not (monitor_enabled or render_enabled or text_enabled or monitor or chat or mail or management or ledger or contracts or property_maintenance or accounting or records or surveys or wiki or assets or hiring or shifts or fleet or crm or helpdesk or legal or time_tracking or invoicing or expenses or childcare or field_service or turnover or cap_table or point_of_sale or inventory or previews):
+    if not (monitor_enabled or render_enabled or text_enabled or monitor or chat or mail or management or ledger or contracts or property_maintenance or accounting or records or surveys or wiki or assets or hiring or shifts or fleet or crm or helpdesk or legal or time_tracking or invoicing or expenses or childcare or field_service or turnover or earthcraft or town_clerk or cap_table or point_of_sale or inventory or previews or branch_workspace):
         return FileGateway
     from webos_compute.jobs import ComputeUnavailable, Jobs, QueueUnavailable
     queue_type = Jobs
@@ -222,8 +222,13 @@ def compute_gateway_type(directory, monitor, chat=None, mail=None, management=No
             if resource == 'legal-case-management' and legal is not None:
                 return legal(self.store, principal, request)
             if resource == 'time-tracking' and time_tracking is not None:
-                result = time_tracking(self.store, principal, request)
-                if posting_delivery and request['operation'] == 'approve-work':
+                operation = request.get('operation')
+                if operation in ('payroll-quote', 'payroll-pay'):
+                    result = time_tracking(self.store, principal, request, transfers=bool(
+                        getattr(ledger, 'party_wallets', False) and getattr(ledger, 'transfers', False)))
+                else:
+                    result = time_tracking(self.store, principal, request)
+                if posting_delivery and operation in ('approve-work', 'payroll-approve', 'payroll-pay', 'payroll-link-expense'):
                     posting_delivery.notify(principal)
                 return result
             if resource == 'invoicing' and invoicing is not None:
@@ -232,14 +237,23 @@ def compute_gateway_type(directory, monitor, chat=None, mail=None, management=No
                     posting_delivery.notify(principal)
                 return result
             if resource == 'expenses' and expenses is not None:
-                result = expenses(self.store, principal, request)
-                if posting_delivery and request['operation'] in ('ledger-route', 'ledger-status'):
+                operation = request.get('operation')
+                if isinstance(operation, str) and operation.startswith('reimbursement-'):
+                    result = expenses(self.store, principal, request, transfers=bool(
+                        getattr(ledger, 'party_wallets', False) and getattr(ledger, 'transfers', False)))
+                else:
+                    result = expenses(self.store, principal, request)
+                if posting_delivery and operation in ('ledger-route', 'ledger-status', 'reimbursement-pay'):
                     posting_delivery.notify(principal)
                 return result
             if resource == 'childcare' and childcare is not None:
                 return childcare(self.store, principal, request)
+            if resource == 'town-clerk' and town_clerk is not None:
+                return town_clerk(self.store, principal, request)
             if resource == 'turnover' and turnover is not None:
                 return turnover(self.store, principal, request)
+            if resource == 'earthcraft' and earthcraft is not None:
+                return earthcraft(self.store, principal, request)
             if resource in ('field-service', 'field-service-completion') and field_service is not None:
                 return field_service(self.store, principal, request)
             if resource == 'cap-table' and cap_table is not None:
@@ -271,6 +285,8 @@ def compute_gateway_type(directory, monitor, chat=None, mail=None, management=No
                 return records(self.store, principal, request)
             if resource == 'accounting' and accounting is not None:
                 return accounting(self.store, principal, request)
+            if resource == 'branch-workspace' and branch_workspace is not None:
+                return branch_workspace(self.store, principal, request)
             if resource == 'property-management' and property_maintenance is not None:
                 return property_maintenance(self.store, principal, request)
             if resource == 'contracts' and contracts is not None:
@@ -615,6 +631,8 @@ async def create_application(public_root, private_root, origin, *, account_trans
             chat = LiveChat(chat_store, origin)
         mail = None
         mail_control = None
+        mail_billing = None
+        mail_observer = None
         if metadata.get('managedMail') == 'postgresql' and not postgres_mail_service:
             raise ValueError('The retained volume requires its PostgreSQL mail control service')
         if managed_mail:
@@ -633,7 +651,14 @@ async def create_application(public_root, private_root, origin, *, account_trans
         if os.environ.get('WEBOS_MAILCRAFT_SSO') == '1':
             from mailcraft_sso import MailGateway
             binding_file = Path(os.environ['CREDENTIALS_DIRECTORY']) / 'mailcraft-bindings'
-            mail = MailGateway(origin, binding_file, relay_sessions(accounts), control=mail_control)
+            mail_worker_service = os.environ.get('WEBOS_MAIL_BILLING_WORKER_SERVICE')
+            if mail_worker_service:
+                if not postgres_mail_service or not mail_control or not mail_control.provision_key:
+                    raise ValueError('Mail billing requires the PostgreSQL mailbox controller and provisioning key.')
+                from mail_billing import MailBilling
+                mail_billing = MailBilling(mail_control,mail_worker_service,mail_control.provision_key)
+                mail_observer = json.loads(binding_file.with_name('mail-delivery-observer').read_bytes())
+            mail = MailGateway(origin,binding_file,relay_sessions(accounts),control=mail_control,billing=mail_billing)
         management = None
         if postgres_management_service:
             from webos_accounts.postgres_management import PostgresAccountManagement
@@ -650,10 +675,10 @@ async def create_application(public_root, private_root, origin, *, account_trans
                 raise ValueError('Lease reviews require PostgreSQL Files, identity and admission')
             load_app('webos_contracts_backend', 'contracts')
             from webos_contracts_backend import dispatch as contracts
-        native_projects = contract_books = accounting_delivery = records_projects = survey_projects = wiki_projects = asset_projects = hiring_projects = shifts_projects = fleet_projects = crm_projects = helpdesk_projects = legal_projects = time_projects = invoice_projects = expense_projects = childcare_projects = field_service_projects = turnover_projects = cap_table_projects = pos_projects = inventory_projects = False
+        native_projects = contract_books = accounting_delivery = records_projects = survey_projects = wiki_projects = asset_projects = hiring_projects = shifts_projects = fleet_projects = crm_projects = helpdesk_projects = legal_projects = time_projects = invoice_projects = expense_projects = childcare_projects = field_service_projects = turnover_projects = clerk_cases = cap_table_projects = pos_projects = inventory_projects = False
         if postgres_admission:
             with store.connection() as db:
-                native_projects, contract_books, accounting_delivery, records_projects, survey_projects, wiki_projects, asset_projects, hiring_projects, shifts_projects, fleet_projects, crm_projects, helpdesk_projects, legal_projects, time_projects, invoice_projects, expense_projects, childcare_projects, field_service_projects, turnover_projects, cap_table_projects, pos_projects, inventory_projects = db.execute("""
+                native_projects, contract_books, accounting_delivery, records_projects, survey_projects, wiki_projects, asset_projects, hiring_projects, shifts_projects, fleet_projects, crm_projects, helpdesk_projects, legal_projects, time_projects, invoice_projects, expense_projects, childcare_projects, field_service_projects, turnover_projects, clerk_cases, cap_table_projects, pos_projects, inventory_projects = db.execute("""
                     SELECT to_regprocedure('webos_property.open_native(text[],uuid,bigint)') IS NOT NULL,
                            to_regprocedure('webos_contracts.open_book(text[],uuid,bigint)') IS NOT NULL,
                            to_regprocedure('webos_accounting.advance()') IS NOT NULL,
@@ -673,6 +698,7 @@ async def create_application(public_root, private_root, origin, *, account_trans
                            to_regprocedure('webos_childcare.pickup_status(text[],text,date)') IS NOT NULL,
                            to_regprocedure('webos_field_service.my_visits()') IS NOT NULL,
                            to_regprocedure('webos_turnover.list_reports()') IS NOT NULL,
+                           to_regprocedure('webos_clerk.dashboard()') IS NOT NULL,
                            to_regprocedure('webos_cap_table.finance_history(uuid,uuid,text)') IS NOT NULL,
                            to_regprocedure('webos_pos.till_status(uuid,text[])') IS NOT NULL,
                            to_regprocedure('webos_inventory.advance()') IS NOT NULL
@@ -770,6 +796,10 @@ async def create_application(public_root, private_root, origin, *, account_trans
         if childcare_projects:
             load_app('webos_childcare_backend', 'childcare')
             from webos_childcare_backend import dispatch as childcare
+        town_clerk = None
+        if clerk_cases:
+            load_app('webos_clerk_backend', 'town-clerk')
+            from webos_clerk_backend import dispatch as town_clerk
         turnover = None
         if turnover_projects:
             load_app('webos_turnover_backend', 'turnover')
@@ -821,8 +851,17 @@ async def create_application(public_root, private_root, origin, *, account_trans
             with store.connection() as db:
                 if db.execute("SELECT has_function_privilege(current_user, 'webos_files.preview_available(text)', 'EXECUTE')").fetchone() != (True,):
                     raise ValueError('The gateway requires the scoped app enrollment check')
+        branch_workspace = None
+        earthcraft = None
+        if postgres_admission:
+            with store.connection() as db:
+                if db.execute("SELECT to_regprocedure('webos_earthcraft.managed_sites()') IS NOT NULL").fetchone()[0]:
+                    load_app('webos_earthcraft_backend', 'earthcraft')
+                    from webos_earthcraft_backend import dispatch as earthcraft
+                if db.execute("SELECT to_regprocedure('webos_files.branch_locations(text)') IS NOT NULL").fetchone()[0]:
+                    from webos_storage.branch_workspace import dispatch as branch_workspace
         gateway_type = compute_gateway_type(private_root, monitor, chat, mail, management, mail_control,
-                                            ledger, contracts, property_maintenance, accounting=accounting, records=records, surveys=surveys, wiki=wiki, assets=assets, hiring=hiring, shifts=shifts, fleet=fleet, crm=crm, helpdesk=helpdesk, legal=legal, time_tracking=time_tracking, invoicing=invoicing, expenses=expenses, childcare=childcare, field_service=field_service, turnover=turnover, cap_table=cap_table, point_of_sale=point_of_sale, inventory=inventory, posting_delivery=posting_delivery, accounts=accounts, previews=previews, compute_queue_service=postgres_compute_queue_service)
+                                            ledger, contracts, property_maintenance, accounting=accounting, records=records, surveys=surveys, wiki=wiki, assets=assets, hiring=hiring, shifts=shifts, fleet=fleet, crm=crm, helpdesk=helpdesk, legal=legal, time_tracking=time_tracking, invoicing=invoicing, expenses=expenses, childcare=childcare, field_service=field_service, turnover=turnover, earthcraft=earthcraft, town_clerk=town_clerk, cap_table=cap_table, point_of_sale=point_of_sale, inventory=inventory, posting_delivery=posting_delivery, accounts=accounts, previews=previews, branch_workspace=branch_workspace, compute_queue_service=postgres_compute_queue_service)
         gateway = gateway_type(store, accounts.config()['identity'], quotas=quotas, max_requests_per_minute=4096, **gateway_options)
         app = web.Application(client_max_size=192 * 1024 * 1024)
         install_weather(app)
@@ -873,6 +912,10 @@ async def create_application(public_root, private_root, origin, *, account_trans
             app.router.add_get('/guest-network', network.relay)
         if mail is not None:
             mail.register(app)
+            if mail_billing is not None:
+                from configure_relay import HOST
+                from mail_transport import attach_transport
+                attach_transport(app,mail_billing,mail_observer,HOST)
         if mail_control is not None:
             app.cleanup_ctx.append(mail_control.retry_pending)
         if management:
@@ -880,6 +923,39 @@ async def create_application(public_root, private_root, origin, *, account_trans
             install_account_management(app, management, origin)
         if previews:
             app.router.add_post(ACTIVATE, previews.activate)
+        if accounting is not None:
+            with store.connection() as db:
+                public_accounts, = db.execute(
+                    "SELECT to_regprocedure('webos_accounting.town_accounts_published(uuid,uuid)') IS NOT NULL"
+                ).fetchone()
+            if public_accounts:
+                async def town_accounts(request):
+                    if len(request.query) > 1 or any(key not in ('id', 'after') for key in request.query):
+                        raise web.HTTPBadRequest(text='Choose a statement or a page reference')
+                    params = []
+                    for key in ('id', 'after'):
+                        value = request.query.get(key)
+                        try:
+                            parsed = None if value is None else uuid.UUID(value)
+                            if value is not None and str(parsed) != value:
+                                raise ValueError('Noncanonical statement identifier')
+                        except ValueError:
+                            raise web.HTTPBadRequest(text='Invalid statement reference') from None
+                        params.append(parsed)
+
+                    def load():
+                        with store.connection() as db:
+                            result, = db.execute('SELECT webos_accounting.town_accounts_published(%s,%s)', params).fetchone()
+                            return result
+
+                    result = await asyncio.to_thread(load)
+                    if result is None:
+                        raise web.HTTPNotFound(text='Published statement unavailable')
+                    cache = 'public, max-age=3600' if params[0] is not None else 'no-cache'
+                    return web.json_response(result, headers={'Cache-Control': cache,
+                                                               'X-Content-Type-Options': 'nosniff'})
+
+                app.router.add_get('/api/town-accounts', town_accounts)
         app.router.add_route('*', '/api/{tail:.*}', account_request)
         app.router.add_get('/config.json', account_request)
         app.router.add_get('/.well-known/codi-issuer.json', account_request)

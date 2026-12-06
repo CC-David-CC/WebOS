@@ -162,6 +162,8 @@ def main():
             ('childcare', 'webos_childcare_backend'),
             ('field-service', 'webos_field_service_backend'),
             ('turnover', 'webos_turnover_backend'),
+            ('earthcraft', 'webos_earthcraft_backend'),
+            ('town-clerk', 'webos_clerk_backend'),
             ('cap-table', 'webos_cap_table_backend'),
             ('point-of-sale', 'webos_pos_backend'),
             ('inventory', 'webos_inventory_backend'),
@@ -183,7 +185,7 @@ def main():
     owner = 'platform/ledger'
     ledger_pin = pins[owner]['commit']
     versions[owner] = ledger_pin
-    for name in ('__init__.py', '__main__.py', 'gateway.py', 'ledger.py', 'postgres.py'):
+    for name in ('__init__.py', '__main__.py', 'gateway.py', 'ledger.py', 'party_wallets.py', 'postgres.py'):
         target = out / 'packages/webos_ledger' / name
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(git(owner, 'show', ledger_pin + ':src/webos_ledger/' + name))
@@ -198,7 +200,8 @@ def main():
     for name in ("policy", "subject_mailboxes"):
         path = "deploy/mailcraft/" + name + ".py"
         (out / "packages" / ("mailcraft_policy.py" if name == "policy" else name + ".py")).write_bytes(git(".", "show", "HEAD:" + path))
-    for module in ('access_policy', 'mail_control'):
+    for module in ('access_policy', 'configure_relay', 'mail_control', 'mail_billing',
+                   'mail_recovery', 'mail_transport', 'mail_relay_events'):
         data = git('.', 'show', f'HEAD:deploy/mailcraft/{module}.py')
         (out / 'packages' / f'{module}.py').write_bytes(data)
     mail_gateway = git('.', 'show', 'HEAD:deploy/mailcraft/sso_gateway.py')

@@ -54,3 +54,92 @@
   text-align: start;
   overflow-wrap: anywhere;
 }
+
+:is(.binary-studio-resident-repairs,.binary-studio-vacant-checks,.binary-studio-equipment-service,.binary-studio-warranty) {
+  width: min(36rem, calc(100vw - 2rem));
+  max-height: 85dvh;
+  box-sizing: border-box;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+:is(.binary-studio-resident-repairs,.binary-studio-vacant-checks,.binary-studio-equipment-service,.binary-studio-warranty) form,
+.binary-studio-resident-repairs .repair-field,
+.binary-studio-vacant-checks .vacant-field,
+.binary-studio-equipment-service .equipment-service-field,
+.binary-studio-warranty .warranty-field {
+  display: grid;
+  gap: .35rem;
+}
+:is(.binary-studio-resident-repairs,.binary-studio-vacant-checks,.binary-studio-equipment-service,.binary-studio-warranty) form {
+  gap: .65rem;
+  margin-block: .6rem;
+}
+:is(.binary-studio-resident-repairs,.binary-studio-vacant-checks,.binary-studio-equipment-service,.binary-studio-warranty) :is(input,select,textarea) {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  font: inherit;
+}
+:is(.binary-studio-resident-repairs,.binary-studio-vacant-checks,.binary-studio-equipment-service,.binary-studio-warranty) article {
+  margin-block: .75rem;
+  padding: .65rem;
+  border: 1px solid currentColor;
+}
+:is(.binary-studio-resident-repairs,.binary-studio-vacant-checks,.binary-studio-equipment-service,.binary-studio-warranty) article :is(h3,h4) { margin-block-start: 0; }
+:is(.binary-studio-resident-repairs,.binary-studio-vacant-checks,.binary-studio-equipment-service,.binary-studio-warranty) article p { white-space: pre-wrap; }
+
+:is(.binary-studio-town-budget,.binary-studio-assessments,.binary-studio-utility,.binary-studio-public-works,.binary-studio-community,.binary-studio-relief,.binary-studio-staff) {
+  width: min(39rem, calc(100vw - 2rem));
+  max-height: 85dvh;
+  box-sizing: border-box;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  padding: 0;
+  scroll-padding-top: 5.5rem;
+}
+:is(.binary-studio-town-budget,.binary-studio-assessments,.binary-studio-utility,.binary-studio-public-works,.binary-studio-community,.binary-studio-relief,.binary-studio-staff) > header {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: .7rem 1rem;
+  border-bottom: 1px solid currentColor;
+  background: Canvas;
+  color: CanvasText;
+}
+:is(.binary-studio-town-budget,.binary-studio-assessments,.binary-studio-utility,.binary-studio-public-works,.binary-studio-community,.binary-studio-relief,.binary-studio-staff) > header > div { display: flex; justify-content: space-between; align-items: center; gap: .75rem; }
+:is(.binary-studio-town-budget,.binary-studio-assessments,.binary-studio-utility,.binary-studio-public-works,.binary-studio-community,.binary-studio-relief,.binary-studio-staff) > header h2 { margin: 0; font-size: 1.2rem; }
+:is(.binary-studio-town-budget,.binary-studio-assessments,.binary-studio-utility,.binary-studio-public-works,.binary-studio-community,.binary-studio-relief,.binary-studio-staff) > header button { min-height: 2.5rem; }
+:is(.binary-studio-town-budget,.binary-studio-assessments,.binary-studio-utility,.binary-studio-public-works,.binary-studio-community,.binary-studio-relief,.binary-studio-staff) > header p { margin: .35rem 0 0; }
+:is(.binary-studio-town-budget,.binary-studio-assessments,.binary-studio-utility,.binary-studio-public-works,.binary-studio-community,.binary-studio-relief,.binary-studio-staff) > header p:empty { margin: 0; }
+:is(.binary-studio-town-budget,.binary-studio-assessments,.binary-studio-utility,.binary-studio-public-works,.binary-studio-community,.binary-studio-relief,.binary-studio-staff) > section { padding: .65rem 1rem 1rem; }
+:is(.binary-studio-town-budget,.binary-studio-assessments,.binary-studio-utility,.binary-studio-public-works,.binary-studio-community,.binary-studio-relief,.binary-studio-staff) :is(form, form section, .town-budget-field, .assessment-field, .utility-field, .works-field, .community-field, .relief-field,.staff-field) {
+  display: grid;
+  gap: .55rem;
+}
+:is(.binary-studio-town-budget,.binary-studio-assessments,.binary-studio-utility,.binary-studio-public-works,.binary-studio-community,.binary-studio-relief,.binary-studio-staff) form { margin-block: .8rem; }
+:is(.binary-studio-town-budget,.binary-studio-assessments,.binary-studio-utility,.binary-studio-public-works,.binary-studio-community,.binary-studio-relief,.binary-studio-staff) :is(input, select, textarea) { font: inherit; width: 100%; box-sizing: border-box; }
+:is(.binary-studio-town-budget,.binary-studio-assessments,.binary-studio-utility,.binary-studio-public-works,.binary-studio-community,.binary-studio-relief,.binary-studio-staff) article { margin-block: .75rem; padding: .7rem; border: 1px solid currentColor; }
+:is(.binary-studio-town-budget,.binary-studio-assessments,.binary-studio-utility,.binary-studio-public-works,.binary-studio-community,.binary-studio-relief,.binary-studio-staff) article h3 { margin-block-start: 0; }
+:is(.binary-studio-town-budget,.binary-studio-assessments,.binary-studio-utility,.binary-studio-public-works,.binary-studio-community,.binary-studio-relief,.binary-studio-staff) dl { display: grid; grid-template-columns: 3fr 2fr; gap: .25rem .6rem; }
+:is(.binary-studio-town-budget,.binary-studio-assessments,.binary-studio-utility,.binary-studio-public-works,.binary-studio-community,.binary-studio-relief,.binary-studio-staff) dd { margin: 0; text-align: end; font-variant-numeric: tabular-nums; }
+
+.binary-studio-public-works .works-check {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+}
+.binary-studio-public-works .works-check input { width: auto; }
+.binary-studio-public-works article > button { margin: .2rem .3rem .2rem 0; }
+.binary-studio-public-works dd { overflow-wrap: anywhere; }
+
+.binary-studio-community dl { grid-template-columns: minmax(7rem,2fr) minmax(0,3fr); }
+.binary-studio-community dd { overflow-wrap: anywhere; }
+.binary-studio-community article > button { margin: .2rem .3rem .2rem 0; }
+
+.binary-studio-relief dl { grid-template-columns: minmax(7rem,2fr) minmax(0,3fr); }
+.binary-studio-relief dd { overflow-wrap: anywhere; }
+.binary-studio-relief article > button { margin: .2rem .3rem .2rem 0; }
+
+.binary-studio-staff dd { overflow-wrap: anywhere; }
+.binary-studio-staff canvas { display: block; max-width: 100%; height: auto; }
+.binary-studio-staff .staff-preview button { margin: .25rem .4rem .25rem 0; }

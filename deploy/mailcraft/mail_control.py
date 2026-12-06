@@ -10,7 +10,7 @@ from pathlib import Path
 import sqlite3
 
 from webos_accounts.management import MAIL_CREATION_SCHEMA, migrate_mail_projection, transaction
-from access_policy import Access, DENIED_RECIPIENT, MAIL_SETTINGS, apply
+from access_policy import Access, DENIED_RECIPIENT, MAIL_SETTINGS, apply, recipient_policy
 
 try:
     from mailcraft_policy import DOMAIN, ROLE_NAMES, Registry, local_domain
@@ -156,6 +156,18 @@ class MailControl:
     def read_policy(self):
         row, = self.registry.get("MtaStageRcpt", ids=["singleton"], properties=["rewrite", "allowRelaying"])
         return {key: row[key] for key in ("rewrite", "allowRelaying")}
+
+    def delivery_directory(self, sender):
+        with self.transaction(write=False) as db:
+            _, installed, _, _, _ = self.inventory(db)
+            if self.read_policy() != recipient_policy(installed):
+                raise OSError("Installed mail routes are waiting for reconciliation")
+            grants = (self.applied(db, sender) or frozenset()) & self.requested(db, sender)
+        addresses = {
+            address: (box.account_id,box.addresses[0],box.destination)
+            for box in installed if box.allows("mailbox") for address in box.addresses
+        }
+        return addresses, {}, "mailbox" in grants and "send_local" in grants, "mailbox" in grants and "send_external" in grants
 
     def install(self, db, *, excluding=None, force=False):
         roles, previous, desired, claims, identity_updates = self.inventory(db, excluding=excluding)

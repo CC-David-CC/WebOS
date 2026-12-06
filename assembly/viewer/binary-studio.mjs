@@ -78,7 +78,7 @@ export function createAppProjectStore({resource, name, maxBytes}) {
   };
 }
 
-export function mountBinaryStudio(host, {name, extension, openExtensions, imports, projectImportLabel = 'Import', mime = 'application/octet-stream', openInNewWindow, multipleProjects = false, fileExport, sourceArchive, savedProjectCommand, projectStore, scopedStorage = false, browserSession = false, nativeURL = "./native/index.html?webos", saveExtensions = [extension]}) {
+export function mountBinaryStudio(host, {name, extension, openExtensions, imports, projectImportLabel = 'Import', mime = 'application/octet-stream', openInNewWindow, multipleProjects = false, fileExport, sourceArchive, savedProjectCommand, projectStore, branchApp, managedRecord, showProjectReference = false, scopedStorage = false, browserSession = false, nativeURL = "./native/index.html?webos", saveExtensions = [extension]}) {
   const session = host.session();
   const owner = host.storage.workspaceOwner();
   const appProjects = session.public.kind === 'registered' ? projectStore : null;
@@ -162,6 +162,7 @@ export function mountBinaryStudio(host, {name, extension, openExtensions, import
     ['Save', () => save(false, false)],
     ['Save as', () => save(true, false)],
     ...(appProjects ? [['Download', downloadProject]] : []),
+    ...(appProjects && showProjectReference ? [['Copy project reference', copyProjectReference]] : []),
   ]) {
     const button = create('button', {type:'button', textContent:label, disabled:true});
     button.addEventListener('click', () => invoke(action), {signal});
@@ -212,6 +213,21 @@ export function mountBinaryStudio(host, {name, extension, openExtensions, import
       if (binding || restored || createAttempt) setBinding(restored ?? null);
     }
     return next;
+  }
+
+  async function copyProjectReference() {
+    check();
+    currentProject();
+    if (!binding?.acceptedRevision) throw Error('Save the project to copy its accepted revision.');
+    const revision = binding.acceptedRevision;
+    const reminder = bridge.project_dirty() ? ' · Save to include your current edits.' : '';
+    notify('Accepted revision '+revision+reminder);
+    await navigator.clipboard?.writeText(revision).catch(() => {});
+  }
+
+  if (appProjects && showProjectReference) {
+    view.savedProjectReference = () => initialized && !pending && !paused && !signal.aborted &&
+      bridge.project_identity() === project && !bridge.project_dirty() ? binding?.acceptedRevision ?? null : null;
   }
 
   function acceptDiscard(all = false) {
@@ -627,6 +643,9 @@ export function mountBinaryStudio(host, {name, extension, openExtensions, import
         bind(null, null);
         notify(error?.message || String(error));
       }
+    } else if (managedRecord && appProjects) {
+      await loadProject(managedRecord.project, managedRecord.revision ?? null);
+      if (!await bridge.open_record?.(managedRecord)) throw Error('This record is unavailable in the saved project.');
     } else notify(name + ' is ready');
     initialized = true;
     controls();
@@ -658,14 +677,56 @@ export function mountBinaryStudio(host, {name, extension, openExtensions, import
   })();
   ready.catch(error => { if (!signal.aborted) notify(error?.message || String(error)); });
 
+  const inspect = () => ({
+    path:binding?.path ?? null, acceptedRevision:binding?.acceptedRevision ?? null, dirty:initialized && bridge.project_dirty(),
+    ...(binding?.id ? {project:binding.id, title:binding.title} : {}),
+  });
+  if (branchApp && appProjects) {
+    ready.then(async () => {
+      const {installBranchWorkspace} = await import('./branch-workspace.mjs');
+      await installBranchWorkspace({app:branchApp, context, signal, toolbar:tools, inspect, projectStore:appProjects,
+        openCopy:async (title, data) => {
+          check();
+          if (pending || paused) throw Error('Wait for the current project operation.');
+          pending = Promise.resolve().then(async () => {
+            if (!await acceptDiscard()) return false;
+            check();
+            if (!await bridge.open_project(title, data)) throw Error(name + ' could not open this branch project.');
+            check();
+            project = bridge.project_identity();
+            setBinding(null);
+            notify('Opened branch copy of ' + title);
+            focusEditor();
+            return true;
+          });
+          controls();
+          try { return await pending; }
+          finally { pending = null; controls(); }
+        },
+      });
+    }).catch(error => {
+      if (!signal.aborted && error.name !== 'AbortError' && ![403,404].includes(error.status)) {
+        console.warn('Branch workspace unavailable.', error.message);
+      }
+    });
+  }
+
   return {
     element,
     ready,
     focus:focusEditor,
-    inspect:() => ({
-      path:binding?.path ?? null, acceptedRevision:binding?.acceptedRevision ?? null, dirty:initialized && bridge.project_dirty(),
-      ...(binding?.id ? {project:binding.id, title:binding.title} : {}),
-    }),
+    inspect,
+    ...(appProjects && (showProjectReference || savedProjectCommand) ? {async refreshSavedProject(id, expectedRevision) {
+      check();
+      const current = inspect();
+      if (!initialized || pending || current.project !== id || current.dirty) {
+        throw Error('Reopen the saved project to see the accepted change.');
+      }
+      pending = Promise.resolve().then(() => loadProject(id, expectedRevision));
+      controls();
+      try { await pending; }
+      finally { pending = null; controls(); }
+    }} : {}),
     ...(imports ? {async importData(fileName, data) {
       check();
       if (!initialized || pending) throw Error('Wait for the current project operation.');
