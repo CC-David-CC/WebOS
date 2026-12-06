@@ -336,6 +336,7 @@ for (const id of browserProjects) {
                               'regional-consolidation.mjs':'assembly/viewer/regional-consolidation.mjs',
                               'owner-packets.mjs':'assembly/viewer/owner-packets.mjs'} : {}),
     ...(['contracts','field-service','property-management','invoicing','accounting'].includes(id) ? {'vendor-bill-review.mjs':'assembly/viewer/vendor-bill-review.mjs'} : {}),
+    ...(['help-desk','invoicing','accounting'].includes(id) ? {'refund-cases.mjs':'assembly/viewer/refund-cases.mjs'} : {}),
     ...(['help-desk','shifts','fleet'].includes(id) ? {'emergency-relief.mjs':'assembly/viewer/emergency-relief.mjs'} : {}),
     ...(['hiring','contracts','asset-register','shifts'].includes(id) ? {'staff-placement.mjs':'assembly/viewer/staff-placement.mjs'} : {}),
     ...(id === 'accounting' ? {'public-budget.mjs':'apps/accounting/webos/public-budget.mjs'} : {}),
