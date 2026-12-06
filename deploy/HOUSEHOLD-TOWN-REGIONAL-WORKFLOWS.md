@@ -236,7 +236,7 @@ Town Clerk has a dedicated source repository for workflows 25 and 28. Follow a r
 
 ## Buymart retail qualification
 
-Buymart qualification was added when workflow 30 brought the household, town and regional tally to **35 of 80 passed in rehearsal**. Buymart has its own tally starting at **81**. **5 of 10 full retail workflows** have passed in rehearsal. Each uses the same Buymart location and merchandise identity where the story continues across apps. Pickup, shipping, and concurrent claims on the last unit have separate acceptance checks.
+Buymart qualification was added when workflow 30 brought the household, town and regional tally to **35 of 80 passed in rehearsal**. Buymart has its own tally starting at **81**. **6 of 10 full retail workflows** have passed in rehearsal. Each uses the same Buymart location and merchandise identity where the story continues across apps. Pickup handoff and shipping have separate acceptance checks.
 
 | # | Store workflow | People and starting points | Evidence required |
 | --- | --- | --- | --- |
@@ -306,6 +306,12 @@ When aisle 4 was empty, its six-unit minimum prompted a refill from the nine uni
 The buyer reopened the original USD 10 staffed cash receipt #1001 for two oat snack bars. At phone width, the shopper scanned two of the same barcode and requested that one be removed. The register refused payment while approval was pending and refused self-approval. A separately signed-in attendant approved the original request on the desktop. The shopper reopened one remaining item with a saved 20% promotion, reducing the price from USD 5 to USD 4.
 
 A USD 4 test card decline preserved the approved basket and produced no signed sale or stock change. A second card captured USD 4. The processor confirmation and then the desktop receipt response were interrupted. A fresh phone session recovered receipt #1002 with the original card reference. The manager reopened the signed receipt and saw the USD 1 discount. The processor, Point of Sale, Inventory and Accounting reconciled one capture, one signed sale, one aisle 4 deduction and one USD 4 card-clearing entry. Five units remained in aisle 4, three in B7 and one on the endcap. Point of Sale migration `009_attended_checkout.psql` stores the approval and frozen checkout price.
+
+### Workflow 86 rehearsal
+
+The buyer set eight units aside and published the one sellable unit in aisle 4 to the pickup listing for the original barcode. Two independent phone sessions submitted the in-store card checkout and the pickup request together. The in-store checkout won and recovered signed receipt #1003. A fresh customer session reopened the same pickup request as sold out. Inventory matched one aisle 4 deduction, zero sellable units and eight still held aside. The test processor recorded one USD 4 capture for the winning checkout.
+
+Apply Inventory `023_retail_reservations.psql` after Point of Sale `009_attended_checkout.psql`, then apply Point of Sale `010_shared_retail_stock.psql`. Both claims check the same signed stockroom and selling location while holding the allocation lock.
 
 ## EarthCraft site handoffs
 
