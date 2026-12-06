@@ -328,6 +328,7 @@ for (const id of browserProjects) {
     ...(['cap-table','contracts','accounting'].includes(id) ? {'joint-ventures.mjs':'assembly/viewer/joint-ventures.mjs'} : {}),
     ...(['contracts','fleet','legal-case-management','accounting'].includes(id) ? {'cargo-claims.mjs':'assembly/viewer/cargo-claims.mjs'} : {}),
     ...(['contracts','records','expenses','accounting'].includes(id) ? {'restricted-grants.mjs':'assembly/viewer/restricted-grants.mjs'} : {}),
+    ...(['contracts','field-service','property-management','invoicing','accounting'].includes(id) ? {'vendor-bill-review.mjs':'assembly/viewer/vendor-bill-review.mjs'} : {}),
     ...(['help-desk','shifts','fleet'].includes(id) ? {'emergency-relief.mjs':'assembly/viewer/emergency-relief.mjs'} : {}),
     ...(['hiring','contracts','asset-register','shifts'].includes(id) ? {'staff-placement.mjs':'assembly/viewer/staff-placement.mjs'} : {}),
     ...(id === 'accounting' ? {'public-budget.mjs':'apps/accounting/webos/public-budget.mjs'} : {}),
