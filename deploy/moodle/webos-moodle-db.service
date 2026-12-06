@@ -1,0 +1,19 @@
+[Unit]
+Description=PostgreSQL for the WebOS Moodle classroom
+After=local-fs.target
+Before=webos-moodle-php.service
+
+[Service]
+User=webos-moodledb
+Group=webos-moodle
+RuntimeDirectory=webos-moodle-db
+RuntimeDirectoryMode=0750
+Environment=LD_LIBRARY_PATH=/srv/webos-moodle/runtime/usr/lib/x86_64-linux-gnu
+ExecStart=/srv/webos-moodle/runtime/usr/lib/postgresql/18/bin/postgres -D /srv/data/webos-moodle/pgdata
+Restart=on-failure
+TimeoutStopSec=120
+KillSignal=SIGINT
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target

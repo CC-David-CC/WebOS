@@ -1,0 +1,9 @@
+[Unit]
+Description=Run Moodle classroom scheduled tasks every minute
+
+[Timer]
+OnCalendar=minutely
+Persistent=true
+
+[Install]
+WantedBy=timers.target

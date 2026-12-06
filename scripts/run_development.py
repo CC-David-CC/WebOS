@@ -166,7 +166,7 @@ def compute_gateway_type(directory, monitor, chat=None, mail=None, management=No
         raise ValueError('The PostgreSQL compute queue requires bound credit billing')
     if text_enabled and billing == 'legacy':
         raise ValueError('The text worker requires an explicit GPU billing mode')
-    if not (monitor_enabled or render_enabled or text_enabled or monitor or chat or mail or management or ledger or contracts or property_maintenance or accounting or records or surveys or wiki or assets or hiring or shifts or fleet or crm or helpdesk or legal or time_tracking or invoicing or expenses or childcare or field_service or turnover or earthcraft or town_clerk or cap_table or point_of_sale or inventory or previews or branch_workspace):
+    if not (moodle or monitor_enabled or render_enabled or text_enabled or monitor or chat or mail or management or ledger or contracts or property_maintenance or accounting or records or surveys or wiki or assets or hiring or shifts or fleet or crm or helpdesk or legal or time_tracking or invoicing or expenses or childcare or field_service or turnover or earthcraft or town_clerk or cap_table or point_of_sale or inventory or previews or branch_workspace):
         return FileGateway
     from webos_compute.jobs import ComputeUnavailable, Jobs, QueueUnavailable
     queue_type = Jobs

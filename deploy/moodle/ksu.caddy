@@ -1,0 +1,16 @@
+# Import inside the existing ksu.codes site. Exclude /moodle/* from its
+# generic viewer CSP matchers so Moodle pages retain their own page policy.
+redir /moodle /moodle/ 308
+handle /moodle/* {
+	root * /srv/webos-moodle/www
+	header Cross-Origin-Embedder-Policy require-corp
+	header X-Content-Type-Options nosniff
+	header Referrer-Policy same-origin
+	header Content-Security-Policy "frame-ancestors 'self'"
+	@coursefiles path /moodle/pluginfile.php/* /moodle/draftfile.php/* /moodle/tokenpluginfile.php/*
+	header @coursefiles >Content-Security-Policy "sandbox; default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; frame-ancestors 'self'"
+	php_fastcgi unix//run/webos-moodle/php.sock {
+		try_files {path} {path}/index.php /moodle/r.php
+	}
+	file_server
+}

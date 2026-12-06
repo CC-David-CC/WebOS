@@ -1,0 +1,16 @@
+[Unit]
+Description=PHP-FPM for the WebOS Moodle classroom
+After=webos-moodle-db.service
+Requires=webos-moodle-db.service
+
+[Service]
+RuntimeDirectory=webos-moodle
+Environment=LD_LIBRARY_PATH=/srv/webos-moodle/runtime/usr/lib/x86_64-linux-gnu
+Environment=PHP_INI_SCAN_DIR=/etc/webos-moodle/conf.d
+ExecStart=/srv/webos-moodle/runtime/usr/sbin/php-fpm8.3 --nodaemonize --fpm-config /etc/webos-moodle/fpm.conf --php-ini /etc/webos-moodle/php.ini
+Restart=on-failure
+PrivateTmp=true
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target
