@@ -236,7 +236,7 @@ Town Clerk has a dedicated source repository for workflows 25 and 28. Follow a r
 
 ## Buymart retail qualification
 
-Buymart qualification was added when workflow 30 brought the household, town and regional tally to **35 of 80 passed in rehearsal**. Buymart has its own tally starting at **81**. **6 of 10 full retail workflows** have passed in rehearsal. Each uses the same Buymart location and merchandise identity where the story continues across apps. Pickup handoff and shipping have separate acceptance checks.
+Buymart qualification was added when workflow 30 brought the household, town and regional tally to **35 of 80 passed in rehearsal**. Buymart has its own tally starting at **81**. **7 of 10 full retail workflows** have passed in rehearsal. Each uses the same Buymart location and merchandise identity where the story continues across apps. Shipping has a separate acceptance check.
 
 | # | Store workflow | People and starting points | Evidence required |
 | --- | --- | --- | --- |
@@ -312,6 +312,12 @@ A USD 4 test card decline preserved the approved basket and produced no signed s
 The buyer set eight units aside and published the one sellable unit in aisle 4 to the pickup listing for the original barcode. Two independent phone sessions submitted the in-store card checkout and the pickup request together. The in-store checkout won and recovered signed receipt #1003. A fresh customer session reopened the same pickup request as sold out. Inventory matched one aisle 4 deduction, zero sellable units and eight still held aside. The test processor recorded one USD 4 capture for the winning checkout.
 
 Apply Inventory `023_retail_reservations.psql` after Point of Sale `009_attended_checkout.psql`, then apply Point of Sale `010_shared_retail_stock.psql`. Both claims check the same signed stockroom and selling location while holding the allocation lock.
+
+### Workflow 87 rehearsal
+
+The customer reserved two separate one-unit pickups for the same SKU. The picker opened each saved order, picked from aisle 4, and signed both moves into Pickup staging. A separate clerk opened the first staged order and signed the handoff. The confirmation was interrupted. Retrying the handoff preserved one collection event and one stock issue from staging.
+
+The customer reopened the first order as collected and canceled the second staged order. Inventory signed the return of that unit to aisle 4. The buyer found one sellable unit, no units left in staging, and no stock issue for the canceled order. Inventory migration `024_retail_pickups.psql` records the worker and stock revision at each handoff and protects active reservations from conflicting stock edits.
 
 ## EarthCraft site handoffs
 
