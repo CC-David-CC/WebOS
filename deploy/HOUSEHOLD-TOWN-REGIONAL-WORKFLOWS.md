@@ -236,7 +236,7 @@ Town Clerk has a dedicated source repository for workflows 25 and 28. Follow a r
 
 ## Buymart retail qualification
 
-Buymart qualification was added when workflow 30 brought the household, town and regional tally to **35 of 80 passed in rehearsal**. Buymart has its own tally starting at **81**. **8 of 10 full retail workflows** have passed in rehearsal. Each uses the same Buymart location and merchandise identity where the story continues across apps.
+Buymart qualification was added when workflow 30 brought the household, town and regional tally to **35 of 80 passed in rehearsal**. Buymart has its own tally starting at **81**. **9 of 10 full retail workflows** have passed in rehearsal. Each uses the same Buymart location and merchandise identity where the story continues across apps.
 
 | # | Store workflow | People and starting points | Evidence required |
 | --- | --- | --- | --- |
@@ -324,6 +324,12 @@ The customer reopened the first order as collected and canceled the second stage
 The customer reserved two shipments of the same SKU to a saved destination. The picker moved each reserved unit from aisle 4 to staging. The shipper opened the first order and dispatched it. Replaying dispatch preserved one stock issue. Fleet signed departure and delivery on one stop carrying the same retail order reference and destination. A fresh phone session reopened the original order as delivered.
 
 The customer canceled the second order while it was staged. Inventory restored that unit to the selling shelf, with one unit available and no shipment for the canceled order. Inventory migration `025_retail_shipments.psql` binds the record to the original accepted Fleet stop and its signed revisions.
+
+### Workflow 89 rehearsal
+
+The returns clerk reopened the original staffed receipt #1001. Its first USD 5 refund had returned one unopened bar to aisle 4. The clerk refunded the remaining damaged bar as a separate USD 5 receipt on the next rehearsal business day and kept it off the selling shelf. Inventory linked the signed quarantine receipt to the original sale and recorded the torn seal, one quarantined unit and the worker who accepted it.
+
+In a separate count, the stocker found zero units where Inventory expected one on aisle 4 and signed the shrink correction. The next cashier and online customer both reopened zero sellable units. The quarantined unit remained in a separate location. Inventory migration `026_quarantined_retail_returns.psql` and Point of Sale migration `011_shelf_availability.psql` connect those views to the signed stockroom.
 
 ## EarthCraft site handoffs
 
