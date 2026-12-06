@@ -316,6 +316,7 @@ for (const id of browserProjects) {
     } : {}),
     ...(['records','childcare','inventory'].includes(id) ? {'community-programs.mjs':'assembly/viewer/community-programs.mjs'} : {}),
     ...(['field-service','inventory'].includes(id) ? {'van-stock.mjs':'assembly/viewer/van-stock.mjs'} : {}),
+    ...(id === 'inventory' ? {'indoor-stockroom.mjs':'apps/inventory/webos/indoor-stockroom.mjs'} : {}),
     ...(['crm','fleet','help-desk'].includes(id) ? {'customer-deliveries.mjs':'assembly/viewer/customer-deliveries.mjs'} : {}),
     ...(['contracts','inventory','fleet','expenses'].includes(id) ? {'regional-shipments.mjs':'assembly/viewer/regional-shipments.mjs'} : {}),
     ...(['contracts','records','field-service','accounting'].includes(id) ? {'procurement-tenders.mjs':'assembly/viewer/procurement-tenders.mjs'} : {}),
