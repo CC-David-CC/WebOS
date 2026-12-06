@@ -19,3 +19,5 @@ artifacts/*
 /apps/scene-viewer/
 /apps/splat-studio/
 /apps/town-clerk/
+
+/assets/glbs/
