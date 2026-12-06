@@ -190,11 +190,12 @@ def compute_gateway_type(directory, monitor, chat=None, mail=None, management=No
     class ComputeGateway(FileGateway):
         def __init__(self,*args,**kwargs):
             super().__init__(*args,**kwargs)
+            from functools import partial
             from webos_compute.ai_chat import render as render_ai_chat
             self.jobs = queue_type(directory, render_image, text_render=render_text,
                              ledger=ledger.ledger if billing != 'legacy' else None, billing=billing,
                              worker=os.environ.get('WEBOS_IMAGE_WORKER_ID', 'llm-49/nvidia:0'),
-                             text_worker=os.environ.get('WEBOS_TEXT_WORKER_ID'), chat_render=render_ai_chat if ai_chat else None, **queue_options) if (
+                             text_worker=os.environ.get('WEBOS_TEXT_WORKER_ID'), chat_render=partial(render_ai_chat, wordcraft=ai_chat.wordcraft) if ai_chat else None, **queue_options) if (
                                  render_enabled or text_enabled or billing != 'legacy') else None
             self.fleet = FleetCache(self.queue_counts) if monitor_enabled else None
 
@@ -322,6 +323,10 @@ def compute_gateway_type(directory, monitor, chat=None, mail=None, management=No
                         raise web.HTTPUnprocessableEntity(text=str(exc)) from None
                     raise web.HTTPForbidden(text=str(exc)) from None
             if resource == 'ai-chat' and ai_chat is not None:
+                if request.get('operation') == 'save-wordcraft' and ai_chat.wordcraft:
+                    if set(request) != {'operation','resource','ticket'} or not isinstance(request['ticket'], str):
+                        raise Denied('Invalid WordCraft save.')
+                    return ai_chat.wordcraft.commit(principal, request['ticket'], self.store)
                 return ai_chat.issue(principal, request)
             if resource == 'mailcraft' and mail is not None:
                 return mail.issue(principal, request)

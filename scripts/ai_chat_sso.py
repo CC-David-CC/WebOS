@@ -1,6 +1,7 @@
 """Account-bound launch and HTTP transport for the private LibreChat service."""
 import asyncio
 import json
+import os
 import hmac
 import re
 import secrets
@@ -40,6 +41,11 @@ class AIChat:
         self.key = Path(key_file).read_bytes()
         if len(self.key) < 32:
             raise ValueError('AI Chat gateway key is too short')
+        self.wordcraft = None
+        executable = os.environ.get('WEBOS_WORDCRAFT_MCP')
+        if executable:
+            from webos_compute.wordcraft_turn import WordCraftTurns
+            self.wordcraft = WordCraftTurns(self.key, executable)
         self.tickets = {}
         self.sessions = {}
         self.turns = {}
@@ -86,6 +92,8 @@ class AIChat:
                 raise web.HTTPServiceUnavailable()
             self.sessions[session] = Grant(grant.subject, grant.name, grant.sid, now + 86400)
         response = web.Response(status=204, headers={'Cache-Control': 'no-store'})
+        if self.wordcraft:
+            response.headers['X-WebOS-WordCraft'] = '1'
         response.set_cookie(COOKIE, session, httponly=True, secure=True, samesite='Strict', path=PREFIX + '/')
         return response
 
@@ -165,10 +173,11 @@ class AIChat:
         # The external reverse proxy only publishes /ai-chat/*. This provider endpoint
         # also requires an opaque grant issued for an authenticated foreground chat turn.
         auth = request.headers.get('Authorization', '')
-        if not auth.startswith('Bearer ') or not TOKEN.fullmatch(auth[7:]):
+        bearer, _, conversation = auth[7:].partition('.')
+        if not auth.startswith('Bearer ') or not TOKEN.fullmatch(bearer):
             raise web.HTTPUnauthorized()
         with self.lock:
-            entry = self.turns.get(auth[7:])
+            entry = self.turns.get(bearer)
         if not entry or entry[2] < time.monotonic():
             raise web.HTTPUnauthorized()
         grant, job, _ = entry
@@ -179,6 +188,10 @@ class AIChat:
         try:
             body = await request.json()
             payload = normalize(body)
+            if self.wordcraft and conversation:
+                thread = str(uuid.UUID(conversation))
+                payload['_wordcraft'] = {'subject': grant.subject, 'sid': grant.sid,
+                                          'scope': grant.subject + '/' + thread}
         except (ValueError, TypeError):
             raise web.HTTPBadRequest(text='AI Chat supports text conversations with Qwen.') from None
         try:
@@ -215,6 +228,19 @@ class AIChat:
         return web.Response(content_type='text/event-stream',
                             text=''.join('data: ' + json.dumps(x) + '\n\n' for x in chunks) + 'data: [DONE]\n\n')
 
+    async def document_ticket(self, request):
+        with self.lock:
+            grant = self.sessions.get(request.cookies.get(COOKIE, ''))
+        if not grant or grant.expires <= time.monotonic() or not await asyncio.to_thread(self.active, grant):
+            raise web.HTTPUnauthorized()
+        deadline = time.monotonic() + 18
+        while self.wordcraft and time.monotonic() < deadline:
+            ticket = self.wordcraft.ticket_for(grant)
+            if ticket:
+                return web.json_response({'ticket': ticket}, headers={'Cache-Control': 'no-store'})
+            await asyncio.sleep(.3)
+        return web.Response(status=204, headers={'Cache-Control': 'no-store'})
+
     def register(self, app, jobs):
         if jobs is None or jobs.billing == 'legacy' or 'ai-chat' not in jobs.routes:
             raise ValueError('Enable the paid AI Chat worker before starting the launcher.')
@@ -229,4 +255,6 @@ class AIChat:
                 await self.http.close()
         app.cleanup_ctx.append(transport)
         app.router.add_post(PREFIX + '/webos-session', self.launch)
+        if self.wordcraft:
+            app.router.add_get(PREFIX + '/webos-document-ticket', self.document_ticket)
         app.router.add_route('*', PREFIX + '/{tail:.*}', self.proxy)

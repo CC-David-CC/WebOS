@@ -30,8 +30,14 @@ def normalize(body):
     return {'model': MODEL, 'messages': result, 'stream': False}
 
 
-def render(payload):
-    req = Request(INFERENCE, data=json.dumps(normalize(payload)).encode(),
+def render(payload, *, wordcraft=None):
+    body = normalize(payload)
+    actor = payload.get('_wordcraft')
+    documents = {}
+    if wordcraft and actor:
+        documents, messages, tool = wordcraft.prepare(actor['scope'], body['messages'])
+        body.update(messages=messages, tools=[tool], parallel_tool_calls=False)
+    req = Request(INFERENCE, data=json.dumps(body).encode(),
                   headers={'Content-Type': 'application/json'}, method='POST')
     try:
         with urlopen(req, timeout=330) as response:
@@ -44,6 +50,14 @@ def render(payload):
         raise ValueError('Reply is too large.')
     result = json.loads(raw)
     choice = result['choices'][0]
+    calls = choice['message'].get('tool_calls')
+    if calls:
+        if not actor or not wordcraft or len(calls) != 1 or calls[0]['function']['name'] != 'save_wordcraft_document':
+            raise ValueError('Unrecognized document operation.')
+        arguments = json.loads(calls[0]['function']['arguments'])
+        if not isinstance(arguments, dict):
+            raise ValueError('Invalid WordCraft request.')
+        return {'text': wordcraft.save(actor, documents, arguments), 'finish': 'stop', 'usage': result.get('usage') or {}}
     text = choice['message'].get('content')
     if not isinstance(text, str) or not text.strip():
         raise ValueError('Qwen did not return a text reply.')
