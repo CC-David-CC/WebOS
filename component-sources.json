@@ -25,6 +25,16 @@
       "url": "https://github.com/CC-David-CC/glbs.git",
       "objectFormat": "sha256",
       "commit": "2bcce174c88ae716e28f528d82123e9fc166ebaa67f3c443777fdac281a71cbf"
+    },
+    "apps/police-dispatch": {
+      "url": "https://github.com/CC-David-CC/police-dispatch.git",
+      "objectFormat": "sha256",
+      "commit": "b1dcbaa634143ad9c3f150233d000dfd10018a387e3d73ce230210753a8bbbd8"
+    },
+    "apps/police-records": {
+      "url": "https://github.com/CC-David-CC/police-records.git",
+      "objectFormat": "sha256",
+      "commit": "92a91d47c5aaa6ea6be41f78fbee485553ee2bc8d525a601d675bd325ea0d758"
     }
   }
 }
