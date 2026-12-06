@@ -12,6 +12,11 @@ class DocumentAccess:
         self.store = None
         self.service = service
 
+    @staticmethod
+    def can_retry(error):
+        import psycopg
+        return isinstance(error,(psycopg.OperationalError,TimeoutError,ConnectionError))
+
     @contextmanager
     def transaction(self, owner, thread):
         import psycopg
@@ -121,13 +126,19 @@ class DocumentAccess:
                 if not row or str(row[0]) != revision.split('.')[0] or str(row[1]) != permission:
                     raise ValueError('This file or its permission changed. Choose it again to edit.')
                 args['previous_revision'] = revision
-            if work.change:
+            if work.change and not work.file_receipt:
                 snapshot = store.read(principal,work.path,maximum_bytes=MAX_FILE)
                 if snapshot['acceptedRevision'] != args['previous_revision']:
                     raise ValueError('Your file changed. Choose its current version to edit.')
                 work.data = edit(work.path,snapshot['bytes'],*work.change)
             extract(work.path,work.data)
-            saved = store.put(principal,work.path,work.data,**args)
+            if work.file_receipt:
+                saved = store.file_version(principal,work.path,maximum_bytes=MAX_FILE)
+                if saved['acceptedRevision'] != work.file_receipt['acceptedRevision']:
+                    raise ValueError('A newer version is already in My Files.')
+            else:
+                saved = store.put(principal,work.path,work.data,**args)
+                work.file_receipt = saved
             if saved['sha256'] != hashlib.sha256(work.data).hexdigest():
                 raise ConnectionError('The file save is unconfirmed.')
             rev = saved['acceptedRevision']

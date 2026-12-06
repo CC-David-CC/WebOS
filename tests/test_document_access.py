@@ -1,5 +1,6 @@
 import hashlib
 import os
+from contextlib import contextmanager
 from pathlib import Path
 import sys
 from types import SimpleNamespace
@@ -49,7 +50,18 @@ class DocumentAccessTest(unittest.TestCase):
         def dispatch(operation, **kwargs):
             return access.dispatch(principal,dict(operation=operation,thread=thread,**kwargs),files)
         pending = PendingSave(owner,'session',path,None,document_bytes([{'kind':'paragraph','text':'Beavers build dams.'}]))
+        transaction = access.transaction
+        @contextmanager
+        def interrupted(owner, thread):
+            with transaction(owner,thread) as db:
+                yield db
+                raise ConnectionError('Simulated loss before the chat database commit.')
+        access.transaction = interrupted
+        with self.assertRaises(ConnectionError):
+            access.commit(actor,pending,files,principal)
+        access.transaction = transaction
         access.commit(actor,pending,files,principal)
+        self.assertEqual(files.ordinal,1)
         first = actor['turn']
         def edit_turn():
             row, = access.context(actor)

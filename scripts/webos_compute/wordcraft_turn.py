@@ -29,6 +29,8 @@ class PendingSave:
     data: bytes | None
     change: tuple[str, str] | None = None
     actor: dict | None = None
+    file_receipt: dict | None = None
+    retry_after: float = 0
     finished: threading.Event = field(default_factory=threading.Event)
     writing: bool = False
     error: Exception | None = None
@@ -181,7 +183,11 @@ class WordCraftTurns:
                         self.pending.pop(ticket, None)
                         raise ValueError('Reopen AI Chat to authorize saving the document.')
                 # A signed Files operation already owns the write. Await its actual outcome.
-                pending.finished.wait()
+                while not pending.finished.wait(1):
+                    with self.lock:
+                        if not pending.writing:
+                            self.pending.pop(ticket,None)
+                            raise ValueError('The save timed out. Check My Files for the latest version.')
             if pending.error:
                 raise pending.error
         finally:
@@ -190,7 +196,7 @@ class WordCraftTurns:
 
     def ticket_for(self, grant):
         with self.lock:
-            return next((k for k, p in self.pending.items() if not p.writing and
+            return next((k for k, p in self.pending.items() if not p.writing and time.monotonic() >= p.retry_after and
                          (p.subject, p.session) == (grant.subject, grant.sid)), None)
 
     def commit(self, principal, ticket, store):
@@ -212,8 +218,14 @@ class WordCraftTurns:
             if not self.access and saved.get('sha256') != hashlib.sha256(work.data).hexdigest():
                 raise ConnectionError('The file save is unconfirmed.')
         except Exception as exc:
+            if self.access and self.access.can_retry(exc):
+                with self.lock:
+                    work.retry_after = time.monotonic() + 3
+                    work.writing = False
+                return {'accepted':False,'retryable':True}
             work.error = exc
             raise
         finally:
-            work.finished.set()
+            if work.writing:
+                work.finished.set()
         return {'accepted': True, 'path': work.path, 'sha256': saved['sha256']}
