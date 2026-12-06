@@ -1,3 +1,5 @@
+**AI Chat integration.** First-release scope, credit policy, desktop and phone acceptance tests, and the follow-on WordCraft example are in the [AI Chat integration plan](deploy/AI-CHAT.md).
+
 **Personal Ledger, December 4, 2026.** The live desktop now quotes regular-wallet payments with a 10,000 CC fee and records sponsored refills as trial CC. [Deployed revision and payment review](deploy/ACTIVE-RELEASE.md#personal-ledger)
 
 **Property turnover, December 4, 2026.** Turnover, Field Service and Property Management are available under Apps → Management. A Galaxy S10+ camera capture, interrupted upload, returned correction and manager-approved PDF were verified on ksu.codes. [Worker and manager walkthrough](deploy/TURNOVER-WORKFLOW.md)
