@@ -1,5 +1,6 @@
 /** Assemble the existing viewer and public account apps; never builds a replacement shell. */
 import {build} from 'esbuild';
+import {assembleKiCadModels} from './assemble_kicad_models.mjs';
 import {load3DApp, threeDApps} from './package_3d_app.mjs';
 import {componentCommit, isGitObjectId} from './component-sources.mjs';
 import {createHash} from 'node:crypto';
@@ -45,7 +46,7 @@ const editorSilos = {
 };
 const browserProjects = ['accounting','expenses','invoicing','contracts','help-desk','crm','inventory','time-tracking','point-of-sale','cap-table','field-service','legal-case-management','childcare','property-management','asset-register','fleet','shifts','hiring','workspace-wiki','surveys','records'];
 const filesPreview = flags['--profile'] === 'files-preview';
-const knownFlags = [...threeDApps.map(id=>'--'+id+'-site'),'--analog-workbench-site','--turnover','--bimcraft-site','--profile', ...browserProjects.map(id => '--'+id+'-site'), ...Object.keys(editorSilos).map(id => '--' + id + '-site'), '--account-management','--ledger','--image-studio','--gpu-text','--freedawm-site','--lovecraft-site','--owner-monitor','--rustirc-demo','--webos-chat','--webos-chat-demo','--gpu-monitor','--hdl-workbench-site','--tracedraw-site','--scriobh-site','--mathcraft2-site','--subcraft-site','--transit-site','--matcraft-site','--wordcraft-latex-runtime','--cuepool-site','--clothcraft-site','--paintcraft-site','--paint-rs-site','--learning-games','--notebook-site','--notecraft-site','--i-success-site','--acad-site','--speech-inputs','--output','--wordcraft-site','--pdfcraft-site','--gridcraft-site','--deckcraft-site','--terminal','--terminal-x86-inputs','--terminal-arm64-inputs','--linux-x11-arm64-inputs','--linux-x11-packages','--linux-x11-chromium-inputs',
+const knownFlags = ['--glbs-source',...threeDApps.map(id=>'--'+id+'-site'),'--analog-workbench-site','--turnover','--bimcraft-site','--profile', ...browserProjects.map(id => '--'+id+'-site'), ...Object.keys(editorSilos).map(id => '--' + id + '-site'), '--account-management','--ledger','--image-studio','--gpu-text','--freedawm-site','--lovecraft-site','--owner-monitor','--rustirc-demo','--webos-chat','--webos-chat-demo','--gpu-monitor','--hdl-workbench-site','--tracedraw-site','--scriobh-site','--mathcraft2-site','--subcraft-site','--transit-site','--matcraft-site','--wordcraft-latex-runtime','--cuepool-site','--clothcraft-site','--paintcraft-site','--paint-rs-site','--learning-games','--notebook-site','--notecraft-site','--i-success-site','--acad-site','--speech-inputs','--output','--wordcraft-site','--pdfcraft-site','--gridcraft-site','--deckcraft-site','--terminal','--terminal-x86-inputs','--terminal-arm64-inputs','--linux-x11-arm64-inputs','--linux-x11-packages','--linux-x11-chromium-inputs',
   '--photocraft-site','--test-photocraft-site',
   ...['vectorcraft','figcraft','anicraft','lightcraft','designcraft','soundcraft','filmcraft','effectcraft','cadcraft','texturecraft','materialcraft','sketchcraft','solidcraft','pcbcraft','fieldcraft'].flatMap(id=>['--'+id+'-site','--test-'+id+'-site'])];
 if(!flags['--output']||(!flags['--wordcraft-site'] && !filesPreview)||(flags['--profile'] && !filesPreview)||Object.keys(flags).some(k=>!knownFlags.includes(k))) {
@@ -292,6 +293,8 @@ if (flags['--analog-workbench-site']) {
   await registerFiles('analog-workbench',bundle);
 }
 
+const kiCadModels = flags['--glbs-source'] &&
+  await assembleKiCadModels({root, checkout:path.resolve(flags['--glbs-source']), put});
 const threeDReceipts = {};
 for (const id of threeDApps) {
   const site = flags['--'+id+'-site'];
@@ -1105,6 +1108,6 @@ const receipt={schema:'webos-existing-viewer-build/1',engine:engine ? {sourceCom
   ...(filesPreview ? {developmentOnly:true,profile:'files-preview'} : {}),
   ...(photoTest||graphicsEngines.some(app=>app.review)?{developmentOnly:true}:{}),
   ...(pdfEngine?{pdfcraftEngine:{sourceCommit:pdfEngine.sourceCommit,bytes:pdfEngineBytes,receiptSHA256:hash(await readFile(path.join(pdfcraft,'component-build.json')))}}:{}),
-  ...(speechReceipt?{speechEngine:speechReceipt}:{}),...additionalReceipts,...(Object.keys(threeDReceipts).length ? {threeDApps:threeDReceipts} : {}),sourceInputs:[...sourceInputs].map(([path,sha256])=>({path,sha256})),apps:apps.map(a=>a.id),qualification:filesPreview ? 'Isolated Files workflow candidate.' : 'Source-assembled candidate. Real viewer/browser/account acceptance remains separate; WordCraft engine is a verified prebuilt input.'};
+  ...(speechReceipt?{speechEngine:speechReceipt}:{}),...(kiCadModels?{kiCadModels}:{}),...additionalReceipts,...(Object.keys(threeDReceipts).length ? {threeDApps:threeDReceipts} : {}),sourceInputs:[...sourceInputs].map(([path,sha256])=>({path,sha256})),apps:apps.map(a=>a.id),qualification:filesPreview ? 'Isolated Files workflow candidate.' : 'Source-assembled candidate. Real viewer/browser/account acceptance remains separate; WordCraft engine is a verified prebuilt input.'};
 await put('viewer-build.json',JSON.stringify(receipt,null,2)+'\n');
 console.log(JSON.stringify({output,apps:receipt.apps,sourceInputs:sourceInputs.size,engineBytes,engineSourceCommit:engine?.sourceCommit,guest:terminalEnabled,sourceAssembled:true}));
