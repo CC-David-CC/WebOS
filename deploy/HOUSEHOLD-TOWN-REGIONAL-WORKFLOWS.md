@@ -236,7 +236,7 @@ Town Clerk has a dedicated source repository for workflows 25 and 28. Follow a r
 
 ## Buymart retail qualification
 
-Buymart qualification was added when workflow 30 brought the household, town and regional tally to **35 of 80 passed in rehearsal**. Buymart has its own tally starting at **81**. **2 of 10 full retail workflows** have passed in rehearsal. Each uses the same Buymart location and merchandise identity where the story continues across apps. Pickup, shipping, and concurrent claims on the last unit have separate acceptance checks.
+Buymart qualification was added when workflow 30 brought the household, town and regional tally to **35 of 80 passed in rehearsal**. Buymart has its own tally starting at **81**. **3 of 10 full retail workflows** have passed in rehearsal. Each uses the same Buymart location and merchandise identity where the story continues across apps. Pickup, shipping, and concurrent claims on the last unit have separate acceptance checks.
 
 | # | Store workflow | People and starting points | Evidence required |
 | --- | --- | --- | --- |
@@ -292,6 +292,10 @@ The aisle 4 and endcap displays may carry the same barcode. A scan at lane 2 the
 ### Workflow 82 rehearsal
 
 The Buymart manager saved the oat bar's unit barcode, USD 5 selling price, B7 backroom bin and supplier pack of 12. A separate stocker reopened the item at phone width and signed a move from B7 to the endcap. The buyer reopened one merchandise record covering eight units on aisle 4, one on the endcap and one in B7. Scanning the same barcode at the register priced one unit at USD 5. The recorded stock movement identifies the endcap quantity.
+
+### Workflow 83 rehearsal
+
+Buymart closed the undelivered case against the original confirmed order. On a separate login, the supplier reopened 12 units received, zero still due, and one unchanged USD 24 receipt for the goods. The buyer applied one USD 24 rehearsal check to the original bill in Accounting. The supplier accepted the addressed check advice in Records and opened the matching USD 24 receipt in Invoicing. The purchase, bill, payment and receipt retained the original references. The cancellation made no stock movement.
 
 ## EarthCraft site handoffs
 
