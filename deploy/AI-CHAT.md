@@ -1,5 +1,29 @@
 # AI Chat on ksu.codes
 
+## Proposed conversation file access
+
+The next WordCraft change gives each conversation a **Files in this chat** panel. It lists the full WebOS path for each file and offers **Add file** and **Remove from chat**. Files from the picker start with read access. A file created in the conversation appears with read and edit enabled.
+
+| Eye | Pencil | What Qwen can do |
+| --- | --- | --- |
+| Off | Off | Keep the file in the list with access paused. |
+| On | Off | Read the current file and answer questions about it. |
+| On | On | Read, edit, and save the original. |
+
+Turning on the pencil also enables the eye. Turning off the eye disables both. Show a text label for the current state and expose both switches to keyboard and screen-reader users. Removing a row revokes future access from that chat and preserves the WebOS file. Quotes and summaries already delivered remain part of the conversation.
+
+Store grants under the signed-in account, conversation ID, and file identity in PostgreSQL. The server should resolve active grants for each read and check them again when committing a save. Handle old signed receipts and pending writes so a past grant cannot restore access after removal or downgrade. Keep file permissions independent of model history so compaction, closing the browser, or using a second device preserves the current list.
+
+The release check uses two chats and two browser tabs. Grant read access to a file in one chat, upgrade to edit, save a change, and compact the chat. Verify that the second chat has no access. Revoke editing while a save is pending, then confirm the original file remains intact and that reopening the conversation on another device shows the updated permissions. Verify that removing the row preserves the file in WebOS Files.
+
+## Live Qwen settings checks
+
+WebOS `c16b3b2` pins LibreChat `7dd4275`. The browser reports a **396K** input budget on a fresh conversation. The llm-49 slot holds 400,000 tokens and the app applies a single 1% margin after the requested output allowance. A browser-submitted request reached the worker with 386,411 prompt tokens, returned a label from the start in about 64 seconds, and persisted the reply in the test account’s LibreChat history.
+
+A dedicated account sent a normal turn with the default temperature 0.7, top-p 0.8, and presence penalty 1.5. After changing the sliders, the live compute queue recorded 0.22, 0.66, and 0.33. Setting the output cap to one produced a one-token reply. The worker reported zero reasoning tokens. A manual **Compact context** action returned a summary, posted one 1 CC charge, and allowed the next reply to recall the boat name from the original conversation.
+
+A separate small-window test exposed a billing conflict during automatic compaction. LibreChat requested a summary and then an answer with the same turn ID. The queue settled the summary and rejected the different answer payload with HTTP 409. A retry of a settled request and the second step of an unfinished turn currently share the same queue key. Automatic compaction needs a distinct handling decision before users can rely on it.
+
 ## First release
 
 A registered user opens AI Chat from the WebOS desktop under their existing login, talks to local Qwen, and continues the same conversation on another device. A user can create several independent conversations with the same model.
