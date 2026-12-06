@@ -38,3 +38,19 @@ On December 6, 2026, a signed-in desktop browser on ksu.codes used local Qwen on
 **Reference WebOS File** reads a selected file into the chat. **Edit WebOS File** grants the conversation permission to change and save that original. The save checks the original file revision in WebOS Files. New WordCraft documents pass through the native WordCraft MCP open and save tools. A selected DOCX uses a targeted text replacement to preserve the surrounding document.
 
 The two-tab test passed with WebOS `9fb4341`, desktop `3985e27`, LibreChat `03661be` and WordCraft `7f6a774`. The test opened an externally authored, two-page résumé in WordCraft and selected its original DOCX in AI Chat. The user asked Qwen to change “Managed weekly intake.” to “Led weekly intake.” The open editor showed the saved revision without a manual refresh. After closing and reopening the editor, the PDF export still had two pages. The three operations bullets retained their WordCraft coordinates, and “References available upon request.” remained the final line on page two. The original LibreOffice PDF and the WordCraft export had different vertical spacing before the edit.
+
+### WordCraft 0.20.1 on ksu.codes
+
+The CC-David-CC WordCraft fork fast-forwarded its upstream-tracking `main` to `d9bc1e70`. The `webos/merge-upstream-20261206` branch at `405c8fca` contains that upstream revision and all 52 commits from the previous WebOS branch. Naked Builder compiled the browser and native MCP artifacts. The live viewer and gateway use WebOS `ec3800f`, desktop `3985e27` and LibreChat `03661be`. The browser package uses the optimized development profile and totals 179,209,484 uncompressed bytes. [WordCraft integration branch](https://github.com/CC-David-CC/wordcraft/tree/webos/merge-upstream-20261206) · [Live browser build receipt](https://ksu.codes/wordcraft/component-build.json)
+
+An initial letter test caught a reply that claimed a date change without saving the file. The gateway now requests a specific tool for explicit save instructions and rejects a plain text response in that case. On the final live run, local Qwen on llm-49 produced seven confirmed document saves across three independent chat threads.
+
+| File in the test account | Revision confirmed in a fresh WordCraft browser session |
+| --- | --- |
+| Aster Agenda.docx | Two successive chat revisions put Budget first, renamed Staffing to Volunteers and kept the meeting at 30 minutes. |
+| Aster Letter.docx | The invitation moved from July 12 to July 15 and kept Jordan as the recipient and Robin as the sender. |
+| Aster Brief.docx | Planting moved to Jordan. Robin kept the watering assignment. |
+
+After chat closed, each original file reopened from WebOS Files and accepted a direct WordCraft edit and save. The two-tab résumé test also passed. A read-only reference returned the original bullet. Selecting **Edit WebOS File** and asking for the replacement changed the open document without a manual refresh. The reopened DOCX exported to two pages. Every line began within 0.1 point of its position in the pre-edit WordCraft PDF, and the final line remained on page two. A separate run with an unsaved WordCraft edit kept the local draft and showed a newer-revision notice.
+
+The seven document turns, one reference question and one résumé edit each posted a 1 CC charge with zero transfer fee. These checks ran in desktop Chromium. The earlier Android check covered basic chat.
