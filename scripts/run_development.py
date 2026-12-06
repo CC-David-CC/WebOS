@@ -155,7 +155,7 @@ def renewal_status(timer):
     return {'scheduleState': state, 'nextRun': next_run, 'lastRun': last_run}
 
 
-def compute_gateway_type(directory, monitor, chat=None, mail=None, management=None, mail_control=None, ledger=None, contracts=None, property_maintenance=None, *, ai_chat=None, accounting=None, records=None, surveys=None, wiki=None, assets=None, hiring=None, shifts=None, fleet=None, crm=None, helpdesk=None, legal=None, time_tracking=None, invoicing=None, expenses=None, childcare=None, field_service=None, turnover=None, earthcraft=None, town_clerk=None, cap_table=None, point_of_sale=None, inventory=None, posting_delivery=None, accounts=None, previews=None, branch_workspace=None, compute_queue_service=None):
+def compute_gateway_type(directory, monitor, chat=None, mail=None, management=None, mail_control=None, ledger=None, contracts=None, property_maintenance=None, *, moodle=None, ai_chat=None, accounting=None, records=None, surveys=None, wiki=None, assets=None, hiring=None, shifts=None, fleet=None, crm=None, helpdesk=None, legal=None, time_tracking=None, invoicing=None, expenses=None, childcare=None, field_service=None, turnover=None, earthcraft=None, town_clerk=None, cap_table=None, point_of_sale=None, inventory=None, posting_delivery=None, accounts=None, previews=None, branch_workspace=None, compute_queue_service=None):
     render_enabled = bool(os.environ.get('WEBOS_IMAGE_RENDER_COMMAND'))
     text_enabled = bool(os.environ.get('WEBOS_TEXT_RENDER_COMMAND'))
     monitor_enabled = os.environ.get('WEBOS_GPU_MONITOR') == '1'
@@ -322,6 +322,8 @@ def compute_gateway_type(directory, monitor, chat=None, mail=None, management=No
                     if getattr(exc, 'status', None) == 422:
                         raise web.HTTPUnprocessableEntity(text=str(exc)) from None
                     raise web.HTTPForbidden(text=str(exc)) from None
+            if resource == 'moodle' and moodle is not None:
+                return moodle.launch(principal, request)
             if resource == 'ai-chat' and ai_chat is not None:
                 if (ai_chat.wordcraft and ai_chat.wordcraft.access and request.get('operation') in
                         ('list-chat-files','share-chat-file','change-chat-access','open-chat-report')):
@@ -879,10 +881,17 @@ async def create_application(public_root, private_root, origin, *, account_trans
             ai_chat = AIChat(accounts, origin, Path(os.environ['CREDENTIALS_DIRECTORY']) / 'ai-chat-key')
         if ai_chat and ai_chat.wordcraft and ai_chat.wordcraft.access:
             ai_chat.wordcraft.access.store = store
+        moodle = None
+        if os.environ.get('WEBOS_MOODLE_ORIGIN'):
+            from moodle_bridge import MoodleBridge
+            moodle = MoodleBridge(accounts, store, os.environ['WEBOS_MOODLE_ORIGIN'],
+                                  Path(os.environ['CREDENTIALS_DIRECTORY']) / 'moodle-bridge-key')
         gateway_type = compute_gateway_type(private_root, monitor, chat, mail, management, mail_control,
-                                            ledger, contracts, property_maintenance, ai_chat=ai_chat, accounting=accounting, records=records, surveys=surveys, wiki=wiki, assets=assets, hiring=hiring, shifts=shifts, fleet=fleet, crm=crm, helpdesk=helpdesk, legal=legal, time_tracking=time_tracking, invoicing=invoicing, expenses=expenses, childcare=childcare, field_service=field_service, turnover=turnover, earthcraft=earthcraft, town_clerk=town_clerk, cap_table=cap_table, point_of_sale=point_of_sale, inventory=inventory, posting_delivery=posting_delivery, accounts=accounts, previews=previews, branch_workspace=branch_workspace, compute_queue_service=postgres_compute_queue_service)
+                                            ledger, contracts, property_maintenance, moodle=moodle, ai_chat=ai_chat, accounting=accounting, records=records, surveys=surveys, wiki=wiki, assets=assets, hiring=hiring, shifts=shifts, fleet=fleet, crm=crm, helpdesk=helpdesk, legal=legal, time_tracking=time_tracking, invoicing=invoicing, expenses=expenses, childcare=childcare, field_service=field_service, turnover=turnover, earthcraft=earthcraft, town_clerk=town_clerk, cap_table=cap_table, point_of_sale=point_of_sale, inventory=inventory, posting_delivery=posting_delivery, accounts=accounts, previews=previews, branch_workspace=branch_workspace, compute_queue_service=postgres_compute_queue_service)
         gateway = gateway_type(store, accounts.config()['identity'], quotas=quotas, max_requests_per_minute=4096, **gateway_options)
         app = web.Application(client_max_size=192 * 1024 * 1024)
+        if moodle:
+            app.cleanup_ctx.append(moodle.serve)
         if ai_chat:
             ai_chat.register(app, gateway.jobs)
         install_weather(app)
@@ -995,6 +1004,8 @@ async def create_application(public_root, private_root, origin, *, account_trans
             # WordCraft prints its generated PDF in a same-origin blob frame. Keep
             # that permission off the desktop/other apps and keep object-src disabled.
             csp = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; worker-src 'self' blob:; frame-src 'self'; object-src 'none'; base-uri 'none'"
+            if name == 'index.html' and moodle:
+                csp = csp.replace("frame-src 'self'", "frame-src 'self' " + moodle.origin)
             if re.fullmatch(r'assets/desktop/apps/(?:scene-viewer|splat-studio)/[0-9a-f]{64}/(?:upstream/)?index\.html', name):
                 # WebOS grants model bytes to the iframe. Native loaders read
                 # the resulting local blob and data URLs on this origin.

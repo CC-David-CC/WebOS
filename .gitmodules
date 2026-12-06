@@ -679,3 +679,6 @@
 [submodule "ai-chat"]
 	path = apps/ai-chat
 	url = ../LibreChat.git
+[submodule "moodle"]
+	path = apps/moodle
+	url = ../moodle.git
