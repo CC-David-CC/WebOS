@@ -236,7 +236,7 @@ Town Clerk has a dedicated source repository for workflows 25 and 28. Follow a r
 
 ## Buymart retail qualification
 
-Buymart qualification was added when workflow 30 brought the household, town and regional tally to **35 of 80 passed in rehearsal**. Buymart has its own tally starting at **81**. **9 of 10 full retail workflows** have passed in rehearsal. Each uses the same Buymart location and merchandise identity where the story continues across apps.
+Buymart qualification was added when workflow 30 brought the household, town and regional tally to **35 of 80 passed in rehearsal**. Buymart has its own tally starting at **81**. **10 of 10 full retail workflows** have passed in rehearsal. Each uses the same Buymart location and merchandise identity where the story continues across apps.
 
 | # | Store workflow | People and starting points | Evidence required |
 | --- | --- | --- | --- |
@@ -330,6 +330,12 @@ The customer canceled the second order while it was staged. Inventory restored t
 The returns clerk reopened the original staffed receipt #1001. Its first USD 5 refund had returned one unopened bar to aisle 4. The clerk refunded the remaining damaged bar as a separate USD 5 receipt on the next rehearsal business day and kept it off the selling shelf. Inventory linked the signed quarantine receipt to the original sale and recorded the torn seal, one quarantined unit and the worker who accepted it.
 
 In a separate count, the stocker found zero units where Inventory expected one on aisle 4 and signed the shrink correction. The next cashier and online customer both reopened zero sellable units. The quarantined unit remained in a separate location. Inventory migration `026_quarantined_retail_returns.psql` and Point of Sale migration `011_shelf_availability.psql` connect those views to the signed stockroom.
+
+### Workflow 90 rehearsal
+
+The original staffed drawer opened at USD 40, counted USD 45 and balanced. The second till counted USD 19 against its USD 20 rehearsal float. The cashier signed the USD 1 shortage and the reason for it. All three card receipts on the store day matched their original processor captures and three Accounting postings, totaling USD 13.
+
+A separate manager accepted eight originals in Records and reopened byte-identical copies in Files. The accepted Inventory edition showed the stock by location and zero still on order after the short close. The original USD 24 supplier invoice and accepted check advice supported a zero supplier balance. In the staffed register for the next rehearsal business day, the manager reopened the USD 40 float and USD 5 damaged return with USD 35 expected in the drawer. The rehearsal advanced the register’s business-day view for that opening.
 
 ## EarthCraft site handoffs
 
