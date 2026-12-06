@@ -18,7 +18,7 @@ The release check uses two chats and two browser tabs. Grant read access to a fi
 
 ## Live Qwen settings checks
 
-WebOS `c16b3b2` pins LibreChat `7dd4275`. The browser reports a **396K** input budget on a fresh conversation. The llm-49 slot holds 400,000 tokens and the app applies a single 1% margin after the requested output allowance. A browser-submitted request reached the worker with 386,411 prompt tokens, returned a label from the start in about 64 seconds, and persisted the reply in the test account’s LibreChat history.
+WebOS `c16b3b2` pins LibreChat `7dd4275`. The browser reports a **396K** input budget on a fresh conversation. The llm-49 slot holds 400,000 tokens and the app applies a single 1% margin after the requested output allowance. A browser-submitted request reached the worker with 386,411 prompt tokens, returned a label from the start in about 64 seconds, and persisted the reply in the test account’s LibreChat history. That probe used one long unbroken string and stalled the Chromium renderer. In a separate test with spaced text, the browser displayed the correct reply to a 375,202-token prompt and showed 375.2K / 396K in the meter.
 
 A dedicated account sent a normal turn with the default temperature 0.7, top-p 0.8, and presence penalty 1.5. After changing the sliders, the live compute queue recorded 0.22, 0.66, and 0.33. Setting the output cap to one produced a one-token reply. The worker reported zero reasoning tokens. A manual **Compact context** action returned a summary, posted one 1 CC charge, and allowed the next reply to recall the boat name from the original conversation.
 
