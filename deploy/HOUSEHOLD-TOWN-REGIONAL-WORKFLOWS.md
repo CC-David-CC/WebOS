@@ -339,7 +339,7 @@ A separate manager accepted eight originals in Records and reopened byte-identic
 
 ## EarthCraft site handoffs
 
-The WebOS catalog lists EarthCraft as a live globe viewer with geographic annotations. Qualification for site handoffs begins at **91** and is **0 of 3**. Start with one existing Turnover job whose Field Service visit links to a Property Management unit and whose manager-approved PDF is saved in Files. [WebOS app catalog](../apps/CATALOG.md) · [Turnover walkthrough](TURNOVER-WORKFLOW.md)
+All **3 of 3 EarthCraft handoffs** passed in the signed rehearsal at 411 × 724 and 1280 × 850. That brings the register to **93 of 93** across the core, Buymart and EarthCraft rehearsals. These last three tests use the existing Harbor Court Turnover and the Buymart Marietta stockroom from the retail qualification. [WebOS app catalog](../apps/CATALOG.md) · [Turnover walkthrough](TURNOVER-WORKFLOW.md)
 
 | # | Workflow | People and starting points | Evidence required |
 | --- | --- | --- | --- |
@@ -351,12 +351,32 @@ The WebOS catalog lists EarthCraft as a live globe viewer with geographic annota
 
 Check two prerequisites first. Confirm that coordinates can be saved on the source property location and survive a fresh sign-in. Confirm that WebOS can pass the exact property or unit ID, visit ID and approved PDF file and revision to the destination apps. A destination opened from a pin must display the selected record ready to use, without a manual search.
 
-Property Management provides latitude and longitude on the source property. Both are optional together. Migration `023_property_coordinates.psql` validates the pair on each accepted edition, and older properties can still open without coordinates. The Harbor Court turnover manager entered the rehearsal coordinates on the desktop and reopened the same point from the accepted source property at phone width. The globe and its record links still need qualification.
+Property Management provides latitude and longitude on the source property. Both are optional together. Migration `023_property_coordinates.psql` validates the pair on each accepted edition, and older properties can still open without coordinates. The Harbor Court turnover manager entered the rehearsal coordinates on the desktop and reopened the same point from the accepted source property at phone width.
 
 1. Open the existing linked property, visit and report. Verify that the property's own location record can persist latitude and longitude. If the site has only an address, have an authorized manager place its pin once, then reopen the property and verify the saved coordinates. Keep sites awaiting coordinates visible in a list.
 2. In the selected business, draw one pin per site with saved coordinates. Show three visits to one site together under its pin, alongside the site name, upcoming visits and available reports. Give the manager two sites in scope and a technician one assigned visit. Verify each person's list, pins and pin contents reflect their own access.
 3. Match **Open property**, **Open visit** and **Open report** against the source records. Record the property and visit IDs and the PDF's saved revision or digest. EarthCraft displays the sites and links. The originating apps keep the records and enforce their access rules.
 4. Sign in as the manager on the desktop and open the approved PDF from the pin. Sign in as the technician on a phone-sized desktop and open their exact visit from the same site's pin. Reassign the visit and verify the former technician loses the visit from the map and is refused at the saved destination. Confirm the new assignee opens the same visit and the manager can still reach the original report.
+
+The manager saw three upcoming visits grouped under Harbor Court, a separate pin for Harbor Court Annex, and Harbor Court Storage listed with **Needs coordinates**. Clicking the Harbor Court marker opened its records. PDF Viewer rendered the original Unit 2A approval from report revision 10. Its saved Files bytes matched SHA-256 `8446027cb7913ba363c541fa6bec6a1afd0f50bade12ee697e0a97458913b7ee`. The property link opened Harbor Court at its saved coordinates.
+
+At phone width the original technician opened their one assigned visit. After the manager reassigned it, the former technician lost the site and Field Service refused the old assignment. The new technician opened the same visit, and the manager reopened the original PDF in a fresh session.
+
+### Workflows 92 and 93 rehearsal
+
+The manager linked the saved Buymart Marietta property to one Asset Register schedule and the original Buymart stockroom. The assigned technician opened the exact Field Service visit at 411 × 724, followed its equipment link, signed the door-seal replacement, and recorded one freezer door gasket. A manager signed in afresh at 1280 × 850 and reopened the same serial, `BM-MARIETTA-FZ-001`, the accepted Field Service and Asset Register editions, and the next service date, March 6, 2027.
+
+The receiver at 411 × 724 and the stocker at 1280 × 850 used the same Buymart site to open the signed Indoor stockroom view in Inventory. Both followed Receiving dock → Aisle 4 shelf → Bin B7 and opened the oat snack bar, barcode `0741082103813`, from the same accepted stockroom edition. The route showed zero units in its three locations, matching the saved stock after the retail rehearsal. The original technician and stocker also opened their destinations by clicking the Marietta marker directly on the globe. An unrelated account received no Marietta site and was denied direct stockroom access.
+
+Apply Turnover `006_approved_pdf_reference.psql` and `007_assignment_lookup.psql` after the preceding Turnover migrations. Apply Inventory `027_indoor_stockroom.psql` before EarthCraft `001_managed_sites.psql` and `002_store_sites.psql`. EarthCraft takes coordinates from Property Management and uses the existing destination apps to authorize record access. The Indoor stockroom view reads the configured locations and stock from Inventory’s current accepted edition.
+
+| Desktop category | Source and entry | Runtime role |
+| --- | --- | --- |
+| Files and document reading | `apps/files`, `apps/pdf-viewer`. The rehearsal retained and verified the PDF Viewer bundle from the archived Turnover release. | Files supplies the exact manager-owned PDF edition. PDF Viewer renders those bytes from EarthCraft. |
+| Management | `apps/property-management`, `apps/field-service`, `apps/asset-register`, `apps/inventory` and `apps/turnover`. Assemble the four native project apps with their selected browser build receipts. Include Turnover with `--turnover enabled`. | Managers and workers use the same signed project, visit, service and stockroom APIs as their normal desktop launchers. The destination app checks the current account. |
+| Weather & Maps | `apps/earthcraft/web/mount.mjs`. Build the locked browser target with Trunk and assemble with `--earthcraft-site`. | EarthCraft draws the property pins, displays scoped records and opens the destination through the existing desktop. |
+
+The managed-site handoffs were staged only in the private rehearsal. A production release for these changes is pending.
 
 ## Recording a result
 
