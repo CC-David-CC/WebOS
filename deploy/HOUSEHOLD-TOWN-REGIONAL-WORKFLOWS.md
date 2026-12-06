@@ -236,7 +236,7 @@ Town Clerk has a dedicated source repository for workflows 25 and 28. Follow a r
 
 ## Buymart retail qualification
 
-Buymart qualification was added when workflow 30 brought the household, town and regional tally to **35 of 80 passed in rehearsal**. Buymart has its own tally starting at **81**. **0 of 10 full retail workflows** are complete. Each uses the same Buymart location and merchandise identity where the story continues across apps. Pickup, shipping, and concurrent claims on the last unit have separate acceptance checks.
+Buymart qualification was added when workflow 30 brought the household, town and regional tally to **35 of 80 passed in rehearsal**. Buymart has its own tally starting at **81**. **1 of 10 full retail workflows** has passed in rehearsal. Each uses the same Buymart location and merchandise identity where the story continues across apps. Pickup, shipping, and concurrent claims on the last unit have separate acceptance checks.
 
 | # | Store workflow | People and starting points | Evidence required |
 | --- | --- | --- | --- |
@@ -264,6 +264,8 @@ At the staffed register, the cashier took USD 10 in cash for two units at USD 5 
 At self-checkout, a USD 5 decline left the scanned basket in place and produced no sale. A separate USD 5 capture lost its processor response. The operator retried the saved checkout on the desktop, then lost the gateway response after the sale committed. In a fresh phone-sized session the operator reopened the same receipt and original processor reference. The buyer independently reopened the signed sale. The processor, Inventory and Accounting reconciled one capture, one aisle 4 deduction, and one USD 5 card-clearing journal. Aisle 4 had five units and B7 still had four.
 
 The returns clerk refunded USD 5 for one unopened unit from the original staffed receipt, putting that unit back on aisle 4. The stocker moved another two units from B7 to aisle 4. The staffed drawer balanced at USD 45 against a USD 40 opening float. The two sales and cash return totaled USD 10 in net sales. The signed Inventory edition had eight on aisle 4 and two in B7.
+
+The buyer reopened the aisle’s sale and return records and the 12 units still due into B7. The buyer recorded a decision to defer another case with 10 units on hand and 12 already due. A separate incoming manager accepted the signed Records handoff from a phone-sized desktop, then reopened seven byte-identical originals in Files. The recovered tills, stockroom, book, purchase order, supplier PDF and buying decision matched the closing figures below. Records migration `018_store_day_originals.sql` lets the buyer send the original native Point of Sale and Inventory editions with the other documents.
 
 Use a single product, one store business day, USD and zero tax. Each worker signs in separately in the normal desktop and opens the accepted record from the previous worker. Preserve the product and barcode, store and location keys, purchase order and receipt, stock movements, sale and refund receipts, card processor reference, drawer close and supplier bill. The test card processor supplies the approval and capture evidence. Point of Sale `008_self_checkout.psql` runs after the Inventory till route migration and adds an opt-in test lane for a register with a mapped card clearing account and shelf. Each attempt retains its priced basket and checkout ID across retries and links the confirmed capture to the signed register receipt.
 
@@ -301,7 +303,7 @@ The WebOS catalog lists EarthCraft as a live globe viewer with geographic annota
 
 Check two prerequisites first. Confirm that coordinates can be saved on the source property location and survive a fresh sign-in. Confirm that WebOS can pass the exact property or unit ID, visit ID and approved PDF file and revision to the destination apps. A destination opened from a pin must display the selected record ready to use, without a manual search.
 
-Property Management provides latitude and longitude on the source property. Both are optional together. Migration `023_property_coordinates.psql` validates the pair on each accepted edition, and older properties can still open without coordinates.
+Property Management provides latitude and longitude on the source property. Both are optional together. Migration `023_property_coordinates.psql` validates the pair on each accepted edition, and older properties can still open without coordinates. The Harbor Court turnover manager entered the rehearsal coordinates on the desktop and reopened the same point from the accepted source property at phone width. The globe and its record links still need qualification.
 
 1. Open the existing linked property, visit and report. Verify that the property's own location record can persist latitude and longitude. If the site has only an address, have an authorized manager place its pin once, then reopen the property and verify the saved coordinates. Keep sites awaiting coordinates visible in a list.
 2. In the selected business, draw one pin per site with saved coordinates. Show three visits to one site together under its pin, alongside the site name, upcoming visits and available reports. Give the manager two sites in scope and a technician one assigned visit. Verify each person's list, pins and pin contents reflect their own access.
