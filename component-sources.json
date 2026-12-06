@@ -9,7 +9,7 @@
     "apps/scene-viewer": {
       "url": "https://github.com/CC-David-CC/scene-viewer.git",
       "objectFormat": "sha256",
-      "commit": "78c066181a883a49894ad624376ba87903ca1f7c10a2b5163cb5227c799d8c0f"
+      "commit": "1a19f39458ad7ca0c7f0d282945d2458c88608a6587fd163559afc7ef1dafdc9"
     },
     "apps/splat-studio": {
       "url": "https://github.com/CC-David-CC/splat-studio.git",
@@ -20,6 +20,11 @@
       "url": "https://github.com/CC-David-CC/Town-Clerk.git",
       "objectFormat": "sha256",
       "commit": "ba374d91577f48e14d239d3a3d5e53f0e1ef6c60201f74a4ba1b27433e932e6a"
+    },
+    "assets/glbs": {
+      "url": "https://github.com/CC-David-CC/glbs.git",
+      "objectFormat": "sha256",
+      "commit": "2bcce174c88ae716e28f528d82123e9fc166ebaa67f3c443777fdac281a71cbf"
     }
   }
 }
