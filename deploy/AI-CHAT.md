@@ -23,7 +23,7 @@ The WebOS assembly branch is `webos/ai-chat-live`. Its Git links pin `platform/d
 
 ## Live results, December 6, 2026
 
-The live viewer manifest identifies WebOS `f341c6c`, desktop `3484ca8` and LibreChat `5b7c0cf`. A registered desktop test account opened AI Chat through the Apps menu using its WebOS session. It told Qwen a project code and received the correct code on the next turn. A second conversation with the same model retained a different code and its own history.
+The initial chat release used WebOS `f341c6c`, desktop `3484ca8` and LibreChat `5b7c0cf`. A registered desktop test account opened AI Chat through the Apps menu using its WebOS session. It told Qwen a project code and received the correct code on the next turn. A second conversation with the same model retained a different code and its own history.
 
 A fresh Chrome session on a physical Moto G 5G (2023), running Android 14, signed in to the same WebOS account, selected the original thread in the sidebar and continued it. Qwen returned the original code. A second registered account could neither list that thread nor read its conversation or messages.
 
@@ -31,6 +31,10 @@ Across those checks, the funded test account went from 10,000 to 9,996 CC. All f
 
 The release manifest and component revisions can be checked at [ksu.codes](https://ksu.codes/viewer-release.json).
 
-## Second milestone
+## WordCraft document turns
 
-After basic chat passes, add a WordCraft example in the same app. The user gives an instruction, reviews the document, then asks for a revision in the same thread. Scope each tool call to the current WebOS account and document. Verify the changes through WordCraft and reopen the saved document from WebOS.
+On December 6, 2026, a signed-in desktop browser on ksu.codes used local Qwen on llm-49 to create an agenda, a letter and a brief. Follow-up turns revised each original account file. The agenda received two successive revisions in its conversation. After closing chat, a fresh browser opened all three documents from WebOS Files, verified their revised content and saved a manual WordCraft edit in each.
+
+**Reference WebOS File** reads a selected file into the chat. **Edit WebOS File** grants the conversation permission to change and save that original. The save checks the original file revision in WebOS Files. New WordCraft documents pass through the native WordCraft MCP open and save tools. A selected DOCX uses a targeted text replacement to preserve the surrounding document.
+
+The two-tab test passed with WebOS `9fb4341`, desktop `3985e27`, LibreChat `03661be` and WordCraft `7f6a774`. The test opened an externally authored, two-page résumé in WordCraft and selected its original DOCX in AI Chat. The user asked Qwen to change “Managed weekly intake.” to “Led weekly intake.” The open editor showed the saved revision without a manual refresh. After closing and reopening the editor, the PDF export still had two pages. The three operations bullets retained their WordCraft coordinates, and “References available upon request.” remained the final line on page two. The original LibreOffice PDF and the WordCraft export had different vertical spacing before the edit.
