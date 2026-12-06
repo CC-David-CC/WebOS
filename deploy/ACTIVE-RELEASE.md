@@ -1,5 +1,9 @@
 # Active ksu.codes release
 
+## December 5, 2026 regional workflows
+
+All 93 household, town and regional workflows passed in rehearsal. After deployment, a signed-in user opened Town Clerk from the Apps menu and viewed Public Accounts at 1280 × 850 and 411 × 724. Production checks verified the assets and access rules for 25 updated apps and confirmed all 94 migration records. Checksums matched before and after migration for 985 ledger receipts and 3,168 file revisions. [Deployed source](https://github.com/CC-David-CC/WebOS/tree/e459e2b66aa48124efe878058b9c2d8502261af1) · [Live release manifest](https://ksu.codes/viewer-release.json)
+
 ## Service sponsorships
 
 Open **Account Management → Sponsorships** to offer a capped agreement from a regular wallet for a four-hour renewal, an eligible company opening statement, or both. The beneficiary accepts the offer and selects the renewal payer. If the selected sponsor cannot pay, the charge pauses until an authorized payer is available. The beneficiary can choose self-payment. Ledger identifies both parties on the receipt and returns a reversal to the original wallet.

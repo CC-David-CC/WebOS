@@ -1,3 +1,5 @@
+**December 5, 2026 regional workflow release.** All 93 workflows passed in rehearsal. On ksu.codes, Town Clerk opened its dashboard and Public Accounts view on desktop and phone. [Deployment and verification](deploy/ACTIVE-RELEASE.md#december-5-2026-regional-workflows)
+
 **Personal Ledger, December 4, 2026.** The live desktop now quotes regular-wallet payments with a 10,000 CC fee and records sponsored refills as trial CC. [Deployed revision and payment review](deploy/ACTIVE-RELEASE.md#personal-ledger)
 
 **Property turnover, December 4, 2026.** Turnover, Field Service and Property Management are available under Apps → Management. A Galaxy S10+ camera capture, interrupted upload, returned correction and manager-approved PDF were verified on ksu.codes. [Worker and manager walkthrough](deploy/TURNOVER-WORKFLOW.md)
@@ -6,7 +8,7 @@
 
 WebOS accepts SHA-1 and SHA-256 component sources during the transition. [Source formats and future retirement](deploy/GIT-SOURCE-FORMATS.md)
 
-The November 24, 2026 source catalog documented 143 app repositories and eight platform services. It identifies service owners and the entry points behind the launchers. [App and server catalog](apps/README.md) · [Component and launcher matrix](apps/CATALOG.md)
+The app catalog identifies service owners. The component matrix links each repository selected by the December 5 release to its source revision and lists its launcher IDs. [App and server catalog](apps/README.md) · [Component and launcher matrix](apps/CATALOG.md)
 
 [App-by-app qualification goal](deploy/APP-QUALIFICATION.md)
 

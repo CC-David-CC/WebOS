@@ -1,10 +1,8 @@
 # WebOS source project
 
-The November 24, 2026 source catalog contains 143 app repositories and eight platform services. The ksu.codes release manifest lists 130 launchers. The catalog identifies service owners and distinguishes live applications from planned interfaces. [App and server catalog](apps/README.md) · [Component and launcher matrix](apps/CATALOG.md) · [Live release manifest](https://ksu.codes/viewer-release.json)
+The December 5, 2026 release on ksu.codes draws from 181 app repositories and nine platform components. Its release manifest lists 172 launcher IDs. The desktop profile also includes Turnover, bringing its list to 173. [App and server catalog](apps/README.md) · [Component and launcher matrix](apps/CATALOG.md) · [Live release manifest](https://ksu.codes/viewer-release.json) · [Desktop profile](https://ksu.codes/viewer-profile.json)
 
-Organized source for future WebOS development. Start with [START-HERE.md](START-HERE.md) and the [historical source-organization matrix](migration/APP-MATRIX.md), sorted by category with functional priorities, source locations, interfaces and build gaps. Applications are independent Git repositories pinned by this parent.
-
-The existing Desktop/Workspace viewer is in platform/desktop/active-system/. The unsolicited replacement implementation and its parent builder/browser harnesses are removed. This repository does not claim a currently assembled replacement website or full beta parity. Neither website is changed by source organization.
+The Desktop/Workspace viewer lives in `platform/desktop/active-system/`. Start with the release notes for the 93-workflow rehearsal and the checks run on ksu.codes. The historical source-organization matrix records component priorities, interfaces and build gaps. [Release notes](deploy/ACTIVE-RELEASE.md#december-5-2026-regional-workflows) · [Source guide](START-HERE.md) · [Historical matrix](migration/APP-MATRIX.md)
 
 ## Build the core viewer from a checkout
 

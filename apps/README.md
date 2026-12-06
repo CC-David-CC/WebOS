@@ -1,8 +1,8 @@
 # WebOS apps and server components
 
-The directories in this catalog are Git submodules. Each opens the source revision selected by WebOS. Some are browser launchers, while others provide app packaging, demos, or source under development. A directory in this catalog does not imply a live launcher.
+The December 5, 2026 release pins 223 source components. Git submodules select 219 revisions, and the component source lock selects four more. The ownership tables below describe the apps and services that share responsibility for each feature. [Deployed source](https://github.com/CC-David-CC/WebOS/tree/e459e2b66aa48124efe878058b9c2d8502261af1) · [Component source lock](https://github.com/CC-David-CC/WebOS/blob/e459e2b66aa48124efe878058b9c2d8502261af1/component-sources.json)
 
-The component matrix lists all 143 app sources, eight platform services, and 33 engines, libraries, assets, tooling and legacy components. It identifies the 130 launchers reported by the hosted viewer. [Component and launcher matrix](CATALOG.md)
+The release pins 181 app repositories, nine platform components and 33 engines, libraries, assets, tools and legacy components. The matrix maps source repositories to launcher IDs and explains how the manifest, desktop profile and bundle registry count Turnover and Grid Tools. [Component and launcher matrix](CATALOG.md)
 
 ## Account, Files, and mail
 
@@ -28,7 +28,7 @@ The component matrix lists all 143 app sources, eight platform services, and 33 
 
 App-specific server code travels with the app. Shared services have a single owner and can serve several apps. Operator credentials, account databases, mailboxes, and Files homes belong to the installation.
 
-## Release source differences
+## November 24, 2026 release source differences
 
 The November 24 viewer was assembled from `b2384408`. Seven components use public source commits that preserve the reviewed source distribution. The public commits for DesignCraft, FigCraft, LightCraft and VectorCraft incorporate the release updates on their existing public integration histories. The two geometry engines and Microduck retain their published source snapshots. Build receipts identify the revisions used by each build.
 
@@ -42,9 +42,9 @@ The November 24 viewer was assembled from `b2384408`. Seven components use publi
 | engines/manifold | `9056c1fab8f5` | [4f7e212191d0](https://github.com/CC-David-CC/engine-manifold/tree/4f7e212191d0756428a44927ef82828243a2f23c) |
 | engines/occt-interpreter | `530f4b99b867` | [1a3fe7de54bd](https://github.com/CC-David-CC/engine-opencascade/tree/1a3fe7de54bd1449f99682bdcce7588be91a38a2) |
 
-The viewer manifest separately records the delivered Weather app (Pohoda) at `aa8687e87bf8` and Pico Simulator at `65c313213b14`. The source assembly selects `f76f997926c3` and `84f451dfeeac`, respectively. [Live viewer manifest](https://ksu.codes/viewer-release.json)
+The November 24 viewer manifest separately recorded the delivered Weather app (Pohoda) at `aa8687e87bf8` and Pico Simulator at `65c313213b14`. That source assembly selected `f76f997926c3` and `84f451dfeeac`, respectively.
 
-The server package retains three platform revisions independently of the viewer. Use the server revisions to examine the code running on the mail and Files host.
+The November 24 server package retained three platform revisions independently of that viewer.
 
 - [Accounts backend at c53a2f64b287](https://github.com/CC-David-CC/accounts/tree/c53a2f64b287b1f59bd90cdcd355766c5d713e63)
 - [Runtime backend at f461ab03bdf6](https://github.com/CC-David-CC/runtime/tree/f461ab03bdf6595ac76927b427f9e8f130353e51)
