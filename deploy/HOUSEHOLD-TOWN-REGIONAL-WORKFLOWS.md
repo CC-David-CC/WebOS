@@ -236,7 +236,7 @@ Town Clerk has a dedicated source repository for workflows 25 and 28. Follow a r
 
 ## Buymart retail qualification
 
-Buymart qualification was added when workflow 30 brought the household, town and regional tally to **35 of 80 passed in rehearsal**. Buymart has its own tally starting at **81**. **1 of 10 full retail workflows** has passed in rehearsal. Each uses the same Buymart location and merchandise identity where the story continues across apps. Pickup, shipping, and concurrent claims on the last unit have separate acceptance checks.
+Buymart qualification was added when workflow 30 brought the household, town and regional tally to **35 of 80 passed in rehearsal**. Buymart has its own tally starting at **81**. **2 of 10 full retail workflows** have passed in rehearsal. Each uses the same Buymart location and merchandise identity where the story continues across apps. Pickup, shipping, and concurrent claims on the last unit have separate acceptance checks.
 
 | # | Store workflow | People and starting points | Evidence required |
 | --- | --- | --- | --- |
@@ -288,6 +288,10 @@ The rehearsal gateway reads `WEBOS_POS_TEST_PROCESSOR_PORT` and `WEBOS_POS_TEST_
 | Supplier bill for the accepted case | $24 outstanding |
 
 The aisle 4 and endcap displays may carry the same barcode. A scan at lane 2 then proves a sale from the store. A verified aisle or endcap balance additionally requires a recorded source location or a subsequent physical count. For workflow 81, attach the recorded shelf source to the sale and return so that the 8 and 2 balances are independently reproducible.
+
+### Workflow 82 rehearsal
+
+The Buymart manager saved the oat bar's unit barcode, USD 5 selling price, B7 backroom bin and supplier pack of 12. A separate stocker reopened the item at phone width and signed a move from B7 to the endcap. The buyer reopened one merchandise record covering eight units on aisle 4, one on the endcap and one in B7. Scanning the same barcode at the register priced one unit at USD 5. The recorded stock movement identifies the endcap quantity.
 
 ## EarthCraft site handoffs
 
