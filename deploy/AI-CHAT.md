@@ -1,20 +1,20 @@
 # AI Chat on ksu.codes
 
-## Proposed conversation file access
+## Reports and files in AI Chat
 
-The next WordCraft change gives each conversation a **Files in this chat** panel. It lists the full WebOS path for each file and offers **Add file** and **Remove from chat**. Files from the picker start with read access. A file created in the conversation appears with read and edit enabled.
+Type the report request and your notes in the composer. Each confirmed DOCX save includes **Open in WordCraft**. Follow-ups update the same file. Opening an earlier reply opens the latest revision. Use **Files in this chat → Add from My Files** to share an existing DOCX, text or Markdown file. The composer keeps what you have typed.
 
-| Eye | Pencil | What Qwen can do |
+| Read | Edit | What the chat can do |
 | --- | --- | --- |
-| Off | Off | Keep the file in the list with access paused. |
-| On | Off | Read the current file and answer questions about it. |
-| On | On | Read, edit, and save the original. |
+| Off | Off | Keep the file listed with both permissions paused. |
+| On | Off | Read its current contents. This is the initial state for an existing file. |
+| On | On | Read and revise the original. This is the initial state for a report created in this chat. |
 
-Turning on the pencil also enables the eye. Turning off the eye disables both. Show a text label for the current state and expose both switches to keyboard and screen-reader users. Removing a row revokes future access from that chat and preserves the WebOS file. Quotes and summaries already delivered remain part of the conversation.
+**Remove from chat** takes away future access, including permission to commit a pending edit. The file stays in My Files. Earlier messages can still contain quotes. Files are scoped to one account and one conversation. The gateway checks permissions and the current file revision at save time. Older chats can share an existing file again using the picker.
 
-Store grants under the signed-in account, conversation ID, and file identity in PostgreSQL. The server should resolve active grants for each read and check them again when committing a save. Handle old signed receipts and pending writes so a past grant cannot restore access after removal or downgrade. Keep file permissions independent of model history so compaction, closing the browser, or using a second device preserves the current list.
+Each completed reply costs 1 CC. A completed compaction also costs 1 CC. When a long conversation needs compaction before an answer, the two completed operations cost 2 CC total with zero transfer fee. Retrying the same operation uses the original billing reference.
 
-The release check uses two chats and two browser tabs. Grant read access to a file in one chat, upgrade to edit, save a change, and compact the chat. Verify that the second chat has no access. Revoke editing while a save is pending, then confirm the original file remains intact and that reopening the conversation on another device shows the updated permissions. Verify that removing the row preserves the file in WebOS Files.
+On December 6, a signed-in desktop test created a pond report, revised it twice, opened the latest version from the first reply, and saved a sentence directly in WordCraft. A new chat selected the file, read that sentence, edited it with permission, and removed access. A fresh physical Moto G 5G (2023) session opened the latest version from the original conversation. These checks used an adult-operated QA account.
 
 ## Live Qwen settings checks
 
@@ -22,7 +22,7 @@ WebOS `c16b3b2` pins LibreChat `7dd4275`. The browser reports a **396K** input b
 
 A dedicated account sent a normal turn with the default temperature 0.7, top-p 0.8, and presence penalty 1.5. After changing the sliders, the live compute queue recorded 0.22, 0.66, and 0.33. Setting the output cap to one produced a one-token reply. The worker reported zero reasoning tokens. A manual **Compact context** action returned a summary, posted one 1 CC charge, and allowed the next reply to recall the boat name from the original conversation.
 
-A separate small-window test exposed a billing conflict during automatic compaction. LibreChat requested a summary and then an answer with the same turn ID. The queue settled the summary and rejected the different answer payload with HTTP 409. A retry of a settled request and the second step of an unfinished turn currently share the same queue key. Automatic compaction needs a distinct handling decision before users can rely on it.
+The student-report release gives compaction and the answer separate, repeatable compute request IDs. A live five-prompt small-window test completed all five replies and two additional billed operations for compaction, totaling 7 CC and zero transfer fee.
 
 ## First release
 
