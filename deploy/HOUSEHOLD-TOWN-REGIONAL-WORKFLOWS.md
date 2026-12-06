@@ -236,7 +236,7 @@ Town Clerk has a dedicated source repository for workflows 25 and 28. Follow a r
 
 ## Buymart retail qualification
 
-Buymart qualification was added when workflow 30 brought the household, town and regional tally to **35 of 80 passed in rehearsal**. Buymart has its own tally starting at **81**. **7 of 10 full retail workflows** have passed in rehearsal. Each uses the same Buymart location and merchandise identity where the story continues across apps. Shipping has a separate acceptance check.
+Buymart qualification was added when workflow 30 brought the household, town and regional tally to **35 of 80 passed in rehearsal**. Buymart has its own tally starting at **81**. **8 of 10 full retail workflows** have passed in rehearsal. Each uses the same Buymart location and merchandise identity where the story continues across apps.
 
 | # | Store workflow | People and starting points | Evidence required |
 | --- | --- | --- | --- |
@@ -318,6 +318,12 @@ Apply Inventory `023_retail_reservations.psql` after Point of Sale `009_attended
 The customer reserved two separate one-unit pickups for the same SKU. The picker opened each saved order, picked from aisle 4, and signed both moves into Pickup staging. A separate clerk opened the first staged order and signed the handoff. The confirmation was interrupted. Retrying the handoff preserved one collection event and one stock issue from staging.
 
 The customer reopened the first order as collected and canceled the second staged order. Inventory signed the return of that unit to aisle 4. The buyer found one sellable unit, no units left in staging, and no stock issue for the canceled order. Inventory migration `024_retail_pickups.psql` records the worker and stock revision at each handoff and protects active reservations from conflicting stock edits.
+
+### Workflow 88 rehearsal
+
+The customer reserved two shipments of the same SKU to a saved destination. The picker moved each reserved unit from aisle 4 to staging. The shipper opened the first order and dispatched it. Replaying dispatch preserved one stock issue. Fleet signed departure and delivery on one stop carrying the same retail order reference and destination. A fresh phone session reopened the original order as delivered.
+
+The customer canceled the second order while it was staged. Inventory restored that unit to the selling shelf, with one unit available and no shipment for the canceled order. Inventory migration `025_retail_shipments.psql` binds the record to the original accepted Fleet stop and its signed revisions.
 
 ## EarthCraft site handoffs
 
