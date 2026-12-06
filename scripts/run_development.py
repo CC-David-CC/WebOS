@@ -323,6 +323,9 @@ def compute_gateway_type(directory, monitor, chat=None, mail=None, management=No
                         raise web.HTTPUnprocessableEntity(text=str(exc)) from None
                     raise web.HTTPForbidden(text=str(exc)) from None
             if resource == 'ai-chat' and ai_chat is not None:
+                if (ai_chat.wordcraft and ai_chat.wordcraft.access and request.get('operation') in
+                        ('list-chat-files','share-chat-file','change-chat-access','open-chat-report')):
+                    return ai_chat.wordcraft.access.dispatch(principal, request, self.store)
                 if request.get('operation') == 'select-wordcraft-file' and ai_chat.wordcraft:
                     return ai_chat.wordcraft.select(principal, request, self.store)
                 if request.get('operation') == 'save-wordcraft' and ai_chat.wordcraft:
@@ -874,6 +877,8 @@ async def create_application(public_root, private_root, origin, *, account_trans
         if os.environ.get('WEBOS_AI_CHAT') == '1':
             from ai_chat_sso import AIChat
             ai_chat = AIChat(accounts, origin, Path(os.environ['CREDENTIALS_DIRECTORY']) / 'ai-chat-key')
+        if ai_chat and ai_chat.wordcraft and ai_chat.wordcraft.access:
+            ai_chat.wordcraft.access.store = store
         gateway_type = compute_gateway_type(private_root, monitor, chat, mail, management, mail_control,
                                             ledger, contracts, property_maintenance, ai_chat=ai_chat, accounting=accounting, records=records, surveys=surveys, wiki=wiki, assets=assets, hiring=hiring, shifts=shifts, fleet=fleet, crm=crm, helpdesk=helpdesk, legal=legal, time_tracking=time_tracking, invoicing=invoicing, expenses=expenses, childcare=childcare, field_service=field_service, turnover=turnover, earthcraft=earthcraft, town_clerk=town_clerk, cap_table=cap_table, point_of_sale=point_of_sale, inventory=inventory, posting_delivery=posting_delivery, accounts=accounts, previews=previews, branch_workspace=branch_workspace, compute_queue_service=postgres_compute_queue_service)
         gateway = gateway_type(store, accounts.config()['identity'], quotas=quotas, max_requests_per_minute=4096, **gateway_options)

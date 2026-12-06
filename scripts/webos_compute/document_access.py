@@ -1,0 +1,142 @@
+"""Conversation file grants and confirmed WordCraft results on the chat database."""
+from contextlib import contextmanager
+import hashlib
+import uuid
+
+from .wordcraft_reference import MAX_FILE, edit, extract
+
+
+class DocumentAccess:
+    def __init__(self, service, principal_for):
+        self.principal_for = principal_for
+        self.store = None
+        self.service = service
+
+    @contextmanager
+    def transaction(self, owner, thread):
+        import psycopg
+        with psycopg.connect(service=self.service, connect_timeout=4, client_encoding='UTF8') as db:
+            # Serialize permission changes and the final write for this conversation.
+            db.execute('SELECT pg_advisory_xact_lock(hashtextextended(%s,0))', (owner+'/'+thread,))
+            yield db
+
+    def rows(self, db, owner, thread):
+        from psycopg.rows import dict_row
+        with db.cursor(row_factory=dict_row) as cur:
+            cur.execute('SELECT * FROM webos_chat_files.file_grant WHERE owner=%s AND thread=%s ORDER BY path',
+                        (owner,thread))
+            return cur.fetchall()
+
+    def dispatch(self, principal, request, store):
+        if principal.kind != 'registered':
+            raise ValueError('Sign in to use your files.')
+        raw = request.get('thread')
+        if not isinstance(raw,str):
+            raise ValueError('Choose a conversation.')
+        thread = 'draft/'+str(uuid.UUID(raw[6:])) if raw.startswith('draft/') else str(uuid.UUID(raw))
+        owner = principal.sub
+        action = request['operation']
+        with self.transaction(owner,thread) as db:
+            if action == 'share-chat-file':
+                path = request.get('path')
+                if not isinstance(path,str):
+                    raise ValueError('Choose a file.')
+                version = store.read(principal,path,maximum_bytes=MAX_FILE)
+                revision = version['acceptedRevision']
+                file_id = revision.split('.')[0]
+                extract(path,version['bytes'])
+                db.execute("""INSERT INTO webos_chat_files.file_grant
+                    (owner,thread,file_id,path,mode,revision,digest) VALUES (%s,%s,%s,%s,'read',%s,%s)
+                    ON CONFLICT(owner,thread,file_id) DO UPDATE SET path=excluded.path,
+                    revision=excluded.revision,digest=excluded.digest,permission_id=gen_random_uuid(),
+                    mode=CASE WHEN file_grant.mode='off' THEN 'read' ELSE file_grant.mode END""",
+                    (owner,thread,file_id,path,revision,version['sha256']))
+            elif action == 'change-chat-access':
+                key = owner,thread,str(uuid.UUID(request['fileId']))
+                mode = request['mode']
+                if mode == 'remove':
+                    db.execute('DELETE FROM webos_chat_files.file_grant WHERE owner=%s AND thread=%s AND file_id=%s',key)
+                elif mode in ('off','read','edit'):
+                    changed = db.execute('UPDATE webos_chat_files.file_grant SET mode=%s,permission_id=gen_random_uuid() WHERE owner=%s AND thread=%s AND file_id=%s',
+                               (mode,*key))
+                    if not changed.rowcount:
+                        raise ValueError('This file has been removed from the chat.')
+                else:
+                    raise ValueError('Choose a file permission.')
+            elif action == 'open-chat-report':
+                row = db.execute('SELECT file_id,path FROM webos_chat_files.saved_reply WHERE owner=%s AND thread=%s AND turn=%s',
+                                 (owner,thread,str(uuid.UUID(request['turn'])))).fetchone()
+                if not row:
+                    raise ValueError('This report is unavailable.')
+                version = store.file_version(principal,row[1],maximum_bytes=MAX_FILE)
+                if version['acceptedRevision'].split('.')[0] != str(row[0]):
+                    raise ValueError('This file is no longer in My Files.')
+                return dict(version,path=row[1])
+            return {'files':[{'fileId':str(r['file_id']),'path':r['path'],'mode':r['mode']}
+                             for r in self.rows(db,owner,thread)]}
+
+    def context(self, actor):
+        owner, thread = actor['subject'], actor['scope'].rsplit('/',1)[1]
+        with self.transaction(owner,thread) as db:
+            if actor.get('draft'):
+                draft = 'draft/'+str(uuid.UUID(actor['draft']))
+                db.execute('SELECT pg_advisory_xact_lock(hashtextextended(%s,0))', (owner+'/'+draft,))
+                db.execute('UPDATE webos_chat_files.file_grant SET thread=%s WHERE owner=%s AND thread=%s',
+                           (thread,owner,draft))
+            principal = self.principal_for(actor)
+            rows = self.rows(db,owner,thread)
+            for row in rows:
+                if row['mode']=='off':
+                    continue
+                snapshot = self.store.read(principal,row['path'],maximum_bytes=MAX_FILE)
+                revision = snapshot['acceptedRevision']
+                if revision.split('.')[0] != str(row['file_id']):
+                    raise ValueError('A shared file was replaced. Remove it and choose the new file.')
+                row['excerpt'] = extract(row['path'],snapshot['bytes'])
+                row['digest'],row['revision'] = snapshot['sha256'],revision
+            return rows
+
+    def commit(self, actor, work, store, principal):
+        owner, thread = actor['subject'], actor['scope'].rsplit('/',1)[1]
+        with self.transaction(owner,thread) as db:
+            prior = db.execute('SELECT path,file_id,revision FROM webos_chat_files.saved_reply WHERE owner=%s AND thread=%s AND turn=%s',
+                               (owner,thread,actor['turn'])).fetchone()
+            if prior:
+                if prior[0] != work.path:
+                    raise ValueError('This turn already saved a different file.')
+                version = store.file_version(principal,work.path,maximum_bytes=MAX_FILE)
+                if version['acceptedRevision'] != prior[2]:
+                    raise ValueError('This turn was already saved. Open the latest version in My Files.')
+                return version
+            args = {'previous_sha256':work.previous}
+            if work.previous is None and db.execute(
+                    'SELECT 1 FROM webos_chat_files.file_grant WHERE owner=%s AND thread=%s AND path=%s',
+                    (owner,thread,work.path)).fetchone():
+                raise ValueError('A shared file already uses this name. Choose another name.')
+            if work.previous:
+                row = db.execute("""SELECT file_id,permission_id FROM webos_chat_files.file_grant
+                    WHERE owner=%s AND thread=%s AND path=%s AND mode='edit'""",
+                    (owner,thread,work.path)).fetchone()
+                revision,permission = actor['revisions'].get(work.path,('',''))
+                if not row or str(row[0]) != revision.split('.')[0] or str(row[1]) != permission:
+                    raise ValueError('This file or its permission changed. Choose it again to edit.')
+                args['previous_revision'] = revision
+            if work.change:
+                snapshot = store.read(principal,work.path,maximum_bytes=MAX_FILE)
+                if snapshot['acceptedRevision'] != args['previous_revision']:
+                    raise ValueError('Your file changed. Choose its current version to edit.')
+                work.data = edit(work.path,snapshot['bytes'],*work.change)
+            extract(work.path,work.data)
+            saved = store.put(principal,work.path,work.data,**args)
+            if saved['sha256'] != hashlib.sha256(work.data).hexdigest():
+                raise ConnectionError('The file save is unconfirmed.')
+            rev = saved['acceptedRevision']
+            key = owner,thread,rev.split('.')[0],work.path
+            db.execute("""INSERT INTO webos_chat_files.file_grant
+                (owner,thread,file_id,path,mode,revision,digest,created_here)
+                VALUES (%s,%s,%s,%s,'edit',%s,%s,%s)
+                ON CONFLICT(owner,thread,file_id) DO UPDATE SET revision=excluded.revision,
+                digest=excluded.digest""", (*key,rev,saved['sha256'],work.previous is None))
+            db.execute("""INSERT INTO webos_chat_files.saved_reply(owner,thread,file_id,path,revision,turn)
+                VALUES (%s,%s,%s,%s,%s,%s)""", (*key,rev,actor['turn']))
+            return saved

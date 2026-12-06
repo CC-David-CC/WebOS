@@ -11,7 +11,7 @@ from webos_compute import ai_chat
 
 class SaveChoiceTest(unittest.TestCase):
     def complete(self, instruction, reply, edits=None):
-        turns = Mock()
+        turns = Mock(access=None)
         user = [{'role':'user', 'content':instruction}]
         turns.prepare.return_value = ({'Letter.docx':'sha'}, user, {'function':{'name':'save_wordcraft_document'}})
         turns.selections_for.return_value = edits or {}

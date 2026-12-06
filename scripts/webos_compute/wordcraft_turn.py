@@ -28,6 +28,7 @@ class PendingSave:
     previous: str | None
     data: bytes | None
     change: tuple[str, str] | None = None
+    actor: dict | None = None
     finished: threading.Event = field(default_factory=threading.Event)
     writing: bool = False
     error: Exception | None = None
@@ -35,6 +36,7 @@ class PendingSave:
 
 class WordCraftTurns:
     def __init__(self, key, executable):
+        self.access = None
         self.key = key
         self.executable = executable
         self.lock = threading.Lock()
@@ -126,8 +128,12 @@ class WordCraftTurns:
         if not isinstance(path,str) or path not in edits or not isinstance(before,str) or not isinstance(after,str):
             raise ValueError('Choose an editable file and a specific passage.')
         work=PendingSave(actor['subject'],actor['sid'],path,edits[path],None,(before,after))
+        work.actor = actor
         self.await_save(work)
-        edits[path]=hashlib.sha256(work.data).hexdigest()
+        if not self.access:
+            edits[path]=hashlib.sha256(work.data).hexdigest()
+        if self.access and path.lower().endswith('.docx'):
+            return self.report_reply(actor,path,False) + f'\n\nChanged “{before}” to “{after}”.'
         return f'Saved **{path}** in WebOS Files.\n\nChanged “{before}” to “{after}”.'
 
     def save(self, actor, documents, arguments):
@@ -148,12 +154,21 @@ class WordCraftTurns:
         paragraphs = arguments.get('paragraphs')
         data = native_save(paragraphs, self.executable)
         pending = PendingSave(actor['subject'], actor['sid'], 'Documents/' + name, previous, data)
+        pending.actor = actor
         self.await_save(pending)
         digest = hashlib.sha256(data).hexdigest()
         encoded = base64.urlsafe_b64encode(json.dumps([name, digest]).encode()).decode().rstrip('=')
         sig = self.signature(actor['scope'], encoded)
         preview = '\n\n'.join(item['text'] for item in paragraphs)
+        if self.access:
+            return self.report_reply(actor,pending.path,previous is None) + '\n\n' + preview
         return f'Saved **{pending.path}** in WebOS Files.\n\n{preview}\n\n[wordcraft-revision]: urn:webos:wordcraft:{encoded}.{sig}'
+
+    @staticmethod
+    def report_reply(actor,path,created):
+        title = re.sub(r'([\\*_[\]<>`])', r'\\\1', path.split('/')[-1][:-5])
+        status = 'Saved to My Files' if created else 'Changes saved'
+        return f'**{title}** · {status}\n\n[Open in WordCraft](/ai-chat/webos-report/{actor["turn"]})'
 
     def await_save(self, pending):
         ticket = secrets.token_urlsafe(32)
@@ -187,13 +202,14 @@ class WordCraftTurns:
                 return {'accepted': False}
             work.writing = True
         try:
-            if work.change:
+            if work.change and not self.access:
                 data, digest = self.read_file(store, principal, work.path)
                 if digest != work.previous:
                     raise ValueError('The file changed. Select its current revision before editing.')
                 work.data = edit(work.path, data, *work.change)
-            saved = store.put(principal, work.path, work.data, previous_sha256=work.previous)
-            if saved.get('sha256') != hashlib.sha256(work.data).hexdigest():
+            saved = (self.access.commit(work.actor, work, store, principal) if self.access else
+                     store.put(principal, work.path, work.data, previous_sha256=work.previous))
+            if not self.access and saved.get('sha256') != hashlib.sha256(work.data).hexdigest():
                 raise ConnectionError('The file save is unconfirmed.')
         except Exception as exc:
             work.error = exc

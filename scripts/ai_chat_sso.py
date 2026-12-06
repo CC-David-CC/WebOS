@@ -35,6 +35,7 @@ class Grant:
     name: str
     sid: str
     expires: float
+    principal: object = None
 
 
 class AIChat:
@@ -49,6 +50,10 @@ class AIChat:
         if executable:
             from webos_compute.wordcraft_turn import WordCraftTurns
             self.wordcraft = WordCraftTurns(self.key, executable)
+            service = os.environ.get('WEBOS_CHAT_FILES_PGSERVICE')
+            if service:
+                from webos_compute.document_access import DocumentAccess
+                self.wordcraft.access = DocumentAccess(service, self.file_principal)
         self.tickets = {}
         self.sessions = {}
         self.turns = {}
@@ -70,8 +75,15 @@ class AIChat:
             self.tickets = {k: v for k, v in self.tickets.items() if v.expires > now}
             if len(self.tickets) >= 4096:
                 raise Denied('Too many pending launches.')
-            self.tickets[token] = Grant(principal.sub, name, principal.sid, now + 30)
+            self.tickets[token] = Grant(principal.sub, name, principal.sid, now + 30, principal)
         return {'ticket': token}
+
+    def file_principal(self, actor):
+        with self.lock:
+            for grant in self.sessions.values():
+                if (grant.subject,grant.sid) == (actor['subject'],actor['sid']) and grant.expires > time.monotonic():
+                    return grant.principal
+        raise ValueError('Reopen AI Chat to use your files.')
 
     def active(self, grant):
         with registered_directory(self.accounts) as directory:
@@ -93,10 +105,10 @@ class AIChat:
             self.sessions.pop(previous, None)
             if len(self.sessions) >= 8192:
                 raise web.HTTPServiceUnavailable()
-            self.sessions[session] = Grant(grant.subject, grant.name, grant.sid, now + 86400)
+            self.sessions[session] = Grant(grant.subject, grant.name, grant.sid, now + 86400, grant.principal)
         response = web.Response(status=204, headers={'Cache-Control': 'no-store'})
         if self.wordcraft:
-            response.headers['X-WebOS-WordCraft'] = '1'
+            response.headers['X-WebOS-WordCraft'] = '2' if self.wordcraft.access else '1'
         response.set_cookie(COOKIE, session, httponly=True, secure=True, samesite='Strict', path=PREFIX + '/')
         return response
 
@@ -135,6 +147,10 @@ class AIChat:
         if request.method == 'POST' and re.fullmatch(r'/api/agents/chat(?:/Qwen)?/?', path, re.I):
             try:
                 start = json.loads(data)
+                draft = start.pop('webosFileDraft',None)
+                if draft is not None:
+                    draft = str(uuid.UUID(draft)) if start.get('conversationId') in (None,'new') else None
+                    data = bytearray(json.dumps(start).encode())
                 client_id = start.get('clientRequestId')
                 if not isinstance(client_id, str) or not client_id or len(client_id) > 128:
                     client_id = str(uuid.uuid4())
@@ -149,7 +165,7 @@ class AIChat:
                 self.turns = {k: v for k, v in self.turns.items() if v[2] > now}
                 if len(self.turns) >= 8192:
                     raise web.HTTPServiceUnavailable()
-                self.turns[turn] = (grant, job, now + 600)
+                self.turns[turn] = (grant, job, now + 600, draft)
             headers['X-WebOS-Turn'] = turn
         from yarl import URL
         try:
@@ -183,7 +199,7 @@ class AIChat:
             entry = self.turns.get(bearer)
         if not entry or entry[2] < time.monotonic():
             raise web.HTTPUnauthorized()
-        grant, job, _ = entry
+        grant, job, _, draft = entry
         if not await asyncio.to_thread(self.active, grant):
             raise web.HTTPUnauthorized()
         if request.content_length is None or not 0 < request.content_length <= MAX_PROVIDER_BODY:
@@ -194,7 +210,7 @@ class AIChat:
             if self.wordcraft and conversation:
                 thread = str(uuid.UUID(conversation))
                 payload['_wordcraft'] = {'subject': grant.subject, 'sid': grant.sid,
-                                          'scope': grant.subject + '/' + thread}
+                                          'turn': job, 'draft':draft, 'scope': grant.subject + '/' + thread}
         except (ValueError, TypeError):
             raise web.HTTPBadRequest(text='AI Chat supports text conversations with Qwen.') from None
         try:
@@ -214,7 +230,7 @@ class AIChat:
         except (ComputeUnavailable, QueueUnavailable):
             raise web.HTTPServiceUnavailable(text='The compute queue is unavailable.') from None
         if status.get('payment') == 'declined':
-            return web.json_response({'error': {'message': 'This reply requires 1 CC of available credit.',
+            return web.json_response({'error': {'message': 'You need 1 CC for a reply.',
                                                 'type': 'insufficient_credits'}}, status=402)
         if status.get('payment') != 'charged' or not status.get('text'):
             raise web.HTTPServiceUnavailable(text='No settled reply is available for this turn.')
@@ -240,7 +256,10 @@ class AIChat:
         while self.wordcraft and time.monotonic() < deadline:
             ticket = self.wordcraft.ticket_for(grant)
             if ticket:
-                return web.json_response({'ticket': ticket}, headers={'Cache-Control': 'no-store'})
+                with self.wordcraft.lock:
+                    pending = self.wordcraft.pending.get(ticket)
+                    thread = pending.actor['scope'].rsplit('/',1)[1] if pending and pending.actor else None
+                return web.json_response({'ticket': ticket,'thread':thread}, headers={'Cache-Control': 'no-store'})
             await asyncio.sleep(.3)
         return web.Response(status=204, headers={'Cache-Control': 'no-store'})
 

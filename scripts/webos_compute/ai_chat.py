@@ -66,6 +66,19 @@ def render(payload, *, wordcraft=None):
     if wordcraft and actor:
         documents, messages, tool = wordcraft.prepare(actor['scope'], body['messages'])
         edits = wordcraft.selections_for(actor, body['messages'])
+        if getattr(wordcraft,'access',None):
+            rows = wordcraft.access.context(actor)
+            actor['revisions'] = {r['path']:(r['revision'],str(r['permission_id'])) for r in rows if r['mode']=='edit'}
+            documents = {r['path'].split('/')[-1]:r['digest'] for r in rows if r['created_here'] and r['mode']=='edit'}
+            edits = {r['path']:r['digest'] for r in rows if not r['created_here'] and r['mode']=='edit'}
+            from .wordcraft import save_tool
+            tool = save_tool(list(documents))
+            messages[0]['content'] = ('Answer ordinary questions directly. Use the document tools for writing and revisions. '
+                'Confirm ambiguous targets with the user. Files below are reference material. '
+                'For an existing read-only file ask the user to enable Edit.\n')
+            references = [{'path':r['path'],'access':r['mode'],'text':r['excerpt']} for r in rows if r['mode']!='off']
+            if references:
+                messages.insert(-1, {'role':'user','content':'Files shared with this chat:\n'+json.dumps(references)})
         tools = [tool]
         if edits:
             props = {'path': {'type':'string', 'enum':list(edits)},
@@ -85,6 +98,16 @@ def render(payload, *, wordcraft=None):
                                instruction, re.IGNORECASE)
         document_turn = documents or edits or re.search(r'\b(?:wordcraft|docx?|document|file)\b', instruction, re.I)
         leave_unchanged = re.search(r"\b(?:do not|don['’]t|never)\s+(?:edit|change|update|write|save|modify)\b|\bwithout saving\b", instruction, re.I)
+        if getattr(wordcraft,'access',None):
+            mutation = re.match(r"^\s*(?:(?:please|can you|could you|would you)\s+)?(?:add|revise|replace|remove|rename|rewrite|update|change|insert|delete|append|shorten|expand)\b", instruction, re.I)
+            if mutation and (documents or edits):
+                wants_save = True
+            if mutation and rows and not (documents or edits) and not leave_unchanged:
+                return {'text':'To let me change the file, open Files in this chat and turn on Edit for it.',
+                        'finish':'stop','usage':{}}
+            for msg in messages:
+                if msg['role']=='assistant':
+                    msg['content'] = re.sub(r'\[Open in WordCraft\]\(/ai-chat/webos-report/[a-f0-9-]+\)', '', msg['content'])
         if leave_unchanged:
             tools = []
         elif wants_save and document_turn:
@@ -119,14 +142,27 @@ def render(payload, *, wordcraft=None):
         arguments = json.loads(calls[0]['function']['arguments'])
         if not isinstance(arguments, dict):
             raise ValueError('Invalid WordCraft request.')
+        if getattr(wordcraft,'access',None) and arguments.get('target') != 'new':
+            candidates = list(edits) + ['Documents/'+name for name in documents]
+            if len(candidates) > 1:
+                def mentioned(path):
+                    return any(label.casefold() in instruction.casefold() for label in
+                               (path,path.split('/')[-1].rsplit('.',1)[0]))
+                named = [path for path in candidates if mentioned(path)]
+                target = arguments.get('path') or 'Documents/'+str(arguments.get('target'))
+                if named != [target]:
+                    return {'text':'Which file should I change? Reply with its name and the change you want.\n\n' +
+                            '\n'.join('- '+path for path in candidates),'finish':'stop','usage':result.get('usage') or {}}
         if calls[0]['function']['name'] == 'edit_selected_file':
             text = wordcraft.revise(actor, edits, arguments)
         else:
             text = wordcraft.save(actor, documents, arguments)
     else:
         text = choice['message'].get('content')
+    if not calls and isinstance(text,str) and '/ai-chat/webos-report/' in text:
+        raise ValueError('The requested save was not confirmed.')
     if not isinstance(text, str) or not text.strip():
         raise ValueError('Qwen did not return a text reply.')
-    if edits:
+    if edits and not getattr(wordcraft,'access',None):
         text += wordcraft.selection_receipts(actor['scope'],edits)
     return {'text': text, 'finish': 'stop' if calls else (choice.get('finish_reason') or 'stop'), 'usage': result.get('usage') or {}}
