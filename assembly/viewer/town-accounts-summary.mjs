@@ -3,7 +3,9 @@ const rows = [
   ['Assessment revenue received','assessmentRevenue'],
   ['Assessment refunds paid','assessmentRefunds'],
   ['Restricted grant revenue received','restrictedRevenue'],
-  ['Spending paid','spending'],
+  ['Budget spending paid','spending'],
+  ['Other town wallet credits','otherWalletCredits'],
+  ['Other town wallet payments','otherWalletPayments'],
   ['Transfer fees paid by the town','transferFees'],
   ['Outstanding authorized spending','commitments'],
   ['Outstanding authorized transfer fees','committedFees'],
@@ -28,10 +30,18 @@ export function townAccountsSummary(doc, statement) {
   const report = element('section');
   report.setAttribute('aria-label', 'Town accounts summary');
   report.append(element('h3', statement.town), element('p', `${statement.starts} to ${statement.through} · UTC`),
-    element('p', 'Cash received and spending paid under the adopted budget and town assessments.'));
+    element('p', 'Cash received, spending paid and the town’s regular wallet activity.'));
   for (const totals of statement.totals) {
     const entries = element('dl');
-    for (const [caption, key] of rows) entries.append(element('dt', caption), element('dd', money(totals[key], totals.currency)));
+    for (const [caption, key] of rows) {
+      if (totals[key] !== undefined && (totals.currency === 'CC' || !key.startsWith('otherWallet'))) {
+        entries.append(element('dt', caption), element('dd', money(totals[key], totals.currency)));
+      }
+    }
+    if (totals.currency === 'CC' && statement.wallet) {
+      entries.append(element('dt', 'Town regular wallet at opening'), element('dd', money(statement.wallet.opening, 'CC')),
+        element('dt', 'Town regular wallet at close'), element('dd', money(statement.wallet.closing, 'CC')));
+    }
     report.append(element('h4', totals.currency), entries);
   }
   if (statement.id) report.append(element('p', `Published ${new Date(statement.issuedAt).toLocaleString()}`),

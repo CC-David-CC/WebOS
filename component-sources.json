@@ -4,7 +4,7 @@
     "apps/town-clerk": {
       "url": "https://github.com/CC-David-CC/Town-Clerk.git",
       "objectFormat": "sha256",
-      "commit": "164867228b956206ba6cfea278c7db7365ac03d61fd2484d39d245bd92f45ee5"
+      "commit": "ba374d91577f48e14d239d3a3d5e53f0e1ef6c60201f74a4ba1b27433e932e6a"
     },
     "apps/turnover": {
       "url": "https://github.com/CC-David-CC/Turnover.git",
