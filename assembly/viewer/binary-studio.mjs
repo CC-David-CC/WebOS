@@ -78,7 +78,7 @@ export function createAppProjectStore({resource, name, maxBytes}) {
   };
 }
 
-export function mountBinaryStudio(host, {name, extension, openExtensions, imports, projectImportLabel = 'Import', mime = 'application/octet-stream', openInNewWindow, multipleProjects = false, fileExport, sourceArchive, savedProjectCommand, projectStore, branchApp, showProjectReference = false, scopedStorage = false, browserSession = false, nativeURL = "./native/index.html?webos", saveExtensions = [extension]}) {
+export function mountBinaryStudio(host, {name, extension, openExtensions, imports, projectImportLabel = 'Import', mime = 'application/octet-stream', openInNewWindow, multipleProjects = false, fileExport, sourceArchive, savedProjectCommand, projectStore, branchApp, managedRecord, showProjectReference = false, scopedStorage = false, browserSession = false, nativeURL = "./native/index.html?webos", saveExtensions = [extension]}) {
   const session = host.session();
   const owner = host.storage.workspaceOwner();
   const appProjects = session.public.kind === 'registered' ? projectStore : null;
@@ -643,6 +643,9 @@ export function mountBinaryStudio(host, {name, extension, openExtensions, import
         bind(null, null);
         notify(error?.message || String(error));
       }
+    } else if (managedRecord && appProjects) {
+      await loadProject(managedRecord.project, managedRecord.revision ?? null);
+      if (!await bridge.open_record?.(managedRecord)) throw Error('This record is unavailable in the saved project.');
     } else notify(name + ' is ready');
     initialized = true;
     controls();

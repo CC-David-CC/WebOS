@@ -162,6 +162,7 @@ def main():
             ('childcare', 'webos_childcare_backend'),
             ('field-service', 'webos_field_service_backend'),
             ('turnover', 'webos_turnover_backend'),
+            ('earthcraft', 'webos_earthcraft_backend'),
             ('town-clerk', 'webos_clerk_backend'),
             ('cap-table', 'webos_cap_table_backend'),
             ('point-of-sale', 'webos_pos_backend'),

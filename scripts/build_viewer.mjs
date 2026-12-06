@@ -44,7 +44,7 @@ const editorSilos = {
 };
 const browserProjects = ['accounting','expenses','invoicing','contracts','help-desk','crm','inventory','time-tracking','point-of-sale','cap-table','field-service','legal-case-management','childcare','property-management','asset-register','fleet','shifts','hiring','workspace-wiki','surveys','records'];
 const filesPreview = flags['--profile'] === 'files-preview';
-const knownFlags = ['--town-clerk','--turnover','--bimcraft-site','--profile', ...browserProjects.map(id => '--'+id+'-site'), ...Object.keys(editorSilos).map(id => '--' + id + '-site'), '--account-management','--ledger','--image-studio','--gpu-text','--freedawm-site','--lovecraft-site','--owner-monitor','--rustirc-demo','--webos-chat','--webos-chat-demo','--gpu-monitor','--hdl-workbench-site','--tracedraw-site','--scriobh-site','--mathcraft2-site','--subcraft-site','--transit-site','--matcraft-site','--wordcraft-latex-runtime','--cuepool-site','--clothcraft-site','--paintcraft-site','--paint-rs-site','--learning-games','--notebook-site','--notecraft-site','--i-success-site','--acad-site','--speech-inputs','--output','--wordcraft-site','--pdfcraft-site','--gridcraft-site','--deckcraft-site','--terminal','--terminal-x86-inputs','--terminal-arm64-inputs','--linux-x11-arm64-inputs','--linux-x11-packages','--linux-x11-chromium-inputs',
+const knownFlags = ['--town-clerk','--turnover','--earthcraft-site','--bimcraft-site','--profile', ...browserProjects.map(id => '--'+id+'-site'), ...Object.keys(editorSilos).map(id => '--' + id + '-site'), '--account-management','--ledger','--image-studio','--gpu-text','--freedawm-site','--lovecraft-site','--owner-monitor','--rustirc-demo','--webos-chat','--webos-chat-demo','--gpu-monitor','--hdl-workbench-site','--tracedraw-site','--scriobh-site','--mathcraft2-site','--subcraft-site','--transit-site','--matcraft-site','--wordcraft-latex-runtime','--cuepool-site','--clothcraft-site','--paintcraft-site','--paint-rs-site','--learning-games','--notebook-site','--notecraft-site','--i-success-site','--acad-site','--speech-inputs','--output','--wordcraft-site','--pdfcraft-site','--gridcraft-site','--deckcraft-site','--terminal','--terminal-x86-inputs','--terminal-arm64-inputs','--linux-x11-arm64-inputs','--linux-x11-packages','--linux-x11-chromium-inputs',
   '--photocraft-site','--test-photocraft-site',
   ...['vectorcraft','figcraft','anicraft','lightcraft','designcraft','soundcraft','filmcraft','effectcraft','cadcraft','texturecraft','materialcraft','sketchcraft','solidcraft','pcbcraft','fieldcraft'].flatMap(id=>['--'+id+'-site','--test-'+id+'-site'])];
 if(!flags['--output']||(!flags['--wordcraft-site'] && !filesPreview)||(flags['--profile'] && !filesPreview)||Object.keys(flags).some(k=>!knownFlags.includes(k))) {
@@ -682,7 +682,7 @@ if (flags['--paintcraft-site']) {
   }
   await registerFiles('paintcraft',bundle);
 }
-for (const id of ['subcraft','transit','mathcraft2','scriobh','tracedraw','hdl-workbench']) {
+for (const id of ['subcraft','transit','mathcraft2','scriobh','tracedraw','hdl-workbench','earthcraft']) {
   const siteFlag = flags['--'+id+'-site'];
   if (!siteFlag) continue;
   const site = path.resolve(siteFlag);
@@ -695,6 +695,7 @@ for (const id of ['subcraft','transit','mathcraft2','scriobh','tracedraw','hdl-w
   const licensePaths = ({
     scriobh:['legal/LICENSE','native/sqlite/LICENSE'],
     'hdl-workbench':['legal/LICENSE','native/notices/NOTICE.md'],
+    earthcraft:['legal/LICENSE'],
   })[id] ?? ['legal/LICENSE-MIT','legal/LICENSE-APACHE'];
   if (receipt.schema !== 'webos-component-build/1' || receipt.component !== id ||
       receipt.sourceCommit !== pin || git(checkout, 'rev-parse', 'HEAD') !== pin ||
@@ -721,13 +722,22 @@ for (const id of ['subcraft','transit','mathcraft2','scriobh','tracedraw','hdl-w
       licensePaths.some(name => !names.has(name))) {
     throw Error('Incomplete '+id+' package');
   }
-  for (const [name, filename] of Object.entries({
+  const wrapper = id === 'earthcraft' ? {
+    'index.mjs':'apps/earthcraft/web/mount.mjs',
+    'workspace.css':'apps/earthcraft/web/workspace.css',
+    'managed-sites.mjs':'apps/earthcraft/web/managed-sites.mjs',
+  } : {
     'index.mjs':id+'-app.mjs',
     'binary-studio.mjs':'binary-studio.mjs',
     'workspace.css':'binary-studio.css',
-  })) {
-    const source = 'assembly/viewer/'+filename;
+  };
+  for (const [name, filename] of Object.entries(wrapper)) {
+    const source = id === 'earthcraft' ? filename : 'assembly/viewer/'+filename;
     const bytes = await readFile(path.join(root, source));
+    if (id === 'earthcraft' &&
+        !bytes.equals(execFileSync('git',['-C',checkout,'show',pin+':'+filename.slice('apps/earthcraft/'.length)]))) {
+      throw Error('EarthCraft workspace file differs from its source pin');
+    }
     sourceInputs.set(source, hash(bytes));
     bundle.push({name, bytes});
   }

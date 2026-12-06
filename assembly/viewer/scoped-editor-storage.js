@@ -82,6 +82,7 @@ window.mountJsonProject = function ({app, version, prepare}) {
     async new_project() { await open(null); },
     async import_project(bytes) { await open(bytes); revision++; },
     async open_project(name, bytes) { await open(bytes); return true; },
+    async open_record(record) { return await current?.openRecord?.(record) ?? false; },
     project_identity: () => identity,
     project_dirty: () => revision !== saved,
     async project_snapshot() {
