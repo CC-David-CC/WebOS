@@ -34,9 +34,22 @@ def render(payload, *, wordcraft=None):
     body = normalize(payload)
     actor = payload.get('_wordcraft')
     documents = {}
+    edits = {}
     if wordcraft and actor:
         documents, messages, tool = wordcraft.prepare(actor['scope'], body['messages'])
-        body.update(messages=messages, tools=[tool], parallel_tool_calls=False)
+        edits = wordcraft.selections_for(actor, body['messages'])
+        tools = [tool]
+        if edits:
+            props = {'path': {'type':'string', 'enum':list(edits)},
+                     'before': {'type':'string', 'description':'Exact unique text in the file.'},
+                     'after': {'type':'string', 'description':'Replacement text.'}}
+            tools.append({'type':'function','function':{'name':'edit_selected_file',
+                          'description':'Save one precise text change to an explicitly selected original file.',
+                          'parameters':{'type':'object','properties':props,'required':list(props),'additionalProperties':False}}})
+        from .wordcraft_turn import OFFER, SELECTED
+        for msg in messages:
+            msg['content'] = OFFER.sub('', SELECTED.sub('', msg['content']))
+        body.update(messages=messages, tools=tools, parallel_tool_calls=False)
     req = Request(INFERENCE, data=json.dumps(body).encode(),
                   headers={'Content-Type': 'application/json'}, method='POST')
     try:
@@ -52,13 +65,19 @@ def render(payload, *, wordcraft=None):
     choice = result['choices'][0]
     calls = choice['message'].get('tool_calls')
     if calls:
-        if not actor or not wordcraft or len(calls) != 1 or calls[0]['function']['name'] != 'save_wordcraft_document':
+        if not actor or not wordcraft or len(calls) != 1 or calls[0]['function']['name'] not in ('save_wordcraft_document','edit_selected_file'):
             raise ValueError('Unrecognized document operation.')
         arguments = json.loads(calls[0]['function']['arguments'])
         if not isinstance(arguments, dict):
             raise ValueError('Invalid WordCraft request.')
-        return {'text': wordcraft.save(actor, documents, arguments), 'finish': 'stop', 'usage': result.get('usage') or {}}
-    text = choice['message'].get('content')
+        if calls[0]['function']['name'] == 'edit_selected_file':
+            text = wordcraft.revise(actor, edits, arguments)
+        else:
+            text = wordcraft.save(actor, documents, arguments)
+    else:
+        text = choice['message'].get('content')
     if not isinstance(text, str) or not text.strip():
         raise ValueError('Qwen did not return a text reply.')
-    return {'text': text, 'finish': choice.get('finish_reason') or 'stop', 'usage': result.get('usage') or {}}
+    if edits:
+        text += wordcraft.selection_receipts(actor['scope'],edits)
+    return {'text': text, 'finish': 'stop' if calls else (choice.get('finish_reason') or 'stop'), 'usage': result.get('usage') or {}}

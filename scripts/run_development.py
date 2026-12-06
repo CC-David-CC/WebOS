@@ -323,6 +323,8 @@ def compute_gateway_type(directory, monitor, chat=None, mail=None, management=No
                         raise web.HTTPUnprocessableEntity(text=str(exc)) from None
                     raise web.HTTPForbidden(text=str(exc)) from None
             if resource == 'ai-chat' and ai_chat is not None:
+                if request.get('operation') == 'select-wordcraft-file' and ai_chat.wordcraft:
+                    return ai_chat.wordcraft.select(principal, request, self.store)
                 if request.get('operation') == 'save-wordcraft' and ai_chat.wordcraft:
                     if set(request) != {'operation','resource','ticket'} or not isinstance(request['ticket'], str):
                         raise Denied('Invalid WordCraft save.')

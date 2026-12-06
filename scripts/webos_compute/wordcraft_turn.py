@@ -4,13 +4,19 @@ from dataclasses import dataclass, field
 import hashlib
 import hmac
 import json
+import os
 import re
+import time
+import uuid
 import secrets
 import threading
 
 from .wordcraft import native_save, save_tool
+from .wordcraft_reference import MAX_FILE, edit, extract
 
 RECEIPT = re.compile(r'^\[wordcraft-revision\]: urn:webos:wordcraft:([A-Za-z0-9_-]{1,1024})\.([a-f0-9]{64})$', re.M)
+OFFER = re.compile(r'^\[webos-edit-selection\]: urn:webos:selection:([A-Za-z0-9_-]{43})$', re.M)
+SELECTED = re.compile(r'^\[webos-file-edit\]: urn:webos:edit:([A-Za-z0-9_-]{1,8192})\.([a-f0-9]{64})$', re.M)
 NAME = re.compile(r"[\w][\w .()-]{0,90}\.docx", re.UNICODE)
 
 
@@ -20,7 +26,8 @@ class PendingSave:
     session: str
     path: str
     previous: str | None
-    data: bytes
+    data: bytes | None
+    change: tuple[str, str] | None = None
     finished: threading.Event = field(default_factory=threading.Event)
     writing: bool = False
     error: Exception | None = None
@@ -32,6 +39,7 @@ class WordCraftTurns:
         self.executable = executable
         self.lock = threading.Lock()
         self.pending = {}
+        self.selections = {}
 
     def signature(self, scope, encoded):
         return hmac.digest(self.key, ('wordcraft\n' + scope + '\n' + encoded).encode(), 'sha256').hex()
@@ -54,6 +62,74 @@ class WordCraftTurns:
                     'Files available in this chat: ' + json.dumps(list(documents)))
         return documents, [{'role': 'system', 'content': guidance}, *clean], save_tool(list(documents))
 
+    @staticmethod
+    def read_file(store, principal, path):
+        fd, _, digest = store.open_read_snapshot(principal, path, maximum_bytes=MAX_FILE)
+        with os.fdopen(fd, 'rb') as stream:
+            return stream.read(MAX_FILE + 1), digest
+
+    def select(self, principal, request, store):
+        if (principal.kind != 'registered' or set(request) != {'resource','operation','path','mode','thread'}
+                or request['mode'] not in ('reference','edit')):
+            raise ValueError('Choose a file and its access mode.')
+        thread = request['thread']
+        if thread != 'new':
+            thread = str(uuid.UUID(thread))
+        path = request['path']
+        data, digest = self.read_file(store, principal, path)
+        text = extract(path, data)
+        result = {'path': path, 'text': text, 'sha256': digest}
+        if request['mode'] == 'edit':
+            with self.lock:
+                now = time.monotonic()
+                self.selections = {k:v for k,v in self.selections.items() if v['until'] > now}
+                if len(self.selections) >= 1024:
+                    raise ValueError('Too many pending selections.')
+                token = secrets.token_urlsafe(32)
+                self.selections[token] = dict(owner=principal.sub, sid=principal.sid, thread=thread,
+                                              path=path, digest=digest, until=now+3600)
+                result['selection'] = token
+        return result
+
+    def selections_for(self, actor, messages):
+        edits = {}
+        scope = actor['scope']
+        for m in messages:
+            if m['role'] == 'user':
+                with self.lock:
+                    for token in OFFER.findall(m['content']):
+                        value = self.selections.get(token)
+                        if not value or value['until'] < time.monotonic() or (value['owner'],value['sid']) != (actor['subject'],actor['sid']):
+                            continue
+                        thread = scope.rsplit('/',1)[1]
+                        if value['thread'] in ('new',thread):
+                            value['thread'] = thread
+                            edits[value['path']] = value['digest']
+            elif m['role'] == 'assistant':
+                for encoded, sig in SELECTED.findall(m['content']):
+                    if hmac.compare_digest(sig,self.signature('selected/'+scope,encoded)):
+                        path,digest = json.loads(base64.urlsafe_b64decode(encoded+'==='))
+                        edits[path] = digest
+        return edits
+
+    def selection_receipts(self, scope, edits):
+        result=[]
+        for path,digest in edits.items():
+            encoded=base64.urlsafe_b64encode(json.dumps([path,digest]).encode()).decode().rstrip('=')
+            sig=self.signature('selected/'+scope,encoded)
+            result.append(f'[webos-file-edit]: urn:webos:edit:{encoded}.{sig}')
+        return ''.join('\n\n'+item for item in result)
+
+    def revise(self, actor, edits, args):
+        path = args.get('path')
+        before,after = args.get('before'),args.get('after')
+        if not isinstance(path,str) or path not in edits or not isinstance(before,str) or not isinstance(after,str):
+            raise ValueError('Choose an editable file and a specific passage.')
+        work=PendingSave(actor['subject'],actor['sid'],path,edits[path],None,(before,after))
+        self.await_save(work)
+        edits[path]=hashlib.sha256(work.data).hexdigest()
+        return f'Saved **{path}** in WebOS Files.\n\nChanged “{before}” to “{after}”.'
+
     def save(self, actor, documents, arguments):
         target = arguments.get('target')
         if target == 'new':
@@ -72,6 +148,14 @@ class WordCraftTurns:
         paragraphs = arguments.get('paragraphs')
         data = native_save(paragraphs, self.executable)
         pending = PendingSave(actor['subject'], actor['sid'], 'Documents/' + name, previous, data)
+        self.await_save(pending)
+        digest = hashlib.sha256(data).hexdigest()
+        encoded = base64.urlsafe_b64encode(json.dumps([name, digest]).encode()).decode().rstrip('=')
+        sig = self.signature(actor['scope'], encoded)
+        preview = '\n\n'.join(item['text'] for item in paragraphs)
+        return f'Saved **{pending.path}** in WebOS Files.\n\n{preview}\n\n[wordcraft-revision]: urn:webos:wordcraft:{encoded}.{sig}'
+
+    def await_save(self, pending):
         ticket = secrets.token_urlsafe(32)
         with self.lock:
             self.pending[ticket] = pending
@@ -88,11 +172,6 @@ class WordCraftTurns:
         finally:
             with self.lock:
                 self.pending.pop(ticket, None)
-        digest = hashlib.sha256(data).hexdigest()
-        encoded = base64.urlsafe_b64encode(json.dumps([name, digest]).encode()).decode().rstrip('=')
-        sig = self.signature(actor['scope'], encoded)
-        preview = '\n\n'.join(item['text'] for item in paragraphs)
-        return f'Saved **{pending.path}** in WebOS Files.\n\n{preview}\n\n[wordcraft-revision]: urn:webos:wordcraft:{encoded}.{sig}'
 
     def ticket_for(self, grant):
         with self.lock:
@@ -108,6 +187,11 @@ class WordCraftTurns:
                 return {'accepted': False}
             work.writing = True
         try:
+            if work.change:
+                data, digest = self.read_file(store, principal, work.path)
+                if digest != work.previous:
+                    raise ValueError('The file changed. Select its current revision before editing.')
+                work.data = edit(work.path, data, *work.change)
             saved = store.put(principal, work.path, work.data, previous_sha256=work.previous)
             if saved.get('sha256') != hashlib.sha256(work.data).hexdigest():
                 raise ConnectionError('The file save is unconfirmed.')
