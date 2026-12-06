@@ -917,6 +917,39 @@ async def create_application(public_root, private_root, origin, *, account_trans
             install_account_management(app, management, origin)
         if previews:
             app.router.add_post(ACTIVATE, previews.activate)
+        if accounting is not None:
+            with store.connection() as db:
+                public_accounts, = db.execute(
+                    "SELECT to_regprocedure('webos_accounting.town_accounts_published(uuid,uuid)') IS NOT NULL"
+                ).fetchone()
+            if public_accounts:
+                async def town_accounts(request):
+                    if len(request.query) > 1 or any(key not in ('id', 'after') for key in request.query):
+                        raise web.HTTPBadRequest(text='Choose a statement or a page reference')
+                    params = []
+                    for key in ('id', 'after'):
+                        value = request.query.get(key)
+                        try:
+                            parsed = None if value is None else uuid.UUID(value)
+                            if value is not None and str(parsed) != value:
+                                raise ValueError('Noncanonical statement identifier')
+                        except ValueError:
+                            raise web.HTTPBadRequest(text='Invalid statement reference') from None
+                        params.append(parsed)
+
+                    def load():
+                        with store.connection() as db:
+                            result, = db.execute('SELECT webos_accounting.town_accounts_published(%s,%s)', params).fetchone()
+                            return result
+
+                    result = await asyncio.to_thread(load)
+                    if result is None:
+                        raise web.HTTPNotFound(text='Published statement unavailable')
+                    cache = 'public, max-age=3600' if params[0] is not None else 'no-cache'
+                    return web.json_response(result, headers={'Cache-Control': cache,
+                                                               'X-Content-Type-Options': 'nosniff'})
+
+                app.router.add_get('/api/town-accounts', town_accounts)
         app.router.add_route('*', '/api/{tail:.*}', account_request)
         app.router.add_get('/config.json', account_request)
         app.router.add_get('/.well-known/codi-issuer.json', account_request)

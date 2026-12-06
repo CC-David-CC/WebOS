@@ -339,7 +339,8 @@ for (const id of browserProjects) {
     ...(['help-desk','invoicing','accounting'].includes(id) ? {'refund-cases.mjs':'assembly/viewer/refund-cases.mjs'} : {}),
     ...(['help-desk','shifts','fleet'].includes(id) ? {'emergency-relief.mjs':'assembly/viewer/emergency-relief.mjs'} : {}),
     ...(['hiring','contracts','asset-register','shifts'].includes(id) ? {'staff-placement.mjs':'assembly/viewer/staff-placement.mjs'} : {}),
-    ...(id === 'accounting' ? {'public-budget.mjs':'apps/accounting/webos/public-budget.mjs'} : {}),
+    ...(id === 'accounting' ? {'public-budget.mjs':'apps/accounting/webos/public-budget.mjs',
+                              'town-accounts-summary.mjs':'assembly/viewer/town-accounts-summary.mjs'} : {}),
     ...(id === 'property-management' ? {'assessments.mjs':'apps/property-management/webos/assessments.mjs'} : {}),
     ...(['accounting','property-management','field-service'].includes(id) ? {'branch-workspace.mjs':'assembly/viewer/branch-workspace.mjs'} : {}),
     'index.mjs':'apps/'+id+'/webos/index.mjs','app.json':'apps/'+id+'/webos/app.json',
@@ -378,6 +379,13 @@ for (const id of ['account-management', 'ledger', 'image-studio', 'gpu-text', 't
   if (id === 'ledger') inputs.push(['organizations.mjs', 'organizations.mjs']);
   for (const [input, name] of inputs) {
     const source = 'apps/' + id + '/' + input;
+    const bytes = await readFile(path.join(root, source));
+    sourceInputs.set(source, hash(bytes));
+    files.push({name, bytes});
+  }
+  if (id === 'town-clerk') {
+    const name = 'town-accounts-summary.mjs';
+    const source = 'assembly/viewer/' + name;
     const bytes = await readFile(path.join(root, source));
     sourceInputs.set(source, hash(bytes));
     files.push({name, bytes});
