@@ -11,7 +11,7 @@ const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 export async function assembleKiCadModels({ root, checkout, put }) {
   const source = 'assets/glbs';
   const pin = componentCommit(root, source);
-  const git = (...args) => execFileSync('git', ['-C', checkout, ...args]);
+  const git = (...args) => execFileSync('git', ['-C', checkout, ...args], {maxBuffer:8 * 1024 * 1024});
   if (git('rev-parse', 'HEAD').toString().trim() !== pin ||
       git('rev-parse', '--show-toplevel').toString().trim() !== await realpath(checkout)) {
     throw Error('The GLB library checkout must match the WebOS assets/glbs pin.');
