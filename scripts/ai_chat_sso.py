@@ -24,6 +24,9 @@ UPSTREAM = 'http://127.0.0.1:23080'
 TOKEN = re.compile(r'[A-Za-z0-9_-]{43}')
 ASSET = re.compile(r'/(?:assets|fonts|locales|images)/[A-Za-z0-9_@./+-]+')
 MAX_BODY = 2 * 1024 * 1024
+# LibreChat sends the accumulated conversation to the private provider, while
+# public requests normally contain just one new user message.
+MAX_PROVIDER_BODY = 16 * 1024 * 1024
 
 
 @dataclass(frozen=True)
@@ -183,7 +186,7 @@ class AIChat:
         grant, job, _ = entry
         if not await asyncio.to_thread(self.active, grant):
             raise web.HTTPUnauthorized()
-        if request.content_length is None or not 0 < request.content_length <= MAX_BODY:
+        if request.content_length is None or not 0 < request.content_length <= MAX_PROVIDER_BODY:
             raise web.HTTPBadRequest(text='Invalid model request size.')
         try:
             body = await request.json()

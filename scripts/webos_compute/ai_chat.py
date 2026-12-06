@@ -9,6 +9,12 @@ from urllib.request import Request, urlopen
 MODEL = 'qwen4-xfast'
 WORKER = 'llm-49/qwen4-xfast'
 INFERENCE = 'http://127.0.0.1:28149/v1/chat/completions'
+CONTEXT = 400_000
+# Defaults from the installed Qwen dialect's non-thinking sampling profile.
+SAMPLERS = {
+    'temperature': (0.7, 0, 2), 'top_p': (0.8, 0, 1),
+    'presence_penalty': (1.5, -2, 2), 'frequency_penalty': (0.0, -2, 2),
+}
 
 
 def normalize(body):
@@ -28,7 +34,27 @@ def normalize(body):
         if not isinstance(value, str):
             raise ValueError('Only text messages are supported.')
         result.append({'role': message['role'], 'content': value})
-    return {'model': MODEL, 'messages': result, 'stream': False}
+    request = {'model': MODEL, 'messages': result, 'stream': False,
+               'reasoning_effort': 'none', 'top_k': 20, 'min_p': 0.0, 'repetition_penalty': 1.0}
+    for key, (default, minimum, maximum) in SAMPLERS.items():
+        value = body.get(key, default)
+        if type(value) not in (int, float) or not minimum <= value <= maximum:
+            raise ValueError(f'Invalid {key}.')
+        request[key] = value
+    output = body.get('max_completion_tokens', body.get('max_tokens'))
+    if output is not None:
+        if type(output) is not int or not 1 <= output <= CONTEXT:
+            raise ValueError('Invalid output limit.')
+        request['max_tokens'] = output
+    if body.get('stop'):
+        stops = body['stop']
+        if isinstance(stops, str):
+            stops = [stops]
+        if not isinstance(stops, list) or len(stops) > 4 or not all(
+                isinstance(s, str) and 0 < len(s) <= 1024 for s in stops):
+            raise ValueError('Invalid stop sequences.')
+        request['stop'] = stops
+    return request
 
 
 def render(payload, *, wordcraft=None):
