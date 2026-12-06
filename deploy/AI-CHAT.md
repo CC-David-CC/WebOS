@@ -21,9 +21,15 @@ The WebOS assembly branch is `webos/ai-chat-live`. Its Git links pin `platform/d
 4. Open AI Chat on a phone under the same WebOS account. Reopen the first thread and continue it. Use a second registered test account to verify it can only see its own conversations. Record whether the phone check used physical hardware or browser emulation.
 5. Record the deployed source revisions and results. If the new route fails, restore the previous viewer and gateway configuration while preserving the chat documents and ledger records.
 
-## Implementation checkpoint, December 6, 2026
+## Live results, December 6, 2026
 
-The launcher, signed WebOS session handoff, Qwen endpoint and one-credit queue integration are committed. The private LibreChat service passed its readiness check and the selected Qwen worker answered a multi-turn probe. A direct worker probe does not exercise browser sign-in, billing or history. The public launcher and the release checks above still need end-to-end verification.
+The live viewer manifest identifies WebOS `f341c6c`, desktop `3484ca8` and LibreChat `5b7c0cf`. A registered desktop test account opened AI Chat through the Apps menu using its WebOS session. It told Qwen a project code and received the correct code on the next turn. A second conversation with the same model retained a different code and its own history.
+
+A fresh Chrome session on a physical Moto G 5G (2023), running Android 14, signed in to the same WebOS account, selected the original thread in the sidebar and continued it. Qwen returned the original code. A second registered account could neither list that thread nor read its conversation or messages.
+
+Across those checks, the funded test account went from 10,000 to 9,996 CC. All four completed generation jobs matched posted ledger records for exactly 1 CC with a transfer fee of 0. Launching the app and reading history incurred no additional debit. A separate queue test using a temporary ledger and the same live Qwen worker verified that retrying the same request preserved the balance and that an unfunded request was declined. The retry and zero-balance checks used that temporary ledger.
+
+The release manifest and component revisions can be checked at [ksu.codes](https://ksu.codes/viewer-release.json).
 
 ## Second milestone
 
