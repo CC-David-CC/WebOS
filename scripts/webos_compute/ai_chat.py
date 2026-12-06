@@ -1,6 +1,7 @@
 """Submit a completed, text-only Qwen reply through the standard compute worker."""
 import http.client
 import json
+import re
 import socket
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
@@ -35,6 +36,7 @@ def render(payload, *, wordcraft=None):
     actor = payload.get('_wordcraft')
     documents = {}
     edits = {}
+    required_tool = None
     if wordcraft and actor:
         documents, messages, tool = wordcraft.prepare(actor['scope'], body['messages'])
         edits = wordcraft.selections_for(actor, body['messages'])
@@ -49,7 +51,24 @@ def render(payload, *, wordcraft=None):
         from .wordcraft_turn import OFFER, SELECTED
         for msg in messages:
             msg['content'] = OFFER.sub('', SELECTED.sub('', msg['content']))
-        body.update(messages=messages, tools=tools, parallel_tool_calls=False)
+        last_user = next((m['content'] for m in reversed(messages) if m['role'] == 'user'), '')
+        # File contents are reference data. Only the user's instruction determines the requested operation.
+        before, marker, after = last_user.partition('Reference from WebOS Files (')
+        instruction = before + (' ' + after.rpartition('</webos-file-content>')[2] if marker else '')
+        wants_save = re.search(r'(?:^|[.!;\n]\s*|\b(?:and|then)\s+)(?:please\s+)?save\b',
+                               instruction, re.IGNORECASE)
+        document_turn = documents or edits or re.search(r'\b(?:wordcraft|docx?|document|file)\b', instruction, re.I)
+        leave_unchanged = re.search(r"\b(?:do not|don['’]t|never)\s+(?:edit|change|update|write|save|modify)\b|\bwithout saving\b", instruction, re.I)
+        if leave_unchanged:
+            tools = []
+        elif wants_save and document_turn:
+            required_tool = 'edit_selected_file' if edits and not re.search(r'\b(?:new|separate|copy)\b', instruction, re.I) else 'save_wordcraft_document'
+            body['tool_choice'] = {'type':'function','function':{'name':required_tool}}
+        elif marker and after.startswith('read only)') and not re.search(r'\b(?:create|draft|write)\b', instruction, re.I):
+            tools = []
+        body['messages'] = messages
+        if tools:
+            body.update(tools=tools, parallel_tool_calls=False)
     req = Request(INFERENCE, data=json.dumps(body).encode(),
                   headers={'Content-Type': 'application/json'}, method='POST')
     try:
@@ -64,7 +83,11 @@ def render(payload, *, wordcraft=None):
     result = json.loads(raw)
     choice = result['choices'][0]
     calls = choice['message'].get('tool_calls')
+    if required_tool and not (calls and len(calls) == 1 and calls[0]['function']['name'] == required_tool):
+        raise ValueError('The requested save was not executed.')
     if calls:
+        if not body.get('tools'):
+            raise ValueError('No file operation was requested.')
         if not actor or not wordcraft or len(calls) != 1 or calls[0]['function']['name'] not in ('save_wordcraft_document','edit_selected_file'):
             raise ValueError('Unrecognized document operation.')
         arguments = json.loads(calls[0]['function']['arguments'])
