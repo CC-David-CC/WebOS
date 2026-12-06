@@ -206,8 +206,14 @@ class AIChat:
             raise web.HTTPBadRequest(text='Invalid model request size.')
         try:
             body = await request.json()
+            compact = body.get('model') == MODEL + '-compact'
+            if compact:
+                # LibreChat selects this private alias only for its summarization call.
+                digest = hmac.digest(self.key, ('compact\n'+job).encode(), 'sha256')
+                job = str(uuid.UUID(bytes=digest[:16], version=4))
+                body['model'] = MODEL
             payload = normalize(body)
-            if self.wordcraft and conversation:
+            if self.wordcraft and conversation and not compact:
                 thread = str(uuid.UUID(conversation))
                 payload['_wordcraft'] = {'subject': grant.subject, 'sid': grant.sid,
                                           'turn': job, 'draft':draft, 'scope': grant.subject + '/' + thread}
