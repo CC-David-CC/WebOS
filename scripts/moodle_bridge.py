@@ -67,6 +67,13 @@ class MoodleBridge:
         principal = entry[0]
         if action == 'session':
             return web.json_response({'subject':principal.sub})
+        if action == 'lookup':
+            username = data['username']
+            if not isinstance(username, str) or not 1 <= len(username) <= 100:
+                raise ValueError('Invalid username.')
+            with registered_directory(self.accounts) as users:
+                subject = users.subject_for_username(username)
+            return web.json_response({'subject': subject, 'username': username})
         path = data['path']
         if not isinstance(path,str):
             raise ValueError('Invalid file path.')
