@@ -236,7 +236,7 @@ Town Clerk has a dedicated source repository for workflows 25 and 28. Follow a r
 
 ## Buymart retail qualification
 
-Buymart qualification was added when workflow 30 brought the household, town and regional tally to **35 of 80 passed in rehearsal**. Buymart has its own tally starting at **81**. **3 of 10 full retail workflows** have passed in rehearsal. Each uses the same Buymart location and merchandise identity where the story continues across apps. Pickup, shipping, and concurrent claims on the last unit have separate acceptance checks.
+Buymart qualification was added when workflow 30 brought the household, town and regional tally to **35 of 80 passed in rehearsal**. Buymart has its own tally starting at **81**. **4 of 10 full retail workflows** have passed in rehearsal. Each uses the same Buymart location and merchandise identity where the story continues across apps. Pickup, shipping, and concurrent claims on the last unit have separate acceptance checks.
 
 | # | Store workflow | People and starting points | Evidence required |
 | --- | --- | --- | --- |
@@ -296,6 +296,10 @@ The Buymart manager saved the oat bar's unit barcode, USD 5 selling price, B7 ba
 ### Workflow 83 rehearsal
 
 Buymart closed the undelivered case against the original confirmed order. On a separate login, the supplier reopened 12 units received, zero still due, and one unchanged USD 24 receipt for the goods. The buyer applied one USD 24 rehearsal check to the original bill in Accounting. The supplier accepted the addressed check advice in Records and opened the matching USD 24 receipt in Invoicing. The purchase, bill, payment and receipt retained the original references. The cancellation made no stock movement.
+
+### Workflow 84 rehearsal
+
+When aisle 4 was empty, its six-unit minimum prompted a refill from the nine units in B7. The stocker used Inventory’s refill action and signed the movement, leaving six on aisle 4, three in B7 and one on the endcap. The buyer reopened two net units sold and ten total on hand. The original decision deferred buying while 12 units were due. After the short close, the forecast recommended one case of 12 and the buyer saved that decision in Records.
 
 ## EarthCraft site handoffs
 
