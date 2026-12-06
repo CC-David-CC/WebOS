@@ -236,7 +236,7 @@ Town Clerk has a dedicated source repository for workflows 25 and 28. Follow a r
 
 ## Buymart retail qualification
 
-Buymart qualification was added when workflow 30 brought the household, town and regional tally to **35 of 80 passed in rehearsal**. Buymart has its own tally starting at **81**. All ten retail workflows below are planned. Each uses the same Buymart location and merchandise identity where the story continues across apps. Pickup, shipping, and concurrent claims on the last unit have separate acceptance checks.
+Buymart qualification was added when workflow 30 brought the household, town and regional tally to **35 of 80 passed in rehearsal**. Buymart has its own tally starting at **81**. **0 of 10 full retail workflows** are complete. Each uses the same Buymart location and merchandise identity where the story continues across apps. Pickup, shipping, and concurrent claims on the last unit have separate acceptance checks.
 
 | # | Store workflow | People and starting points | Evidence required |
 | --- | --- | --- | --- |
@@ -253,7 +253,19 @@ Buymart qualification was added when workflow 30 brought the household, town and
 
 ### Workflow 81 rehearsal
 
-Use a single product, one store business day, USD and zero tax. Each worker signs in separately in the normal desktop and opens the accepted record from the previous worker. Preserve the product and barcode, store and location keys, purchase order and receipt, stock movements, sale and refund receipts, card processor reference, drawer close and supplier bill. The test card processor must supply the approval and capture evidence. The current Point of Sale guide describes manual tender recording and logging payments from an external terminal. [Point of Sale guide](../apps/point-of-sale/README.md) · [Card tender description](../apps/point-of-sale/STORE_LISTING.md)
+In the Marietta rehearsal, the buyer started with zero stock and sent the 24-unit order at USD 2 per unit. The supplier accepted and confirmed the original order. A separate receiver submitted the 12 units that reached B7. The buyer and supplier reopened the accepted USD 24 receipt and saw 12 units still due. Replaying the receiver’s accepted submission preserved one receipt. Both tills are mapped to the same SKU at the aisle 4 shelf. Inventory `022_addressed_purchase_receipts.psql` retains the exact accepted stockroom edition and receiving signature.
+
+The supplier issued a USD 24 invoice in Invoicing referencing the same order and receiving record. The buyer accepted it in Records, saved it in My files, and downloaded a byte-identical PDF. Booking the buyer’s payable in Accounting remains open.
+
+An independently appointed stocker used the phone desktop to move eight units from B7 to the aisle 4 shelf and submitted the signed Inventory edition. The buyer reopened that edition and found eight on the shelf and four in B7, with total stock still at 12 and another 12 due on the purchase order.
+
+At the staffed register, the cashier took USD 10 in cash for two units at USD 5 each and signed receipt #1001. The buyer reopened the signed receipt and its stock delivery. Aisle 4 fell to six units, with four units still in B7.
+
+At self-checkout, a USD 5 decline left the scanned basket in place and produced no sale. A separate USD 5 capture lost its processor response. The operator retried the saved checkout on the desktop, then lost the gateway response after the sale committed. In a fresh phone-sized session the operator reopened the same receipt and original processor reference. The buyer independently reopened the signed sale. The processor, Inventory and Accounting reconciled one capture, one aisle 4 deduction, and one USD 5 card-clearing journal. Aisle 4 had five units and B7 still had four.
+
+Use a single product, one store business day, USD and zero tax. Each worker signs in separately in the normal desktop and opens the accepted record from the previous worker. Preserve the product and barcode, store and location keys, purchase order and receipt, stock movements, sale and refund receipts, card processor reference, drawer close and supplier bill. The test card processor supplies the approval and capture evidence. Point of Sale `008_self_checkout.psql` runs after the Inventory till route migration and adds an opt-in test lane for a register with a mapped card clearing account and shelf. Each attempt retains its priced basket and checkout ID across retries and links the confirmed capture to the signed register receipt.
+
+The rehearsal gateway reads `WEBOS_POS_TEST_PROCESSOR_PORT` and `WEBOS_POS_TEST_PROCESSOR_CREDENTIAL` to reach the isolated loopback test processor. The processor keeps its own durable capture records and accepts only synthetic test tokens. The regional production rollout remains pending.
 
 1. Start with zero units and order two cases of 12 at $2 per unit. Receive one case, leaving the other case open. Record eight units on the aisle 4 shelf and four in bin B7.
 2. Sell two units for $5 each in cash at the staffed register. Sell one unit for $5 by card at self-checkout. Record the aisle 4 shelf as the source for both sales. Lose the self-checkout receipt after payment and retry the original checkout. Compare the processor, sale and stock receipts to confirm that each posted once.
