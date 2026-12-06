@@ -113,7 +113,8 @@ class AIChat:
             data.extend(chunk)
             if len(data) > MAX_BODY:
                 raise web.HTTPRequestEntityTooLarge(max_size=MAX_BODY, actual_size=len(data))
-        headers = {k: request.headers[k] for k in ('Content-Type', 'Authorization', 'Accept', 'Last-Event-ID')
+        headers = {k: request.headers[k] for k in ('Content-Type', 'Authorization', 'Accept', 'User-Agent',
+                                                   'Last-Event-ID', 'X-LibreChat-Generation-Protocol')
                    if k in request.headers}
         stamp = str(int(time.time()))
         proof = '\n'.join((stamp, grant.subject, grant.name, request.method, suffix)).encode()
@@ -145,7 +146,8 @@ class AIChat:
                                          data=bytes(data) if data else None, allow_redirects=False) as upstream:
                 out = web.StreamResponse(status=upstream.status, headers={'Cache-Control': 'private, no-store',
                                                                           'X-Content-Type-Options': 'nosniff'})
-                for name in ('Content-Type', 'Content-Encoding', 'Content-Security-Policy'):
+                for name in ('Content-Type', 'Content-Encoding', 'Content-Security-Policy',
+                             'X-LibreChat-Generation-Protocol'):
                     if name in upstream.headers:
                         out.headers[name] = upstream.headers[name]
                 location = upstream.headers.get('Location')
