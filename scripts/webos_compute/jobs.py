@@ -16,8 +16,8 @@ from webos_storage.transfers import AllowanceExceeded
 
 LOG = logging.getLogger(__name__)
 REQUEST_ID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}")
-PRICES = {"image": 1, "llm": 1}
-DESCRIPTIONS = {"image": "GPU image request", "llm": "GPU LLM request"}
+PRICES = {"image": 1, "llm": 1, "ai-chat": 1}
+DESCRIPTIONS = {"image": "GPU image request", "llm": "GPU LLM request", "ai-chat": "GPU LLM request"}
 
 
 class ComputeUnavailable(ValueError):
@@ -30,7 +30,7 @@ class QueueUnavailable(OSError):
 
 class Jobs:
     def __init__(self, directory, render=None, *, text_render=None, worker="llm-49/nvidia:0",
-                 text_worker=None, ledger=None, billing="legacy"):
+                 text_worker=None, ledger=None, billing="legacy", chat_render=None):
         if billing not in ("legacy", "enabled", "paused"):
             raise ValueError("Invalid GPU billing mode")
         if billing != "legacy" and ledger is None:
@@ -41,6 +41,11 @@ class Jobs:
             self.routes["image"] = (render, worker)
         if text_render is not None:
             self.routes["llm"] = (text_render, text_worker or worker)
+        if chat_render is not None:
+            if ledger is None or billing == "legacy":
+                raise ValueError("AI Chat requires paid compute.")
+            from .ai_chat import WORKER
+            self.routes["ai-chat"] = (chat_render, WORKER)
         self.ledger = ledger
         self.billing = billing
         self.wake = threading.Event()
@@ -89,7 +94,10 @@ class Jobs:
         if self.billing == "legacy":
             return {"price": "0", "canSubmit": True}
         balance = self.ledger.statement(owner, limit=1)["available"]
-        return {"price": str(PRICES[kind]), "available": balance, "canSubmit": self.billing == "enabled"}
+        return {"price": str(PRICES[kind]), "available": balance, "canSubmit": not self.paused(kind)}
+
+    def paused(self, kind):
+        return self.billing == "paused" and not (kind == "ai-chat" and kind in self.routes)
 
     @staticmethod
     def _prune(db):
@@ -128,7 +136,7 @@ class Jobs:
                 if prior[1:] != (kind, fingerprint):
                     raise Denied("Start a new compute request before changing its inputs")
             else:
-                if self.billing == "paused":
+                if self.paused(kind):
                     raise ComputeUnavailable("New GPU requests are paused.")
                 if kind not in self.routes:
                     raise ComputeUnavailable("This GPU worker is unavailable.")
@@ -142,7 +150,7 @@ class Jobs:
                 db.execute("INSERT INTO jobs VALUES(?,?,'queued',?,NULL,NULL)", (job, owner, data))
                 db.execute("""INSERT INTO compute_requests(id,owner,kind,fingerprint,worker,submitted_at,outcome)
                            VALUES(?,?,?,?,?,?,'queued')""", (job, owner, kind, fingerprint, self.routes[kind][1], time.time()))
-                if self.billing == "enabled":
+                if self.billing != "legacy":
                     db.execute("INSERT INTO compute_payments VALUES(?,?,'reserving')", (job, PRICES[kind]))
         return prior is None
 

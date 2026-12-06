@@ -1,0 +1,50 @@
+"""Submit a completed, text-only Qwen reply through the standard compute worker."""
+import http.client
+import json
+import socket
+from urllib.error import HTTPError, URLError
+from urllib.request import Request, urlopen
+
+MODEL = 'qwen4-xfast'
+WORKER = 'llm-49/qwen4-xfast'
+INFERENCE = 'http://127.0.0.1:28149/v1/chat/completions'
+
+
+def normalize(body):
+    if not isinstance(body, dict) or body.get('model') != MODEL or body.get('tools'):
+        raise ValueError('AI Chat requires the configured Qwen text model.')
+    messages = body.get('messages')
+    if not isinstance(messages, list) or not messages or len(messages) > 8192:
+        raise ValueError('A conversation is required.')
+    result = []
+    for message in messages:
+        if not isinstance(message, dict) or message.get('role') not in ('system', 'developer', 'assistant', 'user'):
+            raise ValueError('Invalid chat message.')
+        value = message.get('content')
+        if isinstance(value, list) and all(isinstance(v, dict) and v.get('type') == 'text'
+                                           and isinstance(v.get('text'), str) for v in value):
+            value = '\n'.join(v['text'] for v in value)
+        if not isinstance(value, str):
+            raise ValueError('Only text messages are supported.')
+        result.append({'role': message['role'], 'content': value})
+    return {'model': MODEL, 'messages': result, 'stream': False}
+
+
+def render(payload):
+    req = Request(INFERENCE, data=json.dumps(normalize(payload)).encode(),
+                  headers={'Content-Type': 'application/json'}, method='POST')
+    try:
+        with urlopen(req, timeout=330) as response:
+            raw = response.read(2 * 1024 * 1024 + 1)
+    except HTTPError as exc:
+        raise ValueError('The Qwen worker declined generation.') from exc
+    except (URLError, TimeoutError, socket.timeout, http.client.HTTPException) as exc:
+        raise ConnectionError('Qwen worker completion is unconfirmed.') from exc
+    if len(raw) > 2 * 1024 * 1024:
+        raise ValueError('Reply is too large.')
+    result = json.loads(raw)
+    choice = result['choices'][0]
+    text = choice['message'].get('content')
+    if not isinstance(text, str) or not text.strip():
+        raise ValueError('Qwen did not return a text reply.')
+    return {'text': text, 'finish': choice.get('finish_reason') or 'stop', 'usage': result.get('usage') or {}}

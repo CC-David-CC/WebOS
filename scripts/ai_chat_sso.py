@@ -1,17 +1,21 @@
 """Account-bound launch and HTTP transport for the private LibreChat service."""
 import asyncio
-import hashlib
+import json
 import hmac
 import re
 import secrets
 import threading
 import time
+import uuid
 from dataclasses import dataclass
 from pathlib import Path
 
 from aiohttp import ClientSession, ClientTimeout, ClientError, DummyCookieJar, web
 from webos_accounts.directory import registered_directory
 from webos_storage.policy import Denied
+from webos_storage.transfers import AllowanceExceeded
+from webos_compute.ai_chat import MODEL, normalize
+from webos_compute.jobs import ComputeUnavailable, QueueUnavailable
 
 PREFIX = '/ai-chat'
 COOKIE = '__Secure-webos-ai-chat'
@@ -38,6 +42,7 @@ class AIChat:
             raise ValueError('AI Chat gateway key is too short')
         self.tickets = {}
         self.sessions = {}
+        self.turns = {}
         self.lock = threading.Lock()
 
     def issue(self, principal, request):
@@ -115,6 +120,25 @@ class AIChat:
         headers.update({'X-WebOS-Subject': grant.subject, 'X-WebOS-Username': grant.name, 'X-WebOS-Time': stamp,
                         'X-WebOS-Proof': hmac.digest(self.key, proof, 'sha256').hex(), 'Origin': self.origin,
                         'Accept-Encoding': 'identity'})
+        if request.method == 'POST' and re.fullmatch(r'/api/agents/chat(?:/Qwen)?/?', path, re.I):
+            try:
+                start = json.loads(data)
+                client_id = start.get('clientRequestId')
+                if not isinstance(client_id, str) or not client_id or len(client_id) > 128:
+                    client_id = str(uuid.uuid4())
+            except (AttributeError, ValueError):
+                raise web.HTTPBadRequest(text='Invalid conversation request.') from None
+            # Queue references are UUIDv4-shaped, stable for one account and LibreChat retry key.
+            digest = hmac.digest(self.key, (grant.subject + '\n' + client_id).encode(), 'sha256')
+            job = str(uuid.UUID(bytes=digest[:16], version=4))
+            turn = secrets.token_urlsafe(32)
+            with self.lock:
+                now = time.monotonic()
+                self.turns = {k: v for k, v in self.turns.items() if v[2] > now}
+                if len(self.turns) >= 8192:
+                    raise web.HTTPServiceUnavailable()
+                self.turns[turn] = (grant, job, now + 600)
+            headers['X-WebOS-Turn'] = turn
         from yarl import URL
         try:
             async with self.http.request(request.method, URL(UPSTREAM + suffix, encoded=True), headers=headers,
@@ -135,7 +159,65 @@ class AIChat:
         except (ClientError, asyncio.TimeoutError):
             raise web.HTTPBadGateway(text='AI Chat is unavailable.') from None
 
-    def register(self, app):
+    async def complete(self, request):
+        # The external reverse proxy only publishes /ai-chat/*. This provider endpoint
+        # also requires an opaque grant issued for an authenticated foreground chat turn.
+        auth = request.headers.get('Authorization', '')
+        if not auth.startswith('Bearer ') or not TOKEN.fullmatch(auth[7:]):
+            raise web.HTTPUnauthorized()
+        with self.lock:
+            entry = self.turns.get(auth[7:])
+        if not entry or entry[2] < time.monotonic():
+            raise web.HTTPUnauthorized()
+        grant, job, _ = entry
+        if not await asyncio.to_thread(self.active, grant):
+            raise web.HTTPUnauthorized()
+        if request.content_length is None or not 0 < request.content_length <= MAX_BODY:
+            raise web.HTTPBadRequest(text='Invalid model request size.')
+        try:
+            body = await request.json()
+            payload = normalize(body)
+        except (ValueError, TypeError):
+            raise web.HTTPBadRequest(text='AI Chat supports text conversations with Qwen.') from None
+        try:
+            status = await asyncio.to_thread(self.jobs.submit, grant.subject, payload, request_id=job, kind='ai-chat')
+            deadline = time.monotonic() + 370
+            while status['state'] not in ('done', 'failed', 'uncertain'):
+                if time.monotonic() >= deadline:
+                    raise web.HTTPGatewayTimeout(text='AI Chat is still waiting for the compute receipt.')
+                await asyncio.sleep(.25)
+                status = await asyncio.to_thread(self.jobs.status, grant.subject, job)
+            if status['state'] == 'done' and 'text' not in status:
+                status = await asyncio.to_thread(self.jobs.status, grant.subject, job)
+        except AllowanceExceeded:
+            raise web.HTTPTooManyRequests(text='Please finish the current request and retry.') from None
+        except Denied:
+            raise web.HTTPConflict(text='This turn already has a different compute request.') from None
+        except (ComputeUnavailable, QueueUnavailable):
+            raise web.HTTPServiceUnavailable(text='The compute queue is unavailable.') from None
+        if status.get('payment') == 'declined':
+            return web.json_response({'error': {'message': 'This reply requires 1 CC of available credit.',
+                                                'type': 'insufficient_credits'}}, status=402)
+        if status.get('payment') != 'charged' or not status.get('text'):
+            raise web.HTTPServiceUnavailable(text='No settled reply is available for this turn.')
+        base = {'id': 'chatcmpl-' + job, 'created': int(time.time()), 'model': MODEL}
+        choice = {'index': 0, 'finish_reason': status.get('finish', 'stop')}
+        if not body.get('stream'):
+            return web.json_response({**base, 'object': 'chat.completion', 'usage': status.get('usage', {}),
+                                      'choices': [{**choice, 'message': {'role': 'assistant', 'content': status['text']}}]})
+        # Release content only after the existing ledger has acknowledged settlement.
+        piece = {**base, 'object': 'chat.completion.chunk'}
+        chunks = [{**piece, 'choices': [{'index': 0, 'delta': {'role': 'assistant', 'content': status['text']},
+                                          'finish_reason': None}]},
+                  {**piece, 'choices': [{**choice, 'delta': {}}], 'usage': status.get('usage', {})}]
+        return web.Response(content_type='text/event-stream',
+                            text=''.join('data: ' + json.dumps(x) + '\n\n' for x in chunks) + 'data: [DONE]\n\n')
+
+    def register(self, app, jobs):
+        if jobs is None or jobs.billing == 'legacy' or 'ai-chat' not in jobs.routes:
+            raise ValueError('Enable the paid AI Chat worker before starting the launcher.')
+        self.jobs = jobs
+        app.router.add_post('/internal-ai-chat/v1/chat/completions', self.complete)
         async def transport(_app):
             self.http = ClientSession(cookie_jar=DummyCookieJar(), auto_decompress=False,
                                       timeout=ClientTimeout(total=600, connect=5))

@@ -63,7 +63,7 @@ class PostgresJobs(Jobs):
         with self.db(write=True) as db:
             (outcome,) = db.execute('SELECT webos_compute.admit(%s,%s,%s,%s,%s,%s,%s,%s,%s)',
                 (self.coordinator, job, owner, kind, fingerprint, route[1] if route else None,
-                 data, PRICES.get(kind), self.billing == 'paused')).fetchone()
+                 data, PRICES.get(kind), self.paused(kind))).fetchone()
         if outcome == 'owner_conflict':
             raise Denied('Job unavailable')
         if outcome == 'request_conflict':

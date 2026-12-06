@@ -190,10 +190,11 @@ def compute_gateway_type(directory, monitor, chat=None, mail=None, management=No
     class ComputeGateway(FileGateway):
         def __init__(self,*args,**kwargs):
             super().__init__(*args,**kwargs)
+            from webos_compute.ai_chat import render as render_ai_chat
             self.jobs = queue_type(directory, render_image, text_render=render_text,
                              ledger=ledger.ledger if billing != 'legacy' else None, billing=billing,
                              worker=os.environ.get('WEBOS_IMAGE_WORKER_ID', 'llm-49/nvidia:0'),
-                             text_worker=os.environ.get('WEBOS_TEXT_WORKER_ID'), **queue_options) if (
+                             text_worker=os.environ.get('WEBOS_TEXT_WORKER_ID'), chat_render=render_ai_chat if ai_chat else None, **queue_options) if (
                                  render_enabled or text_enabled or billing != 'legacy') else None
             self.fleet = FleetCache(self.queue_counts) if monitor_enabled else None
 
@@ -871,7 +872,7 @@ async def create_application(public_root, private_root, origin, *, account_trans
         gateway = gateway_type(store, accounts.config()['identity'], quotas=quotas, max_requests_per_minute=4096, **gateway_options)
         app = web.Application(client_max_size=192 * 1024 * 1024)
         if ai_chat:
-            ai_chat.register(app)
+            ai_chat.register(app, gateway.jobs)
         install_weather(app)
         app.add_subapp('/gateway', gateway.app())
         if monitor is not None:

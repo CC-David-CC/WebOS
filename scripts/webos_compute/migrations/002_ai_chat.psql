@@ -1,0 +1,5 @@
+BEGIN;
+ALTER TABLE webos_compute.request DROP CONSTRAINT request_kind_check;
+ALTER TABLE webos_compute.request ADD CONSTRAINT request_kind_check
+    CHECK (kind IN ('image','llm','ai-chat'));
+COMMIT;
