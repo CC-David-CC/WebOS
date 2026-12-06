@@ -155,7 +155,7 @@ def renewal_status(timer):
     return {'scheduleState': state, 'nextRun': next_run, 'lastRun': last_run}
 
 
-def compute_gateway_type(directory, monitor, chat=None, mail=None, management=None, mail_control=None, ledger=None, contracts=None, property_maintenance=None, *, accounting=None, records=None, surveys=None, wiki=None, assets=None, hiring=None, shifts=None, fleet=None, crm=None, helpdesk=None, legal=None, time_tracking=None, invoicing=None, expenses=None, childcare=None, field_service=None, turnover=None, earthcraft=None, town_clerk=None, cap_table=None, point_of_sale=None, inventory=None, posting_delivery=None, accounts=None, previews=None, branch_workspace=None, compute_queue_service=None):
+def compute_gateway_type(directory, monitor, chat=None, mail=None, management=None, mail_control=None, ledger=None, contracts=None, property_maintenance=None, *, ai_chat=None, accounting=None, records=None, surveys=None, wiki=None, assets=None, hiring=None, shifts=None, fleet=None, crm=None, helpdesk=None, legal=None, time_tracking=None, invoicing=None, expenses=None, childcare=None, field_service=None, turnover=None, earthcraft=None, town_clerk=None, cap_table=None, point_of_sale=None, inventory=None, posting_delivery=None, accounts=None, previews=None, branch_workspace=None, compute_queue_service=None):
     render_enabled = bool(os.environ.get('WEBOS_IMAGE_RENDER_COMMAND'))
     text_enabled = bool(os.environ.get('WEBOS_TEXT_RENDER_COMMAND'))
     monitor_enabled = os.environ.get('WEBOS_GPU_MONITOR') == '1'
@@ -320,6 +320,8 @@ def compute_gateway_type(directory, monitor, chat=None, mail=None, management=No
                     if getattr(exc, 'status', None) == 422:
                         raise web.HTTPUnprocessableEntity(text=str(exc)) from None
                     raise web.HTTPForbidden(text=str(exc)) from None
+            if resource == 'ai-chat' and ai_chat is not None:
+                return ai_chat.issue(principal, request)
             if resource == 'mailcraft' and mail is not None:
                 return mail.issue(principal, request)
             if resource == 'chat' and chat is not None:
@@ -860,10 +862,16 @@ async def create_application(public_root, private_root, origin, *, account_trans
                     from webos_earthcraft_backend import dispatch as earthcraft
                 if db.execute("SELECT to_regprocedure('webos_files.branch_locations(text)') IS NOT NULL").fetchone()[0]:
                     from webos_storage.branch_workspace import dispatch as branch_workspace
+        ai_chat = None
+        if os.environ.get('WEBOS_AI_CHAT') == '1':
+            from ai_chat_sso import AIChat
+            ai_chat = AIChat(accounts, origin, Path(os.environ['CREDENTIALS_DIRECTORY']) / 'ai-chat-key')
         gateway_type = compute_gateway_type(private_root, monitor, chat, mail, management, mail_control,
-                                            ledger, contracts, property_maintenance, accounting=accounting, records=records, surveys=surveys, wiki=wiki, assets=assets, hiring=hiring, shifts=shifts, fleet=fleet, crm=crm, helpdesk=helpdesk, legal=legal, time_tracking=time_tracking, invoicing=invoicing, expenses=expenses, childcare=childcare, field_service=field_service, turnover=turnover, earthcraft=earthcraft, town_clerk=town_clerk, cap_table=cap_table, point_of_sale=point_of_sale, inventory=inventory, posting_delivery=posting_delivery, accounts=accounts, previews=previews, branch_workspace=branch_workspace, compute_queue_service=postgres_compute_queue_service)
+                                            ledger, contracts, property_maintenance, ai_chat=ai_chat, accounting=accounting, records=records, surveys=surveys, wiki=wiki, assets=assets, hiring=hiring, shifts=shifts, fleet=fleet, crm=crm, helpdesk=helpdesk, legal=legal, time_tracking=time_tracking, invoicing=invoicing, expenses=expenses, childcare=childcare, field_service=field_service, turnover=turnover, earthcraft=earthcraft, town_clerk=town_clerk, cap_table=cap_table, point_of_sale=point_of_sale, inventory=inventory, posting_delivery=posting_delivery, accounts=accounts, previews=previews, branch_workspace=branch_workspace, compute_queue_service=postgres_compute_queue_service)
         gateway = gateway_type(store, accounts.config()['identity'], quotas=quotas, max_requests_per_minute=4096, **gateway_options)
         app = web.Application(client_max_size=192 * 1024 * 1024)
+        if ai_chat:
+            ai_chat.register(app)
         install_weather(app)
         app.add_subapp('/gateway', gateway.app())
         if monitor is not None:

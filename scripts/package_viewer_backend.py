@@ -206,6 +206,7 @@ def main():
         (out / 'packages' / f'{module}.py').write_bytes(data)
     mail_gateway = git('.', 'show', 'HEAD:deploy/mailcraft/sso_gateway.py')
     (out / 'mailcraft_sso.py').write_bytes(mail_gateway)
+    (out / 'ai_chat_sso.py').write_bytes(git('.', 'show', 'HEAD:scripts/ai_chat_sso.py'))
     for name in git('.', 'ls-tree', '-r', '--name-only', 'HEAD', '--', 'scripts/webos_weather', 'scripts/webos_compute').decode().splitlines():
         target = out / Path(name).relative_to('scripts')
         target.parent.mkdir(parents=True, exist_ok=True)

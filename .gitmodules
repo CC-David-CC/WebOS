@@ -676,3 +676,6 @@
 [submodule "robot-workbench"]
 	path = apps/robot-workbench
 	url = https://github.com/CC-David-CC/robot-workbench.git
+[submodule "ai-chat"]
+	path = apps/ai-chat
+	url = ../LibreChat.git
