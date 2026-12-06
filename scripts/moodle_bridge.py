@@ -6,7 +6,6 @@ from pathlib import Path
 import secrets
 import threading
 import time
-from urllib.parse import urlsplit
 
 from aiohttp import web
 from webos_accounts.directory import registered_directory
@@ -16,13 +15,7 @@ MAX_FILE = 32 * 1024 * 1024
 
 
 class MoodleBridge:
-    def __init__(self, accounts, store, origin, keyfile):
-        url = urlsplit(origin)
-        loopback = url.scheme == 'http' and url.hostname in ('127.0.0.1','localhost')
-        if ((url.scheme != 'https' and not loopback) or not url.hostname or url.path or url.query or url.fragment
-                or url.username is not None or url.password is not None):
-            raise ValueError('Configure the HTTPS Moodle origin.')
-        self.origin = origin
+    def __init__(self, accounts, store, keyfile):
         self.accounts = accounts
         self.store = store
         self.secret = Path(keyfile).read_text().strip()
@@ -54,7 +47,7 @@ class MoodleBridge:
         with registered_directory(self.accounts) as users:
             if not users.active_session(principal.sub,principal.sid) or users.subject_for_username(request['username']) != principal.sub:
                 raise Denied('Sign in to WebOS.')
-        return {'origin':self.origin,'ticket':self.remember(self.tickets,(principal,request['username']),45)}
+        return {'ticket':self.remember(self.tickets,(principal,request['username']),45)}
 
     def dispatch(self, action, data):
         if action == 'exchange':

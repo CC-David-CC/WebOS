@@ -882,9 +882,9 @@ async def create_application(public_root, private_root, origin, *, account_trans
         if ai_chat and ai_chat.wordcraft and ai_chat.wordcraft.access:
             ai_chat.wordcraft.access.store = store
         moodle = None
-        if os.environ.get('WEBOS_MOODLE_ORIGIN'):
+        if os.environ.get('WEBOS_MOODLE') == '1':
             from moodle_bridge import MoodleBridge
-            moodle = MoodleBridge(accounts, store, os.environ['WEBOS_MOODLE_ORIGIN'],
+            moodle = MoodleBridge(accounts, store,
                                   Path(os.environ['CREDENTIALS_DIRECTORY']) / 'moodle-bridge-key')
         gateway_type = compute_gateway_type(private_root, monitor, chat, mail, management, mail_control,
                                             ledger, contracts, property_maintenance, moodle=moodle, ai_chat=ai_chat, accounting=accounting, records=records, surveys=surveys, wiki=wiki, assets=assets, hiring=hiring, shifts=shifts, fleet=fleet, crm=crm, helpdesk=helpdesk, legal=legal, time_tracking=time_tracking, invoicing=invoicing, expenses=expenses, childcare=childcare, field_service=field_service, turnover=turnover, earthcraft=earthcraft, town_clerk=town_clerk, cap_table=cap_table, point_of_sale=point_of_sale, inventory=inventory, posting_delivery=posting_delivery, accounts=accounts, previews=previews, branch_workspace=branch_workspace, compute_queue_service=postgres_compute_queue_service)
@@ -1004,8 +1004,6 @@ async def create_application(public_root, private_root, origin, *, account_trans
             # WordCraft prints its generated PDF in a same-origin blob frame. Keep
             # that permission off the desktop/other apps and keep object-src disabled.
             csp = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; worker-src 'self' blob:; frame-src 'self'; object-src 'none'; base-uri 'none'"
-            if name == 'index.html' and moodle:
-                csp = csp.replace("frame-src 'self'", "frame-src 'self' " + moodle.origin)
             if re.fullmatch(r'assets/desktop/apps/(?:scene-viewer|splat-studio)/[0-9a-f]{64}/(?:upstream/)?index\.html', name):
                 # WebOS grants model bytes to the iframe. Native loaders read
                 # the resulting local blob and data URLs on this origin.
