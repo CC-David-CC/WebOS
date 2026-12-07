@@ -59,6 +59,27 @@ def roster(site, team, boundary):
                             settings=dict(roles=roles,publications=[],coverage=[],rules={}),swaps=[],attendance={},availability={})
 
 
+def create_employer(browser,admin,accounts,agency,team):
+    """Establish the business site and accepted work appointments through signed WebOS services."""
+    company=agency+' staffing'
+    site=agency+' communications'
+    business=str(uuid4())
+    def send(page,app,operation,**data):
+        return page.evaluate("async ([op,payload])=>(await serverFileContext()).files.request(op,payload)",
+                             [operation,dict(resource=app,**data)])
+    send(admin,'shifts','business-create',business=business,name=company)
+    send(admin,'account-management','business-change',business=business,reference=str(uuid4()),change=dict(action='branch',name=site))
+    for key in team:
+        invite=str(uuid4())
+        send(admin,'account-management','business-change',business=business,reference=invite,
+             change=dict(action='invite',recipient=accounts[key]['username'],kind='appointment',scope=business,assignment='work'))
+        worker=login(browser,accounts[key])
+        send(worker,'account-management','business-change',business=business,reference=str(uuid4()),
+             change=dict(action='answer',invitation=invite,accept=True))
+        worker.context.close()
+    return dict(company=company,site=site)
+
+
 def run(browser):
     accounts=json.loads(Path(os.environ['PUBLIC_SAFETY_QA_ACCOUNTS']).read_text())
     if prior:=os.environ.get('PUBLIC_SAFETY_STAFFING_REOPEN'):
@@ -77,11 +98,14 @@ def run(browser):
         expect(dispatch).to_contain_text('Confirm the store is open')
         print('PASS replacement reopened accepted relief, incident ownership and outstanding action in Dispatch and the WorldOS overview.',flush=True)
         return
-    config=json.loads(Path(os.environ['PUBLIC_SAFETY_STAFFING_CONFIG']).read_text())
-    site=config['site']
     agency='Coverage '+uuid4().hex[:8]
     team=('dispatcher','relief','outside')
     admin=login(browser,accounts['admin'])
+    if configured:=os.environ.get('PUBLIC_SAFETY_STAFFING_CONFIG'):
+        config=json.loads(Path(configured).read_text())
+    else:
+        config=create_employer(browser,admin,accounts,agency,team)
+    site=config['site']
     desk=launch(admin,'Police Dispatch')
     desk.get_by_text('Provision an agency',exact=True).click()
     form=desk.locator('form:has([data-add])')
@@ -118,7 +142,7 @@ def run(browser):
 
     now=datetime.now(timezone.utc)
     zone=next(ZoneInfo(z) for z in ['UTC','America/New_York','Asia/Tokyo'] if 4<=now.astimezone(ZoneInfo(z)).hour<=19)
-    boundary=(now.astimezone(zone)+timedelta(minutes=2)).replace(second=0,microsecond=0)
+    boundary=(now.astimezone(zone)+timedelta(minutes=int(os.environ.get('PUBLIC_SAFETY_RELIEF_LEAD_MINUTES','2')))).replace(second=0,microsecond=0)
     week,document=roster(site,team,boundary)
     # Save a new native draft through the ordinary, signed Shifts project API.
     # Publishing it, changing the roster, and taking responsibility all use the UI.

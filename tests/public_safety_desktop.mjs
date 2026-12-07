@@ -222,8 +222,16 @@ try{
     console.log('PASS signed applicant, registrar, incident-time lookup, replacement and correction; officer reopened original revision.');
   }
   const outside=await session('outside','Police Dispatch');
-  await outside.waitForFunction(()=>document.body.innerText.includes('No named desks'));
-  assert.doesNotMatch(await outside.$eval(root.trim(),n=>n.innerText),/Inspection/);
+  const isolation=await outside.evaluate(async exercise=>{
+    const files=(await serverFileContext()).files;
+    const {desks}=await files.request('desks',{resource:'police-operations'});
+    let denied=false;
+    try { await files.request('desk-command',{resource:'police-operations',exercise,command:{action:'Read'}}); }
+    catch(error) { denied=error.status===403; }
+    return {listed:desks.some(d=>d.exercise===exercise),denied};
+  },info.exercise);
+  assert.deepEqual(isolation,{listed:false,denied:true},'Another agency membership must not expose this incident');
+  assert.doesNotMatch(await outside.$eval(root.trim(),n=>n.innerText),new RegExp('Inspection '+tag));
   console.log('PASS new agency, two incidents, accepted dispatch relief, supervisor-assigned case follow-up, incoming officer completion, custody, correction, approval, amendment, both dispositions and unrelated-account isolation.');
   }
  } catch(error){
