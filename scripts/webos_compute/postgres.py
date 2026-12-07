@@ -104,10 +104,10 @@ class PostgresJobs(Jobs):
         return {'waiting': counts.get('queued', 0), 'running': counts.get('running', 0),
                 'uncertain': counts.get('uncertain', 0)}
 
-    def _claim(self):
+    def _claim(self, slot=0):
         with self.db(write=True) as db:
-            return db.execute('SELECT * FROM webos_compute.claim(%s,%s)',
-                              (self.coordinator, list(self.routes))).fetchone()
+            return db.execute('SELECT * FROM webos_compute.claim_slot(%s,%s,%s)',
+                              (self.coordinator, list(self.routes), slot)).fetchone()
 
     def _finish(self, db, job, state, output, elapsed):
         db.execute('SELECT webos_compute.finish(%s,%s,%s,%s,%s)', (self.coordinator, job, state, output, elapsed))

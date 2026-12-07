@@ -1,0 +1,44 @@
+BEGIN;
+
+ALTER TABLE webos_compute.execution ADD COLUMN worker_slot integer NOT NULL DEFAULT 0
+    CHECK (worker_slot IN (0,1));
+CREATE UNIQUE INDEX compute_running_slot ON webos_compute.execution(worker_slot)
+    WHERE outcome='running';
+
+CREATE FUNCTION webos_compute.claim_slot(expected uuid,kinds text[],slot integer)
+RETURNS TABLE(id text,input text,kind text)
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
+BEGIN
+    IF slot IS NULL OR slot NOT IN (0,1) THEN RAISE EXCEPTION 'Invalid compute slot'; END IF;
+    PERFORM webos_compute.lock_queue(expected);
+    PERFORM webos_compute.prune_results();
+    -- A claim can commit even if the caller loses the response. Only the same
+    -- coordinator and slot may recover that running request.
+    RETURN QUERY SELECT r.id,p.input,r.kind FROM webos_compute.execution e
+        JOIN webos_compute.request r ON r.id=e.id JOIN webos_compute.payload p ON p.id=e.id
+        WHERE e.outcome='running' AND e.worker_slot=slot;
+    IF FOUND THEN RETURN; END IF;
+    IF EXISTS (SELECT FROM webos_compute.execution WHERE outcome='uncertain') THEN RETURN; END IF;
+
+    SELECT r.id,p.input,r.kind INTO id,input,kind
+        FROM webos_compute.request r JOIN webos_compute.execution e USING(id)
+        JOIN webos_compute.payload p USING(id) JOIN webos_compute.payment t USING(id)
+        WHERE e.outcome='queued' AND t.state='held' AND r.kind=ANY(kinds)
+          AND (slot=0 OR r.kind='ai-chat')
+        ORDER BY r.submitted_at,r.id LIMIT 1;
+    IF FOUND THEN
+        UPDATE webos_compute.execution e SET outcome='running',worker_slot=slot,started_at=clock_timestamp()
+            WHERE e.id=claim_slot.id;
+        RETURN NEXT;
+    END IF;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION webos_compute.claim(expected uuid,kinds text[])
+RETURNS TABLE(id text,input text,kind text)
+LANGUAGE sql SECURITY DEFINER SET search_path=pg_catalog AS $$
+    SELECT * FROM webos_compute.claim_slot(expected,kinds,0);
+$$;
+REVOKE ALL ON FUNCTION webos_compute.claim_slot(uuid,text[],integer) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION webos_compute.claim_slot(uuid,text[],integer) TO :"queue_role";
+COMMIT;

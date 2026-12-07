@@ -35,6 +35,10 @@ class SamplingTest(unittest.TestCase):
                           req['frequency_penalty'], req['max_tokens'], req['stop'],
                           req['reasoning_effort']), (0, 1, 0, 0.6, 8, ['done'], 'none'))
 
+    def test_old_conversation_uses_the_current_webos_tier(self):
+        req = self.worker_request(model='qwen4-xfast')
+        self.assertEqual(req['model'], 'qwen4-slow')
+
     def test_invalid_controls_are_rejected_before_queueing(self):
         for key, value in [('temperature', False), ('top_p', float('nan')), ('presence_penalty', 3),
                            ('max_tokens', -1), ('stop', [9])]:

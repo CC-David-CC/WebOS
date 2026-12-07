@@ -15,7 +15,7 @@ from aiohttp import ClientSession, ClientTimeout, ClientError, DummyCookieJar, w
 from webos_accounts.directory import registered_directory
 from webos_storage.policy import Denied
 from webos_storage.transfers import AllowanceExceeded
-from webos_compute.ai_chat import MODEL, normalize
+from webos_compute.ai_chat import LEGACY_MODEL, MODEL, normalize
 from webos_compute.jobs import ComputeUnavailable, QueueUnavailable
 
 PREFIX = '/ai-chat'
@@ -206,7 +206,7 @@ class AIChat:
             raise web.HTTPBadRequest(text='Invalid model request size.')
         try:
             body = await request.json()
-            compact = body.get('model') == MODEL + '-compact'
+            compact = body.get('model') in (MODEL + '-compact', LEGACY_MODEL + '-compact')
             if compact:
                 # LibreChat selects this private alias only for its summarization call.
                 digest = hmac.digest(self.key, ('compact\n'+job).encode(), 'sha256')

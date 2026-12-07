@@ -49,6 +49,7 @@ class Jobs:
         self.ledger = ledger
         self.billing = billing
         self.wake = threading.Event()
+        self.chat_wake = threading.Event()
         self.stop = threading.Event()
         self._initialize()
         self.thread = threading.Thread(target=self.run, daemon=True, name="webos-compute-worker")
@@ -126,6 +127,7 @@ class Jobs:
             return self._status(owner, job, include_result=False)
         finally:
             self.wake.set()
+            self.chat_wake.set()
 
     def _admit(self, owner, job, kind, data, fingerprint):
         with self.db(write=True) as db:
@@ -251,20 +253,20 @@ class Jobs:
         return {"waiting": counts.get("queued", 0), "running": counts.get("running", 0),
                 "uncertain": counts.get("uncertain", 0)}
 
-    def _claim(self):
-        if not self.routes:
+    def _claim(self, slot=0):
+        kinds = ('ai-chat',) if slot == 1 else tuple(self.routes)
+        if not kinds:
             return None
         with self.db(write=True) as db:
             self._prune(db)
-            # The installation serializes workers sharing the same compute budget.
-            routed = ",".join("?" for _ in self.routes)
+            routed = ",".join("?" for _ in kinds)
             row = db.execute(f"""SELECT j.id,j.input,coalesce(r.kind,'image')
                                 FROM jobs j LEFT JOIN compute_requests r USING(id)
                                 LEFT JOIN compute_payments p USING(id) WHERE j.state='queued'
                                   AND (p.state IS NULL OR p.state='held')
                                   AND coalesce(r.kind,'image') IN ({routed})
                                   AND NOT EXISTS (SELECT 1 FROM jobs WHERE state='uncertain')
-                                ORDER BY j.rowid LIMIT 1""", tuple(self.routes)).fetchone()
+                                ORDER BY j.rowid LIMIT 1""", kinds).fetchone()
             if row:
                 db.execute("UPDATE jobs SET state='running' WHERE id=?", (row[0],))
                 db.execute("UPDATE compute_requests SET outcome='running',started_at=? WHERE id=?", (time.time(), row[0]))
@@ -279,17 +281,31 @@ class Jobs:
                    (state, elapsed, finished, job))
 
     def run(self):
+        if 'ai-chat' not in self.routes:
+            self._run_slot(0, self.wake)
+            return
+        chat = threading.Thread(target=self._run_slot, args=(1, self.chat_wake),
+                                name="webos-chat-worker", daemon=True)
+        chat.start()
+        try:
+            self._run_slot(0, self.wake)
+        finally:
+            self.stop.set()
+            self.chat_wake.set()
+            chat.join()
+
+    def _run_slot(self, slot, wake):
         while not self.stop.is_set():
-            self.wake.clear()
+            wake.clear()
             try:
                 self._reconcile_payments()
-                row = self._claim()
+                row = self._claim(slot)
             except (OSError, sqlite3.Error) as exc:
                 LOG.warning("Compute queue will retry (%s)", type(exc).__name__)
-                self.wake.wait(5)
+                wake.wait(5)
                 continue
             if not row:
-                self.wake.wait(5)
+                wake.wait(5)
                 continue
             job, payload, kind = row
             started = time.monotonic()
@@ -316,3 +332,4 @@ class Jobs:
     def close(self):
         self.stop.set()
         self.wake.set()
+        self.chat_wake.set()

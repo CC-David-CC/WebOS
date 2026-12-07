@@ -1,14 +1,17 @@
 """Submit a completed, text-only Qwen reply through the standard compute worker."""
 import http.client
 import json
+import os
+from pathlib import Path
 import re
 import socket
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
-MODEL = 'qwen4-xfast'
-WORKER = 'llm-49/qwen4-xfast'
-INFERENCE = 'http://127.0.0.1:28149/v1/chat/completions'
+MODEL = 'qwen4-slow'
+LEGACY_MODEL = 'qwen4-xfast'
+WORKER = 'fleet/qwen4-slow'
+INFERENCE = 'http://10.0.7.84:24400/v1/chat/completions'
 CONTEXT = 400_000
 # Defaults from the installed Qwen dialect's non-thinking sampling profile.
 SAMPLERS = {
@@ -18,7 +21,7 @@ SAMPLERS = {
 
 
 def normalize(body):
-    if not isinstance(body, dict) or body.get('model') != MODEL or body.get('tools'):
+    if not isinstance(body, dict) or body.get('model') not in (MODEL, LEGACY_MODEL) or body.get('tools'):
         raise ValueError('AI Chat requires the configured Qwen text model.')
     messages = body.get('messages')
     if not isinstance(messages, list) or not messages or len(messages) > 8192:
@@ -118,8 +121,12 @@ def render(payload, *, wordcraft=None):
         body['messages'] = messages
         if tools:
             body.update(tools=tools, parallel_tool_calls=False)
-    req = Request(INFERENCE, data=json.dumps(body).encode(),
-                  headers={'Content-Type': 'application/json'}, method='POST')
+    headers = {'Content-Type': 'application/json'}
+    credentials = os.environ.get('CREDENTIALS_DIRECTORY')
+    if credentials:
+        key = (Path(credentials) / 'qwen4-router-key').read_text().strip()
+        headers['Authorization'] = 'Bearer ' + key
+    req = Request(INFERENCE, data=json.dumps(body).encode(), headers=headers, method='POST')
     try:
         with urlopen(req, timeout=330) as response:
             raw = response.read(2 * 1024 * 1024 + 1)

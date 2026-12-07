@@ -125,6 +125,43 @@ class QueuePostgresTest(unittest.TestCase):
             def queue(credit=ledger, billing='paused', worker=render):
                 return ScopedQueue(state, worker, service='socket-test', ledger=credit, billing=billing)
 
+            owners = (owner, outsider)
+            chat_ids = [str(uuid4()) for _ in owners]
+            initial = [int(ledger.statement(who)['available']) for who in owners]
+            started = [threading.Event() for _ in owners]
+            release = threading.Event()
+            chat_calls = []
+
+            def chat(index):
+                chat_calls.append(index)
+                started[index].set()
+                if not release.wait(15):
+                    raise RuntimeError('Concurrent chat test timed out')
+                return {'text': 'chat reply'}
+
+            chats = ScopedQueue(state, service='socket-test', ledger=ledger,
+                                billing='paused', chat_render=chat)
+            try:
+                for index, (who, job) in enumerate(zip(owners, chat_ids)):
+                    chats.submit(who, index, request_id=job, kind='ai-chat')
+                self.assertTrue(all(event.wait(8) for event in started))
+                self.assertEqual(chats.counts()['running'], 2)
+                self.assertEqual({chats._claim(slot)[0] for slot in (0, 1)}, set(chat_ids))
+                self.assertEqual(chats.submit(owner, 0, request_id=chat_ids[0], kind='ai-chat')['state'],
+                                 'running')
+                with self.assertRaises(AllowanceExceeded):
+                    chats.submit(owner, 0, request_id=str(uuid4()), kind='ai-chat')
+                release.set()
+                for who, job, before in zip(owners, chat_ids, initial):
+                    result = wait(chats, who, job, 'done')
+                    self.assertEqual(result['payment'], 'charged')
+                    self.assertEqual(int(ledger.statement(who)['available']), before-1)
+                self.assertCountEqual(chat_calls, [0, 1])
+            finally:
+                release.set()
+                stop(chats)
+            balance = int(ledger.statement(owner)['available'])
+
             first = queue(InterruptedReserve(), billing='enabled')
             try:
                 with self.assertRaises(OSError):
