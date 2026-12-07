@@ -29,12 +29,17 @@
     "apps/police-dispatch": {
       "url": "https://github.com/CC-David-CC/police-dispatch.git",
       "objectFormat": "sha256",
-      "commit": "b1dcbaa634143ad9c3f150233d000dfd10018a387e3d73ce230210753a8bbbd8"
+      "commit": "6c497870ba5b16781d5ff51439cc88e28bf67e416f90d9414bf2c558497eb764"
     },
     "apps/police-records": {
       "url": "https://github.com/CC-David-CC/police-records.git",
       "objectFormat": "sha256",
-      "commit": "92a91d47c5aaa6ea6be41f78fbee485553ee2bc8d525a601d675bd325ea0d758"
+      "commit": "3526af5c47283cbdf6b2e2f5ad3e6aa0c60e3fd409909407d34247675f59210c"
+    },
+    "apps/public-safety-portal": {
+      "url": "https://github.com/CC-David-CC/Public-Safety-Portal.git",
+      "objectFormat": "sha256",
+      "commit": "5ef3af170019844f02226f2af5c128918f4081ed8cf25006517d4df8cc608630"
     }
   }
 }
