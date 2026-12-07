@@ -7,14 +7,15 @@ import subprocess
 import tarfile
 
 from component_sources import read_pins
-from assemble_public_safety import replace
+from assemble_public_safety import replace, source_dir
 
-APPS = ("police-dispatch", "police-records", "public-safety-portal")
+APPS = ("police-dispatch", "police-records", "public-safety-portal", "vehicle-registry")
 SERVER = {
     "police-dispatch": ("service.py","dispatch.py","training.py","provision.py","operations.py",
                        "rehearsal/local_desks.py","rehearsal/desktop_service.py","agency.sql",
                        "dispatch_ops.sql","agency_grants.psql","dispatch_ops_grants.psql"),
-    "police-records": ("records.py","records_ops.sql","records_ops_grants.psql","followup.sql","followup_grants.psql"),
+    "police-records": ("records.py","records_ops.sql","records_ops_grants.psql","followup.sql","followup_grants.psql","vehicle_handoff.sql","vehicle_handoff_grants.psql"),
+    "vehicle-registry": ("vehicle_registry.py","migrations/001_registry.sql","migrations/002_applicant.sql","migrations/003_case_handoff.sql","migrations/grants.psql"),
     "public-safety-portal": ("portal.py","admin.py","producer_service.py","schema.sql","grants.psql"),
 }
 
@@ -30,7 +31,7 @@ def package(base, desktop, sources, out):
     git = lambda repo,*args: subprocess.check_output(["git","-C",str(repo),*args],text=True).strip()
     pins = {app:read_pins(parent)["apps/"+app] for app in APPS}
     for app in APPS:
-        if git(sources/app,"rev-parse","HEAD") != pins[app]["commit"] or git(sources/app,"status","--porcelain","--untracked-files=no"):
+        if git(source_dir(sources,app),"rev-parse","HEAD") != pins[app]["commit"] or git(source_dir(sources,app),"status","--porcelain","--untracked-files=no"):
             raise ValueError(f"{app} source differs from parent pin")
     out.mkdir(parents=True, exist_ok=False)
     old = digest(base/"viewer-release.json")
@@ -69,7 +70,7 @@ def package(base, desktop, sources, out):
         for app,files in SERVER.items():
             for rel in files:
                 name="portal-"+rel if app=="public-safety-portal" and rel in ("schema.sql","grants.psql") else rel
-                t.add(sources/app/rel,name)
+                t.add(source_dir(sources,app)/rel,name)
     write_json(out/"release.json",dict(previous=old,release=digest(desktop/"viewer-release.json"),parent=parent_commit,
                apps=pins,backendSHA256=digest(out/"backend.tar"),deltaSHA256=digest(out/"viewer-delta.tar")))
 

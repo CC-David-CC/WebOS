@@ -13,16 +13,23 @@ def replace(path, data):
     temp.replace(path)
 
 
+def source_dir(sources, app):
+    standard = sources / app
+    if app == "vehicle-registry" and not standard.is_dir():
+        return sources / "Vehicle-Registry"
+    return standard
+
+
 def assemble(base, dest, sources):
     shutil.copytree(base, dest, copy_function=os.link)
     registry = dest / "assets/desktop/apps.json"
     profile = dest / "viewer-profile.json"
     apps = json.loads(registry.read_bytes())
     settings = json.loads(profile.read_bytes())
-    for name in ("police-dispatch", "police-records", "public-safety-portal"):
-        source = sources / name
+    for name in ("police-dispatch", "police-records", "public-safety-portal", "vehicle-registry"):
+        source = source_dir(sources, name)
         files = {p.name: p.read_bytes() for p in source.glob("*.mjs")}
-        if name != "public-safety-portal":
+        if name in ("police-records", "police-dispatch"):
             for asset in ("workspace.mjs","style.css"):
                 files[asset] = (sources / "police-dispatch" / asset).read_bytes()
         for css in source.glob("*.css"):
@@ -50,7 +57,11 @@ def assemble(base, dest, sources):
     data = js.read_bytes()
     if data.count(anchor) != 1:
         raise ValueError("Expected the police training desktop launcher.")
-    replace(js,data.replace(anchor,anchor + b"'public-safety-portal':'Public Safety Portal',"))
+    launcher = data.split(anchor, 1)[1].split(b"};", 1)[0]
+    for key, label in ((b"vehicle-registry", b"Vehicle Registry"), (b"public-safety-portal", b"Public Safety Portal")):
+        if b"'" + key + b"':" not in launcher:
+            data = data.replace(anchor, anchor + b"'" + key + b"':'" + label + b"',")
+    replace(js, data)
 
 
 if __name__ == "__main__":
