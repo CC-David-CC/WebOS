@@ -29,8 +29,18 @@ async function duty(page){
   if(await page.$('[data-op=start-shift]'))await page.click('[data-op=start-shift]');
   await page.waitForSelector('[data-op=end-shift]');
 }
-async function refresh(page){await page.click(root+'[data-op=refresh]');}
+async function idle(page) {
+  await page.waitForFunction(selector => {
+    const workspace = document.querySelector(selector);
+    return workspace && workspace.getAttribute('aria-busy') !== 'true';
+  }, {}, root.trim());
+}
+async function refresh(page) {
+  await page.click(root+'[data-op=refresh]');
+  await idle(page);
+}
 async function submit(page,action,data={}){
+  await idle(page);
   const selector=root+'form[data-action="'+action+'"]';
   await page.waitForSelector(selector,{timeout:12000});
   await page.$eval(selector,(f,fields)=>{
@@ -39,9 +49,10 @@ async function submit(page,action,data={}){
     for(const [k,v] of Object.entries(fields))f.elements[k].value=v;
     f.requestSubmit();
   },data);
-  await page.waitForFunction(()=>!!document.querySelector('.window.focused .police-workspace output')?.textContent,{timeout:15000});
+  await page.waitForFunction(()=>{const msg=document.querySelector('.window.focused .police-workspace output')?.textContent;return msg && msg!=='Saving…';},{timeout:15000});
+  await idle(page);
   const msg=await page.$eval(root+'output',el=>el.textContent);
-  assert.match(msg,/saved|queued|acknowledged|updated/i,action+' '+msg);
+  assert.match(msg,/saved|confirmed|acknowledged|updated/i,action+' '+msg);
 }
 try{
   const admin=await session('admin','Police Dispatch');
@@ -97,4 +108,10 @@ try{
   await outside.waitForFunction(()=>document.body.innerText.includes('No named desks'));
   assert.doesNotMatch(await outside.$eval(root.trim(),n=>n.innerText),/Inspection/);
   console.log('PASS clean cutover, field acknowledgement, custody, correction, approval, amendment, disposition and unrelated-account desk isolation.');
+ } catch(error){
+  for(const page of await b.pages()){
+    const content=await page.$eval(".window.focused",el=>el.innerText).catch(()=>null);
+    if(content)console.error("Visible desk:",content.slice(0,700));
+  }
+  throw error;
 } finally {await b.close();}
