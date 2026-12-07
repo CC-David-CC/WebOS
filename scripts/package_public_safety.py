@@ -1,0 +1,79 @@
+"""Build a delta from an existing release, using committed app pins and verified desktop files."""
+import argparse
+import hashlib
+import json
+from pathlib import Path
+import subprocess
+import tarfile
+
+from component_sources import read_pins
+from assemble_public_safety import replace
+
+APPS = ("police-dispatch", "police-records", "public-safety-portal")
+SERVER = {
+    "police-dispatch": ("service.py","dispatch.py","training.py","provision.py","operations.py",
+                       "rehearsal/local_desks.py","rehearsal/desktop_service.py","agency.sql",
+                       "dispatch_ops.sql","agency_grants.psql","dispatch_ops_grants.psql"),
+    "police-records": ("records.py","records_ops.sql","records_ops_grants.psql"),
+    "public-safety-portal": ("portal.py","admin.py","producer_service.py","schema.sql","grants.psql"),
+}
+
+def digest(path):
+    with path.open("rb") as f:
+        return hashlib.file_digest(f, "sha256").hexdigest()
+
+def write_json(path,data):
+    replace(path,(json.dumps(data,separators=(",",":"))+"\n").encode())
+
+def package(base, desktop, sources, out):
+    parent = Path(__file__).resolve().parents[1]
+    git = lambda repo,*args: subprocess.check_output(["git","-C",str(repo),*args],text=True).strip()
+    pins = {app:read_pins(parent)["apps/"+app] for app in APPS}
+    for app in APPS:
+        if git(sources/app,"rev-parse","HEAD") != pins[app]["commit"] or git(sources/app,"status","--porcelain","--untracked-files=no"):
+            raise ValueError(f"{app} source differs from parent pin")
+    out.mkdir(parents=True, exist_ok=False)
+    old = digest(base/"viewer-release.json")
+    manifest = json.loads((base/"viewer-release.json").read_bytes())
+    rows = {row["path"]:row for row in manifest["files"]}
+    for path in ("viewer-build.json","assets/desktop/apps.json","app.js","viewer-profile.json"):
+        if digest(base/path) != rows[path]["sha256"]:
+            raise ValueError(f"Unverified baseline {path}")
+    parent_commit = git(parent,"rev-parse","HEAD")
+    overlay = dict(previousRelease=old,sources=pins)
+    build = json.loads((base/"viewer-build.json").read_bytes())
+    for meta in (build,manifest):
+        meta["parentCommit"]=parent_commit
+        meta["appOverlays"].append(overlay)
+        meta["apps"]=list(dict.fromkeys([*meta["apps"],*APPS]))
+    write_json(desktop/"viewer-build.json",build)
+    manifest["components"]["."]=parent_commit
+    for app,pin in pins.items():
+        key="apps/"+app
+        manifest["components"][key]=pin["commit"]
+        manifest["lockedSources"][key]=pin
+        manifest["sourceObjectFormats"][key]=pin["objectFormat"]
+    changed=[]
+    for path in sorted(desktop.rglob("*")):
+        if not path.is_file() or path.name=="viewer-release.json": continue
+        rel=path.relative_to(desktop).as_posix()
+        row=dict(path=rel,sha256=digest(path),bytes=path.stat().st_size)
+        if rows.get(rel)!=row:
+            changed.append(rel)
+            rows[rel]=row
+    manifest["files"]=[rows[k] for k in sorted(rows)]
+    write_json(desktop/"viewer-release.json",manifest)
+    with tarfile.open(out/"viewer-delta.tar","w") as t:
+        for rel in [*changed,"viewer-release.json"]:t.add(desktop/rel,rel)
+    with tarfile.open(out/"backend.tar","w") as t:
+        for app,files in SERVER.items():
+            for rel in files:
+                name="portal-"+rel if app=="public-safety-portal" and rel in ("schema.sql","grants.psql") else rel
+                t.add(sources/app/rel,name)
+    write_json(out/"release.json",dict(previous=old,release=digest(desktop/"viewer-release.json"),parent=parent_commit,
+               apps=pins,backendSHA256=digest(out/"backend.tar"),deltaSHA256=digest(out/"viewer-delta.tar")))
+
+if __name__=="__main__":
+    p=argparse.ArgumentParser(description=__doc__)
+    for name in ("base","desktop","sources","out"):p.add_argument(name,type=Path)
+    package(**vars(p.parse_args()))

@@ -30,9 +30,14 @@ def assemble(base, dest, sources):
         inventory = {k: {"bytes":len(v),"sha256":hashlib.sha256(v).hexdigest()} for k,v in files.items()}
         bundle = hashlib.sha256(json.dumps(inventory, sort_keys=True).encode()).hexdigest()
         folder = Path("assets/desktop/apps") / name / bundle
-        (dest / folder).mkdir(parents=True)
+        (dest / folder).mkdir(parents=True, exist_ok=True)
         for asset, data in files.items():
-            (dest / folder / asset).write_bytes(data)
+            target = dest / folder / asset
+            if target.exists():
+                if target.read_bytes() != data:
+                    raise ValueError(f"Bundle content mismatch: {target}")
+            else:
+                target.write_bytes(data)
         entry = dict(id=name,kind="browser",path=str(folder / "index.mjs"),**inventory["index.mjs"],
                      bundleSHA256=bundle,files=inventory,styles=[k for k in files if k.endswith(".css")])
         apps["apps"] = [a for a in apps["apps"] if a["id"] != name] + [entry]
