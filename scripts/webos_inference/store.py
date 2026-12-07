@@ -158,8 +158,6 @@ class Store:
             label = data.get("label")
             if not isinstance(label, str) or not 0 < len(label.strip()) <= 80 or not label.isprintable():
                 raise InferenceError(400, "invalid_label", "Enter a label of 1 to 80 printable characters.")
-            if data.get("retain") is not True:
-                raise InferenceError(400, "retention_acknowledgement", "Acknowledge transcript retention first.")
             self.lock_account(db, owner)
             active = db.execute("SELECT count(*) AS n FROM api_key WHERE owner=%s AND revoked_at IS NULL",
                                 (owner,)).fetchone()["n"]

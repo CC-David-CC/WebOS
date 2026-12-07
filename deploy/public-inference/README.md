@@ -9,7 +9,7 @@ the backend's token counts in the stream.
 
 A completed reply costs 1 CC with zero transfer fee. The request history shows
 requested and served tiers, usage, transcripts, and request IDs. Each ID
-corresponds to a `gpu:<id>` ledger reference. Request and reply text stays in the
+corresponds to a `gpu:<id>` ledger reference. Request and reply text is saved automatically and stays in the
 account until the owner deletes it or the account closes.
 
 The four default aliases are ordered from xslow to xfast. Configure ascending

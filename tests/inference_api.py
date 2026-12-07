@@ -46,7 +46,7 @@ async def test():
         await response.write(b"data: [DONE]\n\n")
         return response
 
-    credit = {"label": "test key", "retain": True}
+    credit = {"label": "test key"}
     token = store.manage(funded, "create-key", credit)["secret"]
     poor_token = store.manage(unfunded, "create-key", credit)["secret"]
     assert token not in json.dumps(store.manage(funded, "list-keys", {}))
