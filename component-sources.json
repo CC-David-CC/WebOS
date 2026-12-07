@@ -29,22 +29,22 @@
     "apps/police-dispatch": {
       "url": "https://github.com/CC-David-CC/police-dispatch.git",
       "objectFormat": "sha256",
-      "commit": "b171b8fb4523956e824866fbb2a8799f46afcf0a91043777d83dd98af721ec59"
+      "commit": "8cccd1faea6ad1b3a0aedf1d5ae59fc057977cf000f3bcd54c6368c82882f4b8"
     },
     "apps/police-records": {
       "url": "https://github.com/CC-David-CC/police-records.git",
       "objectFormat": "sha256",
-      "commit": "7fcc21edc0c63fa73594e5b76b1df187b526e3fb946754b4dc49685026eef78c"
+      "commit": "932a42524c165caf94a661ebf017a44418a8b648ca1c3a46fb97335c5be4843a"
     },
     "apps/public-safety-portal": {
       "url": "https://github.com/CC-David-CC/Public-Safety-Portal.git",
       "objectFormat": "sha256",
-      "commit": "5ef3af170019844f02226f2af5c128918f4081ed8cf25006517d4df8cc608630"
+      "commit": "236047c5ef6f23c5cdf9197a11ee76f2ba637ec61e8ab416edd78d6f96df0d4d"
     },
     "apps/vehicle-registry": {
       "url": "https://github.com/CC-David-CC/Vehicle-Registry.git",
       "objectFormat": "sha256",
-      "commit": "7341651ad06671e54f581709a9c3e2cf5b3d75bd18a47c67a1802513b5b3c00d"
+      "commit": "4699651189028a3158d357864842d2e2eda7640323020d26bc731fa02cd30fc0"
     }
   }
 }

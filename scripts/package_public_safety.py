@@ -13,10 +13,10 @@ APPS = ("police-dispatch", "police-records", "public-safety-portal", "vehicle-re
 SERVER = {
     "police-dispatch": ("service.py","dispatch.py","training.py","provision.py","operations.py",
                        "rehearsal/local_desks.py","rehearsal/desktop_service.py","agency.sql",
-                       "dispatch_ops.sql","agency_grants.psql","dispatch_ops_grants.psql"),
+                       "dispatch_ops.sql","incident_responsibility.sql","coverage.sql","scheduled_relief.sql","dispatch_coverage.py","coverage_grants.psql","agency_grants.psql","dispatch_ops_grants.psql"),
     "police-records": ("records.py","records_ops.sql","records_ops_grants.psql","followup.sql","followup_grants.psql","vehicle_handoff.sql","vehicle_handoff_grants.psql"),
     "vehicle-registry": ("vehicle_registry.py","migrations/001_registry.sql","migrations/002_applicant.sql","migrations/003_case_handoff.sql","migrations/grants.psql"),
-    "public-safety-portal": ("portal.py","admin.py","producer_service.py","schema.sql","grants.psql"),
+    "public-safety-portal": ("portal.py","admin.py","producer_service.py","schema.sql","grants.psql","mapped_place.sql","mapped_place_grants.psql"),
 }
 
 def digest(path):

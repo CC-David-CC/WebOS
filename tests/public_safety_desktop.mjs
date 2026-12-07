@@ -20,7 +20,7 @@ async function session(role,app){
   await page.type('[aria-label="Username"]',user.username);
   await page.type('[aria-label="Password"]',user.password);
   await button(page,'Sign in','.account-form ');
-  await page.waitForFunction(()=>document.querySelector('button.account')?.ariaLabel?.startsWith('Session: qa'));
+  await page.waitForFunction(name=>document.querySelector('button.account')?.ariaLabel?.startsWith('Session: '+name),{},user.username);
   await launch(page,'Public Safety',app);
   return page;
 }
@@ -75,6 +75,7 @@ async function reopenStore(info) {
   for(const detail of ['Vehicle Registry lookups','VAN-101','2FTHF25H8RCA12345',info.business,'Corrected original plate transcription']) {
     assert(summary.includes(detail),'Missing case lookup evidence: '+detail);
   }
+  if (info.place) assert(summary.includes('Reported mapped place · '+info.place),'Case lost its reported place after restart');
   await reopenReceipt(info);
   console.log('PASS fresh sessions reopened the reviewed resident outcome, original registry lookup, and linked Records history.');
 }
@@ -113,14 +114,32 @@ try{
   const d=await session('dispatcher','Police Dispatch');await duty(d);
   await d.waitForSelector(root+'form[data-action="Open call"]');
   assert.match(await d.$eval(root.trim(),n=>n.innerText),/No calls to show/);
-  const info={tag,exercise:created.split(' ').at(-1),business:process.env.PUBLIC_SAFETY_STORE_BUSINESS};
+  const info={tag,exercise:created.split(' ').at(-1),business:process.env.PUBLIC_SAFETY_STORE_BUSINESS,place:process.env.PUBLIC_SAFETY_MAPPED_PLACE};
   if (registrar) {
+    if (info.place) {
+      const manager=await session('resident','Public Safety Portal');
+      await manager.waitForSelector('[data-action=offer-place] select option');
+      const site=await manager.$eval('[data-action=offer-place] select',(s,name)=>[...s.options].find(o=>o.textContent===name)?.value,info.place);
+      assert(site!==undefined,'Store absent from the signed manager’s map');
+      await manager.select('[data-action=offer-place] select',site);
+      await manager.select('select[name=destination]',info.exercise+'|resident');
+      await manager.click('[data-action=offer-place] button');
+      await manager.waitForFunction(()=>document.querySelector('[data-role=status]')?.textContent.includes('offered for dispatch review'));
+      await refresh(d);await d.select(root+'select[name=tab]','intake');
+      await submit(d,'Review mapped place',{decision:'Publish'});
+      await d.select(root+'select[name=tab]','board');
+    }
     const resident=await session(null,'Public Safety Portal');
     const dest=info.exercise+'|resident';
     await resident.waitForSelector('select[name=destination] option[value="'+dest+'"]');
     await resident.select('select[name=destination]',dest);
+    if (info.place) {
+      await resident.waitForFunction(name=>[...document.querySelectorAll('select[name=place] option')].some(o=>o.textContent.startsWith(name+' ·')),{},info.place);
+      const place=await resident.$eval('select[name=place]',(s,name)=>[...s.options].find(o=>o.textContent.startsWith(name+' ·')).value,info.place);
+      await resident.select('select[name=place]',place);
+    }
     await resident.$eval('form[data-action=submit-intake]',(f,info)=>{
-      f.elements.title.value='Inspection '+info.tag;f.elements.location.value=info.business;
+      f.elements.title.value='Inspection '+info.tag;f.elements.location.value=info.place ? "" : info.business;
       f.elements.statement.value='Store delivery van VAN-101 at reception.';f.requestSubmit();
     },info);
     await resident.waitForSelector('[data-role=receipt-code]');
@@ -135,7 +154,11 @@ try{
   await submit(d,'Handoff',{detail:'Confirm receipt at Reception'});
   const officer=await session('officer','Police Dispatch');await duty(officer);
   await officer.waitForSelector(root+'form[data-action="Unit status"]');
+  for (const action of ['Assign','Send shift handover','Accept shift handover','Cover incident']) {
+    assert.equal(await officer.$(root+'form[data-action="'+action+'"]'),null,'Field officer has dispatch control '+action);
+  }
   await submit(officer,'Unit status',{state:'Acknowledged'});
+  if (info.place) assert((await officer.$eval(root+'article',n=>n.innerText)).includes('Reported mapped place · '+info.place),'Field desk lost the mapped place');
   const vehicleDesk=registrar ? await consultVan(session,agency) : null;
   await submit(officer,'Field update',{detail:'Inspection completed'});
   await submit(officer,'Unit status',{state:'Cleared'});
@@ -146,7 +169,7 @@ try{
   assert.equal(await officer.$(root+'form[data-action="Assign follow-up"]'),null);
   await submit(officer,'Submitted',{body:'Initial fictional report'});
   const supervisor=await session('supervisor','Police Records');await duty(supervisor);
-  await submit(supervisor,'Assign follow-up',{assignee:'partner',instruction:'Check the intake receipt number'});
+  await submit(supervisor,'Assign follow-up',{assignee:'partner',instruction:'Interview the store manager about the reported incident'});
   await d.select(root+'select[name=tab]','handovers');
   await submit(d,'Send shift handover',{recipient:'relief',note:'Confirm receipt at Reception'});
   await d.click(root+'[data-op=end-shift]');
@@ -159,11 +182,11 @@ try{
     assert(received.includes(expected),'Missing in incoming dispatch handover: '+expected);
   }
   const partner=await session('partner','Police Records');await duty(partner);
-  assert.match(await partner.$eval(root+'article',n=>n.innerText),/Check the intake receipt number/);
-  await submit(partner,'Complete follow-up',{outcome:'Reception verified the intake receipt'});
+  assert.match(await partner.$eval(root+'article',n=>n.innerText),/Interview the store manager about the reported incident/);
+  await submit(partner,'Complete follow-up',{outcome:'Store manager provided a firsthand account'});
   assert.match(await partner.$eval(root+'article',n=>n.innerText),/No open follow-ups/);
   await refresh(supervisor);
-  assert.match(await supervisor.$eval(root+'article',n=>n.innerText),/Reception verified the intake receipt/);
+  assert.match(await supervisor.$eval(root+'article',n=>n.innerText),/Store manager provided a firsthand account/);
   await submit(officer,'Transfer evidence',{custodian:'partner',note:'Received at desk'});
   await submit(supervisor,'Returned',{body:'Specify the location'});
   await refresh(officer);
@@ -173,6 +196,8 @@ try{
   await refresh(officer);
   await submit(officer,'Supplement',{body:'Reference recorded after approval'});
   await relief.select(root+'select[name=tab]','board');
+  const receivedRow=await relief.$$eval(root+'tr',(rows,title)=>rows.find(r=>r.innerText.includes(title))?.innerText,'Returned property '+tag);
+  assert(receivedRow?.includes('relief') && receivedRow.includes('Confirm receipt at Reception'), 'Incoming board must show the responsible dispatcher and outstanding action');
   await submit(relief,'Close',{disposition:'Receipt confirmed'});
   const inspection=await relief.$eval(root+'select[name=call]',(s,title)=>[...s.options].find(o=>o.textContent.includes(title)).value,'Inspection '+tag);
   await relief.select(root+'select[name=call]',inspection);
