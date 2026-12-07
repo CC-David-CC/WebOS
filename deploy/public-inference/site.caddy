@@ -5,9 +5,7 @@ api.ksu.codes {
 		path /v1/models /v1/chat/completions
 	}
 	handle @api {
-		reverse_proxy 127.0.0.1:38141 {
-			flush_interval -1
-		}
+		reverse_proxy 127.0.0.1:38141
 	}
 	handle {
 		respond 404

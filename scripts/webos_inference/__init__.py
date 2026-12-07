@@ -194,10 +194,20 @@ class InferenceAPI:
             raise InferenceError(402, "insufficient_cc", "A completion requires 1 CC.")
         if row["replay"]:
             return await self.replay(request, row, upstream.get("stream"), include_usage)
-        task = asyncio.create_task(self.generate(request, row, upstream, include_usage))
+        task = asyncio.create_task(self.watch_client(request, row, upstream, include_usage))
         self.pending.add(task)
         task.add_done_callback(self.pending.discard)
         return await asyncio.shield(task)
+
+    async def watch_client(self, request, row, payload, include_usage):
+        work = asyncio.create_task(self.generate(request, row, payload, include_usage))
+        while not work.done():
+            await asyncio.wait((work,), timeout=0.2)
+            transport = request.transport
+            if not work.done() and (transport is None or transport.is_closing()):
+                work.cancel()
+                break
+        return await work
 
     @staticmethod
     def headers(row):
@@ -255,9 +265,11 @@ class InferenceAPI:
                         or not isinstance(content, str) or "\x00" in content or not choice["finish_reason"]):
                     raise backend_error()
                 content.encode("utf-8")
-            await asyncio.to_thread(self.store.save_reply, row, result, len(content), usage(result))
+            persistence = asyncio.create_task(asyncio.to_thread(self.persist, row, result, len(content)))
+            self.pending.add(persistence)
+            persistence.add_done_callback(self.pending.discard)
             completed = True
-            await asyncio.to_thread(self.store.finish, row, "completed")
+            await asyncio.shield(persistence)
             if downstream:
                 await downstream.write(b"data: [DONE]\n\n")
                 return downstream
@@ -270,11 +282,15 @@ class InferenceAPI:
             raise
         except (InferenceError, ClientError, TimeoutError, ValueError, TypeError, KeyError, IndexError) as exc:
             error = exc if isinstance(exc, InferenceError) else backend_error()
-            if not completed:
-                try:
+            try:
+                if not completed:
                     await asyncio.to_thread(self.store.finish, row, "tier_busy" if error.status == 429 else "failed")
-                except InferenceError:
-                    error = unavailable()
+                elif isinstance(exc, InferenceError):
+                    # If saving failed, release the still-running hold. If the
+                    # reply was stored, finish() settles its durable reference.
+                    await asyncio.to_thread(self.store.finish, row, "failed")
+            except InferenceError:
+                error = unavailable()
             if downstream:
                 await downstream.write(sse(error_body(error)))
                 return downstream
@@ -282,6 +298,10 @@ class InferenceAPI:
             if error.status == 429:
                 headers["Retry-After"] = "2"
             return web.json_response(error_body(error), status=error.status, headers=headers)
+
+    def persist(self, row, result, length):
+        self.store.save_reply(row, result, length, usage(result))
+        self.store.finish(row, "completed")
 
     async def upstream(self, payload):
         requested = payload["model"]
