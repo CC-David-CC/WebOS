@@ -7,7 +7,7 @@ to `POST /chat/completions`. Standard SSE streaming is available with
 `"stream": true`. Pass `"stream_options": {"include_usage": true}` to receive
 the backend's token counts in the stream.
 
-For image input, explicitly select `qwen4-xfast` and send an array in a user
+For image input, select `qwen4-slow`, `qwen4-fast` or `qwen4-xfast` and send an array in a user
 message's `content`. For example, replace `BASE64` with the encoded file bytes:
 
 ```json
@@ -18,8 +18,9 @@ message's `content`. For example, replace `BASE64` with the encoded file bytes:
 The gateway accepts embedded PNG, JPEG, WebP and GIF images. Each request
 allows up to 16 images totaling 64 megapixels within the existing 8 MiB JSON
 body limit. Image parts keep their order and are saved with the transcript.
-Input character counts measure text. Other tiers reject image input before
-billing or capacity routing. Image requests stay on the selected vision tier.
+Input character counts measure text. The `qwen4-xslow` tier rejects image input before
+billing or capacity routing. A busy vision tier can overflow to a faster
+image-capable tier in the same family.
 
 For native function calling, send Chat Completions `tools` entries with
 `type: "function"`. A reply can contain several `message.tool_calls`.
@@ -120,6 +121,18 @@ worker's serving Python environment for WebP decoding. The worker can run
 with `--offline` because clients embed the image bytes. After restarting,
 check that `/health` reports `images: true`, submit an image to the worker,
 and confirm that `nvidia-smi` lists the `strata-vision` process.
+
+### Qwen4 slow and fast CPU image readers
+
+The RTX 3070 and RX 7900 XTX serve `qwen4-slow`. The RTX 4090 serves
+`qwen4-fast`. Each host uses four CPU threads and the same BF16 projector
+to encode images in system RAM. The language model runs on the GPU.
+Build the reader on each host with `STRATA_VISION_CUDA=OFF`,
+`STRATA_VISION_HIP=OFF` and `STRATA_PORTABLE=OFF`. Omit the CUDA compiler
+and architecture options. In the vision profile above, set `gpu` to `false`
+and `exe` to the resulting CPU reader. Keep the reader resident and use
+the same 300-token image limit. Verify image completions on every deployment
+behind an alias before enabling it at the public gateway.
 
 Run `tests/inference_api.py` against a disposable copy of the PostgreSQL schema
 using `PYTHONPATH=scripts`, `TEST_INFERENCE_SERVICE`, and

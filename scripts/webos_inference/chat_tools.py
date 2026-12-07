@@ -12,7 +12,7 @@ from .store import InferenceError
 
 NAME = re.compile(r"[A-Za-z0-9_-]{1,64}")
 CALL_LIMIT = 128
-VISION_MODEL = "qwen4-xfast"
+VISION_MODELS = ("qwen4-slow", "qwen4-fast", "qwen4-xfast")
 IMAGE_FORMATS = {"data:image/png;base64": "PNG", "data:image/jpeg;base64": "JPEG",
                  "data:image/webp;base64": "WEBP", "data:image/gif;base64": "GIF"}
 MAX_IMAGES = 16
@@ -113,8 +113,8 @@ def message_content(content, model, role, images):
         if isinstance(part, dict) and set(part) == {"type", "text"} and part["type"] == "text":
             strings.append(text(part["text"]))
         elif isinstance(part, dict) and set(part) == {"type", "image_url"} and part["type"] == "image_url":
-            if model != VISION_MODEL:
-                raise invalid(f"Image input requires explicitly selecting {VISION_MODEL}.")
+            if model not in VISION_MODELS:
+                raise invalid(f"Image input requires explicitly selecting one of {', '.join(VISION_MODELS)}.")
             if role != "user":
                 raise invalid("Image input belongs in user messages.")
             if len(images) >= MAX_IMAGES:

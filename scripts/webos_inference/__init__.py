@@ -10,7 +10,7 @@ from pathlib import Path
 
 from aiohttp import ClientError, ClientSession, ClientTimeout, DummyCookieJar, web
 
-from .chat_tools import collect_calls, invalid, message_length, normalize_messages, tool_call_ids, tool_options
+from .chat_tools import VISION_MODELS, collect_calls, invalid, message_length, normalize_messages, tool_call_ids, tool_options
 from .store import InferenceError, Store, unavailable
 
 
@@ -373,9 +373,8 @@ class InferenceAPI:
         family = requested.rsplit("-", 1)[0]
         # Normalization preserves content arrays only for messages containing images.
         has_images = any(isinstance(m.get("content"), list) for m in payload["messages"])
-        candidates = (requested,) if has_images else self.aliases[self.aliases.index(requested):]
-        for alias in candidates:
-            if alias.rsplit("-", 1)[0] != family:
+        for alias in self.aliases[self.aliases.index(requested):]:
+            if alias.rsplit("-", 1)[0] != family or (has_images and alias not in VISION_MODELS):
                 continue
             response = await self.client.post(
                 self.url, json={**payload, "model": alias},

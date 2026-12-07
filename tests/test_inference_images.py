@@ -43,9 +43,12 @@ class ImageInputTest(unittest.TestCase):
 
     def test_alias_before_capacity_and_user_role(self):
         for tier in ALIASES:
-            if tier != TIER:
+            if tier == "qwen4-xslow":
                 with self.subTest(tier=tier), self.assertRaisesRegex(InferenceError, "explicitly selecting"):
                     request([picture()], model=tier)
+            else:
+                parts = [picture()]
+                self.assertEqual(request(parts, model=tier)["messages"][0]["content"], parts)
             self.assertEqual(request([{"type": "text", "text": "hello"}], model=tier)["messages"][0]["content"], "hello")
         for role in ("developer", "assistant", "system"):
             with self.subTest(role=role), self.assertRaisesRegex(InferenceError, "user messages"):
@@ -69,12 +72,16 @@ class ImageInputTest(unittest.TestCase):
 
 
 class ImageCapacityTest(unittest.IsolatedAsyncioTestCase):
-    async def test_image_cannot_overflow_even_if_alias_order_changes(self):
-        api = InferenceAPI(None, "http://router/v1", "test", (TIER, "qwen4-other"))
+    async def test_image_overflow_uses_only_faster_vision_tiers(self):
+        api = InferenceAPI(None, "http://router/v1", "test",
+                           ("qwen4-xslow", "qwen4-slow", "qwen4-other", "qwen4-fast", TIER))
         busy = Mock(status=429)
         api.client = Mock(post=AsyncMock(return_value=busy))
-        with self.assertRaises(InferenceError) as error:
-            await api.upstream(request([picture()]))
-        self.assertEqual(error.exception.status, 429)
-        api.client.post.assert_awaited_once()
-        self.assertEqual(api.client.post.await_args.kwargs["json"]["model"], TIER)
+        tiers = ["qwen4-slow", "qwen4-fast", TIER]
+        for index, tier in enumerate(tiers):
+            api.client.post.reset_mock()
+            with self.subTest(tier=tier), self.assertRaises(InferenceError) as error:
+                await api.upstream(request([picture()], model=tier))
+            self.assertEqual(error.exception.status, 429)
+            tried = [call.kwargs["json"]["model"] for call in api.client.post.await_args_list]
+            self.assertEqual(tried, tiers[index:])
