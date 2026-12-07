@@ -7,6 +7,18 @@ to `POST /chat/completions`. Standard SSE streaming is available with
 `"stream": true`. Pass `"stream_options": {"include_usage": true}` to receive
 the backend's token counts in the stream.
 
+The four Qwen4 aliases default to thinking off. Set `reasoning_effort` to
+`off`, `low`, `high`, or `xhigh`. `none` is an alias for `off`.
+The API also accepts Qwen's `chat_template_kwargs` form. Pass
+`preserve_thinking` (default true) and earlier assistant messages with
+`reasoning_content` to carry reasoning into a later turn. In SSE, collect
+`delta.reasoning_content` and `delta.content` separately. Both consume the
+completion token budget and a short cap can end during reasoning.
+
+Thinking requests default to temperature 1, top-p 0.95 and presence penalty 0.
+With thinking off the defaults are 0.7, 0.8 and 1.5. Both use top-k 20,
+min-p 0 and repetition penalty 1. Explicit sampling values take precedence.
+
 A completed reply costs 1 CC with zero transfer fee. The request history shows
 requested and served tiers, usage, transcripts, and request IDs. Each ID
 corresponds to a `gpu:<id>` ledger reference. Request and reply text is saved automatically and stays in the
@@ -32,6 +44,12 @@ Management app package. Configure Caddy with `site.caddy` using the existing
 loopback WebOS listener. Keep one WebOS process serving this API so startup
 recovery can distinguish abandoned requests. Restart recovery releases
 unfinished holds and settles stored completed replies.
+
+For Strata workers using the fixed two-pass profile, apply
+`strata-two-pass.patch` to the serving frontend before switching the profile
+from `pcc_fixed_two_pass_no_thinking` to `pcc_fixed_two_pass: true`.
+Use `reasoning_effort: "none"` and `loop_direct_t1: false` with the loaded
+two-pass adapter. This keeps two passes active at every effort level.
 
 Run `tests/inference_api.py` against a disposable copy of the PostgreSQL schema
 using `PYTHONPATH=scripts`, `TEST_INFERENCE_SERVICE`, and

@@ -23,6 +23,48 @@ REQUEST_FIELDS = {
     "model", "messages", "n", "stream", "stream_options", "temperature", "top_p",
     "presence_penalty", "frequency_penalty", "max_tokens", "max_completion_tokens", "stop", "seed",
 }
+QWEN_CONTROLS = {"reasoning_effort", "preserve_thinking", "enable_thinking"}
+QWEN_FIELDS = QWEN_CONTROLS | {"chat_template_kwargs", "top_k", "min_p", "repetition_penalty"}
+
+
+def qwen_parameters(body):
+    template = body.get("chat_template_kwargs", {})
+    if not isinstance(template, dict) or template.keys() - QWEN_CONTROLS:
+        raise invalid("Unsupported Qwen chat template options.")
+    controls = dict(template)
+    for key in QWEN_CONTROLS:
+        if key in body:
+            if key in controls and (type(controls[key]) is not type(body[key]) or controls[key] != body[key]):
+                raise invalid(f"Conflicting values for {key}.")
+            controls[key] = body[key]
+    for key in ("enable_thinking", "preserve_thinking"):
+        if key in controls and type(controls[key]) is not bool:
+            raise invalid(f"{key} must be a boolean.")
+    effort = controls.get("reasoning_effort", "high" if controls.get("enable_thinking") else "off")
+    if effort == "none":
+        effort = "off"
+    if effort not in ("off", "low", "high", "xhigh"):
+        raise invalid("reasoning_effort must be off, low, high or xhigh.")
+    enabled = effort != "off"
+    if controls.get("enable_thinking", enabled) != enabled:
+        raise invalid("enable_thinking conflicts with reasoning_effort.")
+    top_k = body.get("top_k", 20)
+    min_p = body.get("min_p", 0.0)
+    repeat = body.get("repetition_penalty", 1.0)
+    if type(top_k) is not int or not 1 <= top_k <= 64:
+        raise invalid("top_k must be an integer from 1 to 64.")
+    if type(min_p) not in (float, int) or not 0 <= min_p <= 1:
+        raise invalid("min_p must be between 0 and 1.")
+    if type(repeat) not in (float, int) or not 0 < repeat < float("inf"):
+        raise invalid("repetition_penalty must be a positive finite number.")
+    return {
+        "chat_template_kwargs": {"reasoning_effort": effort, "enable_thinking": enabled,
+                                 "preserve_thinking": controls.get("preserve_thinking", True)},
+        "temperature": body.get("temperature", 1.0 if enabled else 0.7),
+        "top_p": body.get("top_p", 0.95 if enabled else 0.80),
+        "presence_penalty": body.get("presence_penalty", 0.0 if enabled else 1.5),
+        "top_k": top_k, "min_p": min_p, "repeat_penalty": repeat,
+    }
 
 
 def invalid(message):
@@ -30,19 +72,27 @@ def invalid(message):
 
 
 def normalize(body, aliases):
-    if not isinstance(body, dict) or body.keys() - REQUEST_FIELDS:
+    if not isinstance(body, dict):
         raise invalid("Unsupported chat completion parameters.")
     if not isinstance(body.get("model"), str) or body["model"] not in aliases:
         raise InferenceError(404, "model_not_found", "Unknown model. Use GET /v1/models.")
+    qwen = body["model"].rsplit("-", 1)[0] == "qwen4"
+    if body.keys() - REQUEST_FIELDS - (QWEN_FIELDS if qwen else set()):
+        raise invalid("Unsupported chat completion parameters.")
     messages = body.get("messages")
     if not isinstance(messages, list) or not 1 <= len(messages) <= 4096:
         raise invalid("Supply 1 to 4096 text messages.")
     for message in messages:
-        if (not isinstance(message, dict) or message.keys() != {"role", "content"}
-                or message["role"] not in ("system", "user", "assistant")
-                or not isinstance(message["content"], str) or "\x00" in message["content"]):
+        if not isinstance(message, dict) or message.get("role") not in ("system", "user", "assistant"):
             raise invalid("Each message needs a system, user or assistant role and text content.")
-        message["content"].encode("utf-8")
+        fields = {"content"}
+        if qwen and message["role"] == "assistant" and "reasoning_content" in message:
+            fields.add("reasoning_content")
+        if (message.keys() != fields | {"role"}
+                or any(not isinstance(message[k], str) or "\x00" in message[k] for k in fields)):
+            raise invalid("Invalid text message or assistant reasoning_content.")
+        for field in fields:
+            message[field].encode("utf-8")
     if type(body.get("n", 1)) is not int or body.get("n", 1) != 1:
         raise invalid("Only one completion per request is supported.")
     stream = body.get("stream", False)
@@ -68,7 +118,9 @@ def normalize(body, aliases):
                 not isinstance(stop, str) or not 1 <= len(stop) <= 128 or "\x00" in stop for stop in stops):
             raise invalid("Invalid stop sequence.")
     upstream = {key: value for key, value in body.items()
-                if key not in ("stream_options", "max_completion_tokens")}
+                if key in REQUEST_FIELDS and key not in ("stream_options", "max_completion_tokens")}
+    if qwen:
+        upstream.update(qwen_parameters(body))
     upstream["max_tokens"] = cap
     if stream:
         upstream["stream_options"] = {"include_usage": True}
@@ -187,7 +239,7 @@ class InferenceAPI:
             raise invalid("Invalid Idempotency-Key.")
         messages = upstream["messages"]
         row = await asyncio.to_thread(self.store.admit, key, upstream["model"], messages,
-                                      sum(len(m["content"]) for m in messages),
+                                      sum(len(m["content"]) + len(m.get("reasoning_content", "")) for m in messages),
                                       retries[0] if retries else None,
                                       hashlib.sha256(canonical).digest())
         if row["status"] == "insufficient_cc":
@@ -226,8 +278,13 @@ class InferenceAPI:
         base = {name: result[name] for name in ("id", "created", "model")}
         base["object"] = "chat.completion.chunk"
         choice = result["choices"][0]
+        message = dict(choice["message"])
+        reasoning = message.pop("reasoning_content", None)
+        if reasoning:
+            await stream.write(sse({**base, "choices": [{"index": 0, "delta": {
+                "role": "assistant", "reasoning_content": reasoning}, "finish_reason": None}]}))
         await stream.write(sse({**base, "choices": [{"index": 0,
-            "delta": choice["message"], "finish_reason": None}]}))
+            "delta": message, "finish_reason": None}]}))
         await stream.write(sse({**base, "choices": [{"index": 0,
             "delta": {}, "finish_reason": choice["finish_reason"]}]}))
         if include_usage and "usage" in result:
@@ -260,12 +317,20 @@ class InferenceAPI:
                     result["model"] = served
                 choice = result["choices"][0]
                 message = choice["message"]
+                reasoning = message.get("reasoning_content")
+                if reasoning is None:
+                    reasoning = ""
+                if not isinstance(reasoning, str) or "\x00" in reasoning:
+                    raise backend_error()
+                if reasoning and message.get("content") is None:
+                    message["content"] = ""
                 content = message["content"]
                 if (len(result["choices"]) != 1 or message["role"] != "assistant"
                         or not isinstance(content, str) or "\x00" in content or not choice["finish_reason"]):
                     raise backend_error()
                 content.encode("utf-8")
-            persistence = asyncio.create_task(asyncio.to_thread(self.persist, row, result, len(content)))
+                reasoning.encode("utf-8")
+            persistence = asyncio.create_task(asyncio.to_thread(self.persist, row, result, len(content) + len(reasoning)))
             self.pending.add(persistence)
             persistence.add_done_callback(self.pending.discard)
             completed = True
@@ -328,7 +393,7 @@ class InferenceAPI:
 
     @staticmethod
     async def read_stream(reply, downstream, model, include_usage):
-        parts = []
+        parts = {"content": [], "reasoning_content": []}
         finish = None
         stats = None
         size = 0
@@ -343,7 +408,10 @@ class InferenceAPI:
             if data == b"[DONE]":
                 if finish is None or not base:
                     raise backend_error()
-                final = {"message": {"role": "assistant", "content": "".join(parts)},
+                message = {"role": "assistant", "content": "".join(parts["content"])}
+                if parts["reasoning_content"]:
+                    message["reasoning_content"] = "".join(parts["reasoning_content"])
+                final = {"message": message,
                          "finish_reason": finish, "index": 0}
                 result = {**base, "object": "chat.completion", "choices": [final]}
                 if stats is not None:
@@ -360,11 +428,13 @@ class InferenceAPI:
                 raise backend_error()
             if choices:
                 choice = choices[0]
-                part = (choice.get("delta") or {}).get("content")
-                if part is not None:
-                    if not isinstance(part, str):
-                        raise backend_error()
-                    parts.append(part)
+                delta = choice.get("delta") or {}
+                for field, chunks in parts.items():
+                    part = delta.get(field)
+                    if part is not None:
+                        if not isinstance(part, str):
+                            raise backend_error()
+                        chunks.append(part)
                 finish = choice.get("finish_reason") or finish
             if isinstance(event.get("usage"), dict):
                 stats = event["usage"]

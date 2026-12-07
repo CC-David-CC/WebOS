@@ -7,11 +7,39 @@ import os
 from aiohttp import web
 from aiohttp.test_utils import TestClient, TestServer
 
-from webos_inference import InferenceAPI, sse
+from webos_inference import InferenceAPI, normalize, sse
 from webos_inference.store import InferenceError, Store
 
 
 async def test():
+    alias = "qwen4-slow"
+    base_request = {"model": alias, "messages": [{"role": "user", "content": "hi"}]}
+    for effort in ("off", "none", "low", "high", "xhigh"):
+        for controls in ({"reasoning_effort": effort}, {"chat_template_kwargs": {"reasoning_effort": effort}}):
+            payload, _ = normalize({**base_request, **controls}, (alias,))
+            enabled = effort not in ("off", "none")
+            assert payload["chat_template_kwargs"] == {
+                "preserve_thinking": True, "enable_thinking": enabled, "reasoning_effort": effort if enabled else "off"}
+            assert (payload["temperature"], payload["top_p"], payload["presence_penalty"]) == (
+                (1.0, .95, 0.0) if enabled else (.7, .8, 1.5))
+            assert (payload["top_k"], payload["min_p"], payload["repeat_penalty"]) == (20, 0, 1)
+    assert normalize(base_request, (alias,))[0]["chat_template_kwargs"]["reasoning_effort"] == "off"
+    history = [*base_request["messages"], {"role": "assistant", "content": "one", "reasoning_content": "old"},
+               {"role": "user", "content": "again"}, {"role": "assistant", "content": "two", "reasoning_content": "new"}]
+    for keep in (True, False):
+        payload, _ = normalize({**base_request, "messages": history, "preserve_thinking": keep}, (alias,))
+        assert payload["chat_template_kwargs"]["preserve_thinking"] == keep
+        assert payload["messages"][1]["reasoning_content"] == "old"
+        assert payload["messages"][3]["reasoning_content"] == "new"
+        assert history[1]["reasoning_content"] == "old"
+    for controls in ({"reasoning_effort": "medium"}, {"reasoning_effort": "high", "enable_thinking": False},
+                     {"preserve_thinking": 1}, {"chat_template_kwargs": {"foo": True}}, {"top_k": False}):
+        try:
+            normalize({**base_request, **controls}, (alias,))
+        except InferenceError as error:
+            assert error.status == 400
+        else:
+            raise AssertionError(controls)
     funded, unfunded = os.environ["TEST_INFERENCE_ACCOUNTS"].split(",")
     store = Store(os.environ["TEST_INFERENCE_SERVICE"])
     nonce = "Bearer rehearsal-router-credential"
@@ -31,6 +59,8 @@ async def test():
             raise web.HTTPServiceUnavailable()
         base = {"id": "test", "created": 0, "model": payload["model"]}
         message = {"role": "assistant", "content": "completed response"}
+        if command == "stream":
+            message["reasoning_content"] = "test reasoning"
         stats = {"prompt_tokens": 2, "completion_tokens": 3, "total_tokens": 5}
         if not payload.get("stream"):
             return web.json_response({**base, "choices": [{"message": message, "finish_reason": "stop"}]})
@@ -93,9 +123,10 @@ async def test():
             result = await send("stream", "stream", stream=True, stream_options={"include_usage": True})
             stream_id = result.headers["X-Request-ID"]
             wire = await result.text()
-            assert "prompt_tokens" in wire and "[DONE]" in wire
+            assert "prompt_tokens" in wire and "[DONE]" in wire and "test reasoning" in wire
             result = await send("stream", "stream", stream=True, stream_options={"include_usage": True})
-            assert result.headers["X-Request-ID"] == stream_id and "[DONE]" in await result.text()
+            replay = await result.text()
+            assert result.headers["X-Request-ID"] == stream_id and "[DONE]" in replay and "test reasoning" in replay
 
             result = await send("disconnect", "disconnect", stream=True)
             await started.wait()
@@ -115,7 +146,7 @@ async def test():
             assert rows[first]["input_tokens"] is None
             assert (rows[stream_id]["input_tokens"], rows[stream_id]["output_tokens"]) == (2, 3)
             assert rows[stream_id]["input_messages"] == 1 and rows[stream_id]["output_messages"] == 1
-            assert rows[stream_id]["input_chars"] == 6 and rows[stream_id]["output_chars"] == 18
+            assert rows[stream_id]["input_chars"] == 6 and rows[stream_id]["output_chars"] == 32
             assert sum(r["cc"] for r in rows.values()) == 3
             assert store.manage(funded, "get-transcript", {"id": first})["messages"][0]["content"] == "prompt"
             try:

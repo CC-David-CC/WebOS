@@ -1,0 +1,36 @@
+--- a/terminal/serve/server.py
++++ b/terminal/serve/server.py
+@@ -4608,6 +4608,7 @@
+         # Opt-in (--loop-direct-t1 / "loop_direct_t1": true): when a looped adapter (--loop-passes N >= 2) is loaded,
+         # automatically route non-thinking requests (enable_thinking=false) to stock single-pass (loop_passes=1)
+         # unless the request explicitly sets loop_passes.
++        self.pcc_fixed_two_pass = False
+         self.pcc_fixed_two_pass_no_thinking = False
+         self.loop_direct_t1 = False
+         self.conv_log = ConvCacheLog()                  # #596: the parked conversations, from the engine's log
+@@ -6434,7 +6435,7 @@
+              declared_only=False, deferred=False) -> Iterator[tuple[str, object]]:
+         """Yields ("event", Event) as text arrives, then ("done", {"finish": .., "completion_tokens": ..}).
+         `force` (forced_call): the opening of the call the reply must make - see prepare()."""
+-        if self.pcc_fixed_two_pass_no_thinking:
++        if self.pcc_fixed_two_pass:
+             sampling = {**(sampling or {}), "loop_passes": 2}
+         req_explicit_loop_passes = isinstance(sampling, dict) and sampling.get("loop_passes") is not None
+         # the model card's sampling for this thinking state, then the config's block, then the Chat settings shared with
+@@ -10405,6 +10406,7 @@
+     svc.repeat_stop_tokens = rs
+     svc.effort_end = bool(effort_end)                   # #458: "effort_position": "end" with an engine that has it
+     svc.pcc_fixed_two_pass_no_thinking = cfg.get("pcc_fixed_two_pass_no_thinking") is True
++    svc.pcc_fixed_two_pass = svc.pcc_fixed_two_pass_no_thinking or cfg.get("pcc_fixed_two_pass") is True
+     cfg_direct_t1 = cfg.get("loop_direct_t1")
+     if cfg_direct_t1 is not None and not isinstance(cfg_direct_t1, bool):
+         raise SystemExit(f'[strata] config "loop_direct_t1" must be true or false, not {cfg_direct_t1!r}')
+--- a/terminal/serve/frontend.py
++++ b/terminal/serve/frontend.py
+@@ -792,2 +792,6 @@
+         kwargs = dict(_OFF_KWARGS)
++    if _FAMILY == "qwen4" and "preserve_thinking" in ctk:
++        if type(ctk["preserve_thinking"]) is not bool:
++            raise ValueError("preserve_thinking must be a boolean")
++        kwargs["preserve_thinking"] = ctk["preserve_thinking"]
+     return _env_to_user(_late_system_to_user(messages)), tools, kwargs
