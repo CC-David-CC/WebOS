@@ -24,6 +24,10 @@ The API also accepts Qwen's `chat_template_kwargs` form. Pass
 `delta.reasoning_content` and `delta.content` separately. Both consume the
 completion token budget and a short cap can end during reasoning.
 
+Omit both output-limit fields to let the worker generate until it finishes or
+uses the available context. To cap an individual reply, send either
+`max_tokens` or `max_completion_tokens` with a value from 1 to 32,768.
+
 Thinking requests default to temperature 1, top-p 0.95 and presence penalty 0.
 With thinking off the defaults are 0.7, 0.8 and 1.5. Both use top-k 20,
 min-p 0 and repetition penalty 1. Explicit sampling values take precedence.

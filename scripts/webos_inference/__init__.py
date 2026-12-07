@@ -93,9 +93,9 @@ def normalize(body, aliases):
             raise invalid(f"Invalid {name}.")
     if "max_tokens" in body and "max_completion_tokens" in body:
         raise invalid("Specify one output token limit.")
-    cap = body.get("max_completion_tokens", body.get("max_tokens", 4096))
-    if type(cap) is not int or not 1 <= cap <= MAX_OUTPUT:
-        raise invalid(f"Output token limit must be between 1 and {MAX_OUTPUT}.")
+    for key in ("max_tokens", "max_completion_tokens"):
+        if key in body and (type(body[key]) is not int or not 1 <= body[key] <= MAX_OUTPUT):
+            raise invalid(f"Output token limit must be between 1 and {MAX_OUTPUT}.")
     if "seed" in body and (type(body["seed"]) is not int or not -(2**31) <= body["seed"] < 2**31):
         raise invalid("Invalid seed.")
     if "stop" in body:
@@ -108,7 +108,8 @@ def normalize(body, aliases):
     if qwen:
         upstream.update(qwen_parameters(body))
     upstream["messages"] = messages
-    upstream["max_tokens"] = cap
+    if "max_completion_tokens" in body:
+        upstream["max_tokens"] = body["max_completion_tokens"]
     if stream:
         upstream["stream_options"] = {"include_usage": True}
     return upstream, options.get("include_usage", False)
