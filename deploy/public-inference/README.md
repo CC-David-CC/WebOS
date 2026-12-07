@@ -21,8 +21,8 @@ rejection allows a retry with the same key.
 
 ## Service configuration
 
-Apply `scripts/webos_inference/schema.sql` and `grants.psql` to the ledger
-database with the dedicated application role. Set `WEBOS_INFERENCE_PGSERVICE`
+Apply `schema.sql`, `002_retry_capacity.sql`, and `grants.psql` from
+`scripts/webos_inference/` to the ledger database with the dedicated application role. Set `WEBOS_INFERENCE_PGSERVICE`
 to its libpq service name. Set `WEBOS_INFERENCE_UPSTREAM` to the private
 LiteLLM base URL including `/v1`. Load a separate router bearer credential as
 `inference-router-key` using systemd credentials.

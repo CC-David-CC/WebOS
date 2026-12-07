@@ -83,12 +83,14 @@ class Store:
             if retry_key:
                 previous = db.execute("""
                     SELECT id, status, response, fingerprint FROM request WHERE key_id=%s AND retry_key=%s
+                    ORDER BY (status <> 'tier_busy') DESC, started_at DESC LIMIT 1
                     """, (key["id"], retry_key)).fetchone()
                 if previous:
                     if not hmac.compare_digest(previous["fingerprint"], fingerprint):
                         raise InferenceError(409, "idempotency_conflict", "This retry key was used for a different request.")
-                    previous["replay"] = True
-                    return previous
+                    if previous["status"] != "tier_busy":
+                        previous["replay"] = True
+                        return previous
             active = db.execute("SELECT count(*) AS n FROM request WHERE owner=%s AND status IN ('running','generated')",
                                 (row["owner"],)).fetchone()["n"]
             if active >= ACCOUNT_CONCURRENCY:
@@ -134,10 +136,7 @@ class Store:
             db.execute("UPDATE request SET status='completed', cc=1 WHERE id=%s", (row["id"],))
         elif current["status"] == "running" and status != "completed":
             self.charge(db, "release", row)
-            db.execute("""
-                UPDATE request SET status=%s, retry_key=CASE WHEN %s='tier_busy' THEN NULL ELSE retry_key END
-                WHERE id=%s
-                """, (status, status, row["id"]))
+            db.execute("UPDATE request SET status=%s WHERE id=%s", (status, row["id"]))
 
     def recover(self, *, startup=False):
         with self.transaction() as db:

@@ -83,8 +83,10 @@ async def test():
             assert (await send("different", "json")).status == 409
             assert (await send("multiple", n=2)).status == 400
             assert (await send("down")).status == 503
-            busy = await send("busy")
+            busy = await send("busy", "wait")
             assert busy.status == 429 and busy.headers["Retry-After"]
+            assert (await send("busy", "wait")).status == 429
+            assert (await send("different", "wait")).status == 409
 
             upgrade = await send("upgrade", "upgrade")
             assert upgrade.status == 200 and (await upgrade.json())["model"] == "example-b"
