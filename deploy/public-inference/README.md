@@ -31,6 +31,11 @@ returns 429 and releases the hold. Use `Idempotency-Key` to retry an ambiguous
 request safely. Completed requests replay from retained history. A capacity
 rejection allows a retry with the same key.
 
+Select `qwen4-xslow` to use the shared pool of three Tesla P4 GPU workers
+and seven CPU workers. Public API and LAN fleet clients use the same model
+name. The router chooses an available deployment, and each P4 handles one
+request at a time.
+
 ## Service configuration
 
 Apply `schema.sql`, `002_retry_capacity.sql`, and `grants.psql` from
