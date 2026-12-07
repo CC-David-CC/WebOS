@@ -414,7 +414,7 @@ for (const id of ['account-management', 'ledger', 'image-studio', 'gpu-text', 't
   if (flags[option] !== 'enabled') throw Error('Use ' + option + ' enabled');
   const files = [];
   const inputs = [['app.mjs', 'index.mjs'], ['style.css', 'style.css']];
-  if (id === 'account-management') inputs.push(['businesses.mjs', 'businesses.mjs']);
+  if (id === 'account-management') inputs.push(['businesses.mjs', 'businesses.mjs'], ['api-keys.mjs', 'api-keys.mjs']);
   if (id === 'ledger') inputs.push(['organizations.mjs', 'organizations.mjs']);
   for (const [input, name] of inputs) {
     const source = 'apps/' + id + '/' + input;

@@ -1,0 +1,365 @@
+"""WebOS account API and its OpenAI-compatible inference routes."""
+
+import asyncio
+import hashlib
+import json
+import os
+import re
+from functools import wraps
+from pathlib import Path
+
+from aiohttp import ClientError, ClientSession, ClientTimeout, DummyCookieJar, web
+
+from .store import InferenceError, Store, unavailable
+
+
+BODY_BYTES = 8 * 1024 * 1024
+REPLY_BYTES = 16 * 1024 * 1024
+MAX_OUTPUT = 32768
+MODEL = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,79}")
+RETRY = re.compile(r"[!-~]{1,128}")
+ALIASES = "qwen4-xslow,qwen4-slow,qwen4-fast,qwen4-xfast"
+REQUEST_FIELDS = {
+    "model", "messages", "n", "stream", "stream_options", "temperature", "top_p",
+    "presence_penalty", "frequency_penalty", "max_tokens", "max_completion_tokens", "stop", "seed",
+}
+
+
+def invalid(message):
+    return InferenceError(400, "invalid_request", message)
+
+
+def normalize(body, aliases):
+    if not isinstance(body, dict) or body.keys() - REQUEST_FIELDS:
+        raise invalid("Unsupported chat completion parameters.")
+    if not isinstance(body.get("model"), str) or body["model"] not in aliases:
+        raise InferenceError(404, "model_not_found", "Unknown model. Use GET /v1/models.")
+    messages = body.get("messages")
+    if not isinstance(messages, list) or not 1 <= len(messages) <= 4096:
+        raise invalid("Supply 1 to 4096 text messages.")
+    for message in messages:
+        if (not isinstance(message, dict) or message.keys() != {"role", "content"}
+                or message["role"] not in ("system", "user", "assistant")
+                or not isinstance(message["content"], str) or "\x00" in message["content"]):
+            raise invalid("Each message needs a system, user or assistant role and text content.")
+        message["content"].encode("utf-8")
+    if type(body.get("n", 1)) is not int or body.get("n", 1) != 1:
+        raise invalid("Only one completion per request is supported.")
+    stream = body.get("stream", False)
+    options = body.get("stream_options", {})
+    if (type(stream) is not bool or not isinstance(options, dict)
+            or options.keys() - {"include_usage"} or type(options.get("include_usage", False)) is not bool
+            or ("stream_options" in body and not stream)):
+        raise invalid("Invalid stream options.")
+    for name, low, high in (("temperature", 0, 2), ("top_p", 0, 1), ("presence_penalty", -2, 2),
+                            ("frequency_penalty", -2, 2)):
+        if name in body and (type(body[name]) not in (float, int) or not low <= body[name] <= high):
+            raise invalid(f"Invalid {name}.")
+    if "max_tokens" in body and "max_completion_tokens" in body:
+        raise invalid("Specify one output token limit.")
+    cap = body.get("max_completion_tokens", body.get("max_tokens", 4096))
+    if type(cap) is not int or not 1 <= cap <= MAX_OUTPUT:
+        raise invalid(f"Output token limit must be between 1 and {MAX_OUTPUT}.")
+    if "seed" in body and (type(body["seed"]) is not int or not -(2**31) <= body["seed"] < 2**31):
+        raise invalid("Invalid seed.")
+    if "stop" in body:
+        stops = [body["stop"]] if isinstance(body["stop"], str) else body["stop"]
+        if not isinstance(stops, list) or not 1 <= len(stops) <= 4 or any(
+                not isinstance(stop, str) or not 1 <= len(stop) <= 128 or "\x00" in stop for stop in stops):
+            raise invalid("Invalid stop sequence.")
+    upstream = {key: value for key, value in body.items()
+                if key not in ("stream_options", "max_completion_tokens")}
+    upstream["max_tokens"] = cap
+    if stream:
+        upstream["stream_options"] = {"include_usage": True}
+    return upstream, options.get("include_usage", False)
+
+
+def usage(response):
+    data = response.get("usage")
+    if not isinstance(data, dict):
+        return None, None
+
+    def count(name):
+        value = data.get(name)
+        return value if type(value) is int and 0 <= value < 2**31 else None
+
+    return count("prompt_tokens"), count("completion_tokens")
+
+
+def backend_error():
+    return InferenceError(503, "worker_unavailable", "The requested inference worker is unavailable.")
+
+
+def sse(data):
+    return b"data: " + json.dumps(data, ensure_ascii=True, separators=(",", ":")).encode() + b"\n\n"
+
+
+def error_body(error):
+    return {"error": {"message": str(error), "type": error.code, "code": error.code}}
+
+
+def api_error(handler):
+    @wraps(handler)
+    async def handle(self, request):
+        try:
+            return await handler(self, request)
+        except InferenceError as error:
+            headers = {"Cache-Control": "no-store"}
+            if error.status == 429:
+                headers["Retry-After"] = "2"
+            if error.status == 401:
+                headers["WWW-Authenticate"] = "Bearer"
+            return web.json_response(error_body(error), status=error.status, headers=headers)
+
+    return handle
+
+
+class InferenceAPI:
+    def __init__(self, store, url, credential, aliases):
+        if not aliases or any(not MODEL.fullmatch(x) for x in aliases) or len(set(aliases)) != len(aliases):
+            raise ValueError("Invalid public inference model aliases")
+        if not credential or any(c.isspace() for c in credential):
+            raise ValueError("Invalid private inference credential")
+        self.store = store
+        self.url = url.rstrip("/") + "/chat/completions"
+        self.credential = credential
+        self.aliases = aliases
+        self.pending = set()
+
+    @classmethod
+    def configured(cls, store):
+        directory = Path(os.environ["CREDENTIALS_DIRECTORY"])
+        return cls(store, os.environ["WEBOS_INFERENCE_UPSTREAM"],
+                   (directory / "inference-router-key").read_text().strip(),
+                   tuple(os.environ.get("WEBOS_INFERENCE_MODELS", ALIASES).split(",")))
+
+    async def lifecycle(self, app):
+        while await asyncio.to_thread(self.store.recover, startup=True):
+            pass
+        async with ClientSession(timeout=ClientTimeout(total=900, connect=5, sock_read=300),
+                                 cookie_jar=DummyCookieJar(), read_bufsize=256 * 1024) as self.client:
+            reconciliation = asyncio.create_task(self.reconcile())
+            try:
+                yield
+            finally:
+                reconciliation.cancel()
+                await asyncio.gather(reconciliation, *tuple(self.pending), return_exceptions=True)
+
+    async def reconcile(self):
+        while True:
+            await asyncio.sleep(15)
+            try:
+                await asyncio.to_thread(self.store.recover)
+            except InferenceError:
+                continue
+
+    async def key(self, request):
+        headers = request.headers.getall("Authorization", [])
+        token = headers[0][7:] if len(headers) == 1 and headers[0][:7].lower() == "bearer " else ""
+        return await asyncio.to_thread(self.store.authenticate, token)
+
+    @api_error
+    async def models(self, request):
+        await self.key(request)
+        return web.json_response({"object": "list", "data": [
+            {"id": alias, "object": "model", "created": 0, "owned_by": "webos"} for alias in self.aliases
+        ]}, headers={"Cache-Control": "no-store"})
+
+    @api_error
+    async def chat(self, request):
+        key = await self.key(request)
+        if request.content_type != "application/json" or request.headers.get("Content-Encoding"):
+            raise invalid("Provide an uncompressed JSON request.")
+        raw = bytearray()
+        async for part in request.content.iter_chunked(65536):
+            raw.extend(part)
+            if len(raw) > BODY_BYTES:
+                raise InferenceError(413, "request_too_large", "The JSON body exceeds 8 MiB.")
+        try:
+            body = json.loads(raw.decode("utf-8"))
+            upstream, include_usage = normalize(body, self.aliases)
+            canonical = json.dumps(body, sort_keys=True, ensure_ascii=False, allow_nan=False).encode()
+        except (ValueError, RecursionError):
+            raise invalid("Invalid JSON chat completion.") from None
+        retries = request.headers.getall("Idempotency-Key", [])
+        if retries and (len(retries) != 1 or not RETRY.fullmatch(retries[0])):
+            raise invalid("Invalid Idempotency-Key.")
+        messages = upstream["messages"]
+        row = await asyncio.to_thread(self.store.admit, key, upstream["model"], messages,
+                                      sum(len(m["content"]) for m in messages),
+                                      retries[0] if retries else None,
+                                      hashlib.sha256(canonical).digest())
+        if row["status"] == "insufficient_cc":
+            raise InferenceError(402, "insufficient_cc", "A completion requires 1 CC.")
+        if row["replay"]:
+            return await self.replay(request, row, upstream.get("stream"), include_usage)
+        task = asyncio.create_task(self.generate(request, row, upstream, include_usage))
+        self.pending.add(task)
+        task.add_done_callback(self.pending.discard)
+        return await asyncio.shield(task)
+
+    @staticmethod
+    def headers(row):
+        return {"X-Request-ID": str(row["id"]), "Cache-Control": "no-store"}
+
+    async def replay(self, request, row, streaming, include_usage):
+        if row["status"] != "completed":
+            raise InferenceError(409, "request_" + row["status"], "This request ID has already been accepted.")
+        result = row["response"]
+        if result is None:
+            raise InferenceError(410, "transcript_deleted", "The saved response was deleted.")
+        if not streaming:
+            return web.json_response(result, headers=self.headers(row))
+        stream = web.StreamResponse(headers={**self.headers(row), "Content-Type": "text/event-stream"})
+        await stream.prepare(request)
+        base = {name: result[name] for name in ("id", "created", "model")}
+        base["object"] = "chat.completion.chunk"
+        choice = result["choices"][0]
+        await stream.write(sse({**base, "choices": [{"index": 0,
+            "delta": choice["message"], "finish_reason": None}]}))
+        await stream.write(sse({**base, "choices": [{"index": 0,
+            "delta": {}, "finish_reason": choice["finish_reason"]}]}))
+        if include_usage and "usage" in result:
+            await stream.write(sse({**base, "choices": [], "usage": result["usage"]}))
+        await stream.write(b"data: [DONE]\n\n")
+        return stream
+
+    async def generate(self, request, row, payload, include_usage):
+        downstream = None
+        completed = False
+        try:
+            reply, served = await self.upstream(payload)
+            async with reply:
+                if payload.get("stream"):
+                    if reply.content_type != "text/event-stream":
+                        raise backend_error()
+                    downstream = web.StreamResponse(headers={
+                        **self.headers(row), "Content-Type": "text/event-stream"})
+                    await downstream.prepare(request)
+                    result = await self.read_stream(reply, downstream, served, include_usage)
+                else:
+                    raw = bytearray()
+                    async for part in reply.content.iter_chunked(65536):
+                        if request.transport is None or request.transport.is_closing():
+                            raise ConnectionResetError()
+                        raw.extend(part)
+                        if len(raw) > REPLY_BYTES:
+                            raise backend_error()
+                    result = json.loads(raw)
+                    result["model"] = served
+                choice = result["choices"][0]
+                message = choice["message"]
+                content = message["content"]
+                if (len(result["choices"]) != 1 or message["role"] != "assistant"
+                        or not isinstance(content, str) or "\x00" in content or not choice["finish_reason"]):
+                    raise backend_error()
+                content.encode("utf-8")
+            await asyncio.to_thread(self.store.save_reply, row, result, len(content), usage(result))
+            completed = True
+            await asyncio.to_thread(self.store.finish, row, "completed")
+            if downstream:
+                await downstream.write(b"data: [DONE]\n\n")
+                return downstream
+            return web.json_response(result, headers=self.headers(row))
+        except (ConnectionResetError, asyncio.CancelledError):
+            if not completed:
+                await asyncio.to_thread(self.store.finish, row, "cancelled")
+            if downstream:
+                return downstream
+            raise
+        except (InferenceError, ClientError, TimeoutError, ValueError, TypeError, KeyError, IndexError) as exc:
+            error = exc if isinstance(exc, InferenceError) else backend_error()
+            if not completed:
+                try:
+                    await asyncio.to_thread(self.store.finish, row, "tier_busy" if error.status == 429 else "failed")
+                except InferenceError:
+                    error = unavailable()
+            if downstream:
+                await downstream.write(sse(error_body(error)))
+                return downstream
+            headers = self.headers(row)
+            if error.status == 429:
+                headers["Retry-After"] = "2"
+            return web.json_response(error_body(error), status=error.status, headers=headers)
+
+    async def upstream(self, payload):
+        requested = payload["model"]
+        # Higher tiers are configured in ascending order. Limit upward routing
+        # to aliases in the same model family when additional families are added.
+        family = requested.rsplit("-", 1)[0]
+        for alias in self.aliases[self.aliases.index(requested):]:
+            if alias.rsplit("-", 1)[0] != family:
+                continue
+            response = await self.client.post(
+                self.url, json={**payload, "model": alias},
+                headers={"Authorization": "Bearer " + self.credential}, allow_redirects=False,
+            )
+            if response.status == 200:
+                return response, alias
+            status = response.status
+            response.close()
+            if status == 429:
+                continue
+            if status in (400, 413, 422):
+                raise invalid("The model rejected the input or output limits.")
+            raise backend_error()
+        raise InferenceError(429, "tier_busy", "The requested model tier and all faster tiers are busy.")
+
+    @staticmethod
+    async def read_stream(reply, downstream, model, include_usage):
+        parts = []
+        finish = None
+        stats = None
+        size = 0
+        base = {}
+        async for line in reply.content:
+            size += len(line)
+            if size > REPLY_BYTES:
+                raise backend_error()
+            if not line.startswith(b"data:"):
+                continue
+            data = line[5:].strip()
+            if data == b"[DONE]":
+                if finish is None or not base:
+                    raise backend_error()
+                final = {"message": {"role": "assistant", "content": "".join(parts)},
+                         "finish_reason": finish, "index": 0}
+                result = {**base, "object": "chat.completion", "choices": [final]}
+                if stats is not None:
+                    result["usage"] = stats
+                return result
+            event = json.loads(data)
+            if "error" in event:
+                raise backend_error()
+            event["model"] = model
+            if not base:
+                base = {name: event[name] for name in ("id", "created", "model")}
+            choices = event.get("choices", [])
+            if len(choices) > 1:
+                raise backend_error()
+            if choices:
+                choice = choices[0]
+                part = (choice.get("delta") or {}).get("content")
+                if part is not None:
+                    if not isinstance(part, str):
+                        raise backend_error()
+                    parts.append(part)
+                finish = choice.get("finish_reason") or finish
+            if isinstance(event.get("usage"), dict):
+                stats = event["usage"]
+            if not include_usage:
+                event.pop("usage", None)
+            if choices or include_usage:
+                await downstream.write(sse(event))
+        raise backend_error()
+
+    def register(self, app):
+        app.cleanup_ctx.append(self.lifecycle)
+        app.router.add_get("/v1/models", self.models, allow_head=False)
+        app.router.add_post("/v1/chat/completions", self.chat)
+
+
+def configured():
+    service = os.environ.get("WEBOS_INFERENCE_PGSERVICE")
+    return InferenceAPI.configured(Store(service)) if service else None

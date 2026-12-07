@@ -1,0 +1,8 @@
+-- Pass the dedicated API login as `-v role=NAME` after applying schema.sql.
+BEGIN;
+GRANT CONNECT ON DATABASE :"DBNAME" TO :"role";
+GRANT USAGE ON SCHEMA webos_inference, webos_identity, webos_ledger TO :"role";
+GRANT SELECT, INSERT, UPDATE ON webos_inference.api_key, webos_inference.request TO :"role";
+GRANT SELECT (subject, disabled) ON webos_identity.account TO :"role";
+GRANT EXECUTE ON FUNCTION webos_ledger.compute_charge(text,uuid,text,bigint,text) TO :"role";
+COMMIT;

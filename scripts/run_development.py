@@ -12,6 +12,7 @@ import re
 import signal
 import socket
 import stat
+import time
 import subprocess
 import sys
 from importlib.util import module_from_spec, spec_from_file_location
@@ -21,6 +22,8 @@ from aiohttp import web
 from app_previews import ACTIVATE, AppPreviews, configured_apps
 from signed_postings import SignedPostings
 from webos_weather import install as install_weather
+from webos_inference import configured as configured_inference
+from webos_inference.store import InferenceError
 from webos_accounts import AccountsService, Config
 from webos_accounts.file_authority import FileAuthority
 from webos_storage import UserStore, DEFAULT_ACCOUNT_FOLDERS, FileGateway, initialize_ledger, initialize_transfers
@@ -155,7 +158,7 @@ def renewal_status(timer):
     return {'scheduleState': state, 'nextRun': next_run, 'lastRun': last_run}
 
 
-def compute_gateway_type(directory, monitor, chat=None, mail=None, management=None, mail_control=None, ledger=None, contracts=None, property_maintenance=None, *, moodle=None, ai_chat=None, accounting=None, records=None, surveys=None, wiki=None, assets=None, hiring=None, shifts=None, fleet=None, crm=None, helpdesk=None, legal=None, time_tracking=None, invoicing=None, expenses=None, childcare=None, field_service=None, turnover=None, earthcraft=None, town_clerk=None, cap_table=None, point_of_sale=None, inventory=None, posting_delivery=None, accounts=None, previews=None, branch_workspace=None, compute_queue_service=None):
+def compute_gateway_type(directory, monitor, chat=None, mail=None, management=None, mail_control=None, ledger=None, contracts=None, property_maintenance=None, *, moodle=None, ai_chat=None, accounting=None, records=None, surveys=None, wiki=None, assets=None, hiring=None, shifts=None, fleet=None, crm=None, helpdesk=None, legal=None, time_tracking=None, invoicing=None, expenses=None, childcare=None, field_service=None, turnover=None, earthcraft=None, town_clerk=None, cap_table=None, point_of_sale=None, inventory=None, posting_delivery=None, accounts=None, previews=None, branch_workspace=None, compute_queue_service=None, inference=None):
     render_enabled = bool(os.environ.get('WEBOS_IMAGE_RENDER_COMMAND'))
     text_enabled = bool(os.environ.get('WEBOS_TEXT_RENDER_COMMAND'))
     monitor_enabled = os.environ.get('WEBOS_GPU_MONITOR') == '1'
@@ -305,6 +308,19 @@ def compute_gateway_type(directory, monitor, chat=None, mail=None, management=No
                     if getattr(exc, 'status', None) == 422:
                         raise web.HTTPUnprocessableEntity(text=str(exc)) from None
                     raise web.HTTPForbidden(text=str(exc)) from None
+            if resource == 'api-inference' and inference is not None:
+                from webos_accounts.directory import registered_directory
+                if principal.kind != 'registered' or principal.deadline <= time.time():
+                    raise web.HTTPForbidden(text='Sign in to manage API access.')
+                with registered_directory(accounts) as users:
+                    if not users.active_session(principal.sub, principal.sid):
+                        raise web.HTTPForbidden(text='This WebOS session has ended.')
+                    try:
+                        return inference.store.manage(principal.sub, request.get('operation'), request)
+                    except InferenceError as exc:
+                        error = {400: web.HTTPBadRequest, 404: web.HTTPNotFound, 429: web.HTTPTooManyRequests,
+                                 503: web.HTTPServiceUnavailable}[exc.status]
+                        raise error(text=str(exc)) from None
             if resource == 'account-management' and management is not None:
                 from webos_accounts.management import ManagementError
                 try:
@@ -886,14 +902,17 @@ async def create_application(public_root, private_root, origin, *, account_trans
             from moodle_bridge import MoodleBridge
             moodle = MoodleBridge(accounts, store,
                                   Path(os.environ['CREDENTIALS_DIRECTORY']) / 'moodle-bridge-key')
+        inference = configured_inference()
         gateway_type = compute_gateway_type(private_root, monitor, chat, mail, management, mail_control,
-                                            ledger, contracts, property_maintenance, moodle=moodle, ai_chat=ai_chat, accounting=accounting, records=records, surveys=surveys, wiki=wiki, assets=assets, hiring=hiring, shifts=shifts, fleet=fleet, crm=crm, helpdesk=helpdesk, legal=legal, time_tracking=time_tracking, invoicing=invoicing, expenses=expenses, childcare=childcare, field_service=field_service, turnover=turnover, earthcraft=earthcraft, town_clerk=town_clerk, cap_table=cap_table, point_of_sale=point_of_sale, inventory=inventory, posting_delivery=posting_delivery, accounts=accounts, previews=previews, branch_workspace=branch_workspace, compute_queue_service=postgres_compute_queue_service)
+                                            ledger, contracts, property_maintenance, moodle=moodle, ai_chat=ai_chat, accounting=accounting, records=records, surveys=surveys, wiki=wiki, assets=assets, hiring=hiring, shifts=shifts, fleet=fleet, crm=crm, helpdesk=helpdesk, legal=legal, time_tracking=time_tracking, invoicing=invoicing, expenses=expenses, childcare=childcare, field_service=field_service, turnover=turnover, earthcraft=earthcraft, town_clerk=town_clerk, cap_table=cap_table, point_of_sale=point_of_sale, inventory=inventory, posting_delivery=posting_delivery, accounts=accounts, previews=previews, branch_workspace=branch_workspace, compute_queue_service=postgres_compute_queue_service, inference=inference)
         gateway = gateway_type(store, accounts.config()['identity'], quotas=quotas, max_requests_per_minute=4096, **gateway_options)
         app = web.Application(client_max_size=192 * 1024 * 1024)
         if moodle:
             app.cleanup_ctx.append(moodle.serve)
         if ai_chat:
             ai_chat.register(app, gateway.jobs)
+        if inference:
+            inference.register(app)
         install_weather(app)
         app.add_subapp('/gateway', gateway.app())
         if monitor is not None:

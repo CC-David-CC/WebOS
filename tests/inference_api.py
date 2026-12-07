@@ -1,0 +1,157 @@
+"""Run against a disposable PostgreSQL database with two synthetic accounts."""
+
+import asyncio
+import json
+import os
+
+from aiohttp import web
+from aiohttp.test_utils import TestClient, TestServer
+
+from webos_inference import InferenceAPI, sse
+from webos_inference.store import InferenceError, Store
+
+
+async def test():
+    funded, unfunded = os.environ["TEST_INFERENCE_ACCOUNTS"].split(",")
+    store = Store(os.environ["TEST_INFERENCE_SERVICE"])
+    nonce = "Bearer rehearsal-router-credential"
+    started = asyncio.Event()
+    unblock = asyncio.Event()
+    calls = 0
+
+    async def backend(request):
+        nonlocal calls
+        assert request.headers["Authorization"] == nonce
+        calls += 1
+        payload = await request.json()
+        command = payload["messages"][0]["content"]
+        if command == "busy" or (command == "upgrade" and payload["model"] == "example-a"):
+            raise web.HTTPTooManyRequests()
+        if command == "down":
+            raise web.HTTPServiceUnavailable()
+        base = {"id": "test", "created": 0, "model": payload["model"]}
+        message = {"role": "assistant", "content": "completed response"}
+        stats = {"prompt_tokens": 2, "completion_tokens": 3, "total_tokens": 5}
+        if not payload.get("stream"):
+            return web.json_response({**base, "choices": [{"message": message, "finish_reason": "stop"}]})
+        assert payload["stream_options"]["include_usage"]
+        response = web.StreamResponse(headers={"Content-Type": "text/event-stream"})
+        await response.prepare(request)
+        await response.write(sse({**base, "choices": [{"delta": message}]}))
+        if command == "disconnect":
+            started.set()
+            await unblock.wait()
+        await response.write(sse({**base, "choices": [{"delta": {}, "finish_reason": "stop"}]}))
+        await response.write(sse({**base, "choices": [], "usage": stats}))
+        await response.write(b"data: [DONE]\n\n")
+        return response
+
+    credit = {"label": "test key", "retain": True}
+    token = store.manage(funded, "create-key", credit)["secret"]
+    poor_token = store.manage(unfunded, "create-key", credit)["secret"]
+    assert token not in json.dumps(store.manage(funded, "list-keys", {}))
+    headers = {"Authorization": "Bearer " + token}
+    router = web.Application()
+    router.router.add_post("/v1/chat/completions", backend)
+    async with TestClient(TestServer(router)) as upstream:
+        api = InferenceAPI(store, str(upstream.make_url("/v1")), nonce.split()[1], ("example-a", "example-b"))
+        app = web.Application()
+        api.register(app)
+        async with TestClient(TestServer(app)) as client:
+            async def send(message, retry=None, **extra):
+                request_headers = dict(headers)
+                if retry:
+                    request_headers["Idempotency-Key"] = retry
+                return await client.post("/v1/chat/completions", headers=request_headers,
+                                         json={"model": "example-a", "messages": [
+                                             {"role": "user", "content": message}], **extra})
+
+            result = await client.get("/v1/models")
+            assert result.status == 401
+            result = await client.get("/v1/models", headers=headers)
+            assert [m["id"] for m in (await result.json())["data"]] == ["example-a", "example-b"]
+            result = await client.post("/v1/chat/completions", headers={"Authorization": "Bearer " + poor_token},
+                                       json={"model": "example-b", "messages": [{"role": "user", "content": "test"}]})
+            assert result.status == 402 and calls == 0
+
+            result = await send("prompt", "json")
+            assert result.status == 200, await result.text()
+            first = result.headers["X-Request-ID"]
+            assert (await result.json())["choices"][0]["message"]["content"] == "completed response"
+            result = await send("prompt", "json")
+            assert result.status == 200 and result.headers["X-Request-ID"] == first and calls == 1
+            assert (await send("different", "json")).status == 409
+            assert (await send("multiple", n=2)).status == 400
+            assert (await send("down")).status == 503
+            busy = await send("busy")
+            assert busy.status == 429 and busy.headers["Retry-After"]
+
+            upgrade = await send("upgrade", "upgrade")
+            assert upgrade.status == 200 and (await upgrade.json())["model"] == "example-b"
+            result = await send("stream", "stream", stream=True, stream_options={"include_usage": True})
+            stream_id = result.headers["X-Request-ID"]
+            wire = await result.text()
+            assert "prompt_tokens" in wire and "[DONE]" in wire
+            result = await send("stream", "stream", stream=True, stream_options={"include_usage": True})
+            assert result.headers["X-Request-ID"] == stream_id and "[DONE]" in await result.text()
+
+            result = await send("disconnect", "disconnect", stream=True)
+            await started.wait()
+            await result.content.readline()
+            result.close()
+            await asyncio.sleep(.05)
+            unblock.set()
+            for _ in range(100):
+                rows = store.manage(funded, "list-requests", {})["requests"]
+                if all(row["status"] != "running" for row in rows):
+                    break
+                await asyncio.sleep(.03)
+            cancelled = next(row for row in rows if row["id"] == result.headers["X-Request-ID"])
+            assert cancelled["status"] == "cancelled" and cancelled["cc"] == 0, cancelled
+
+            rows = {row["id"]: row for row in rows}
+            assert rows[first]["input_tokens"] is None
+            assert (rows[stream_id]["input_tokens"], rows[stream_id]["output_tokens"]) == (2, 3)
+            assert rows[stream_id]["input_messages"] == 1 and rows[stream_id]["output_messages"] == 1
+            assert rows[stream_id]["input_chars"] == 6 and rows[stream_id]["output_chars"] == 18
+            assert sum(r["cc"] for r in rows.values()) == 3
+            assert store.manage(funded, "get-transcript", {"id": first})["messages"][0]["content"] == "prompt"
+            try:
+                store.manage(unfunded, "get-transcript", {"id": first})
+            except InferenceError as error:
+                assert error.status == 404
+            else:
+                raise AssertionError("Cross-account transcript read")
+            store.manage(unfunded, "delete-transcript", {"id": first})
+            assert store.manage(funded, "get-transcript", {"id": first})
+            store.manage(funded, "delete-transcript", {"id": first})
+            assert (await send("prompt", "json")).status == 410
+            store.manage(funded, "delete-transcripts", {})
+            assert all(not row["transcript"] for row in store.manage(funded, "list-requests", {})["requests"])
+
+        key = store.authenticate(token)
+        messages = [{"role": "user", "content": "restart"}]
+        generated = store.admit(key, "example-a", messages, 7, None, None)
+        store.save_reply(generated, {"choices": [], "model": "example-a"}, 5, (4, 5))
+        abandoned = store.admit(key, "example-b", messages, 7, None, None)
+        assert store.recover(startup=True) == 2
+        assert store.recover(startup=True) == 0
+        with store.transaction() as db:
+            receipts = db.execute("""
+                SELECT status, amount, transfer_fee FROM webos_ledger.operations
+                WHERE reference IN (%s,%s,%s,%s)
+                """, tuple("gpu:" + str(id) for id in (first, stream_id, generated["id"], abandoned["id"]))).fetchall()
+            assert sorted((r["status"], r["amount"], r["transfer_fee"]) for r in receipts) == [
+                ("posted", 1, 0), ("posted", 1, 0), ("posted", 1, 0), ("released", 1, 0)]
+        store.manage(funded, "revoke-key", {"id": str(key["id"])})
+        try:
+            store.authenticate(token)
+        except InferenceError as error:
+            assert error.status == 401
+        else:
+            raise AssertionError("Revoked API key authenticated")
+    print("Passed models, auth, billing, retries, streaming, failure/refund, isolation, deletion and recovery.")
+
+
+if __name__ == "__main__":
+    asyncio.run(test())
