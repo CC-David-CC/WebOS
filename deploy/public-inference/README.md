@@ -7,6 +7,20 @@ to `POST /chat/completions`. Standard SSE streaming is available with
 `"stream": true`. Pass `"stream_options": {"include_usage": true}` to receive
 the backend's token counts in the stream.
 
+For image input, explicitly select `qwen4-xfast` and send an array in a user
+message's `content`. For example, replace `BASE64` with the encoded file bytes:
+
+```json
+[{"type":"text","text":"Describe the picture."},
+ {"type":"image_url","image_url":{"url":"data:image/png;base64,BASE64"}}]
+```
+
+The gateway accepts embedded PNG, JPEG, WebP and GIF images. Each request
+allows up to 16 images totaling 64 megapixels within the existing 8 MiB JSON
+body limit. Image parts keep their order and are saved with the transcript.
+Input character counts measure text. Other tiers reject image input before
+billing or capacity routing. Image requests stay on the selected vision tier.
+
 For native function calling, send Chat Completions `tools` entries with
 `type: "function"`. A reply can contain several `message.tool_calls`.
 Run the selected functions in the client, append the assistant message,

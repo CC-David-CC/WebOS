@@ -1,12 +1,22 @@
 """Validate client-side Chat Completions functions and collect streamed calls."""
 
+import base64
+import binascii
+import io
 import re
+
+from PIL import Image
 
 from .store import InferenceError
 
 
 NAME = re.compile(r"[A-Za-z0-9_-]{1,64}")
 CALL_LIMIT = 128
+VISION_MODEL = "qwen4-xfast"
+IMAGE_FORMATS = {"data:image/png;base64": "PNG", "data:image/jpeg;base64": "JPEG",
+                 "data:image/webp;base64": "WEBP", "data:image/gif;base64": "GIF"}
+MAX_IMAGES = 16
+MAX_IMAGE_PIXELS = 64_000_000
 
 
 def invalid(message):
@@ -75,18 +85,51 @@ def tool_call_ids(calls):
     return ids
 
 
-def message_content(content):
-    if isinstance(content, list):
-        if not all(isinstance(p, dict) and set(p) == {"type", "text"} and p["type"] == "text" for p in content):
-            raise invalid("Only text content parts are supported.")
-        return "".join(text(p["text"]) for p in content)
-    return text(content)
+def image_pixels(image):
+    if (not isinstance(image, dict) or image.keys() - {"url", "detail"}
+            or image.get("detail", "auto") not in ("auto", "low", "high") or not isinstance(image.get("url"), str)):
+        raise invalid("Expected an image_url object with a url and optional detail.")
+    header, _, data = image["url"].partition(",")
+    fmt = IMAGE_FORMATS.get(header)
+    if not fmt or not data:
+        raise invalid("Send an embedded base64 PNG, JPEG, WebP or GIF data URL.")
+    try:
+        raw = base64.b64decode(data, validate=True)
+        with Image.open(io.BytesIO(raw), formats=[fmt]) as picture:
+            pixels = picture.width * picture.height
+            if pixels > MAX_IMAGE_PIXELS:
+                raise invalid("Images exceed the 64 megapixel request limit.")
+            picture.verify()
+    except (binascii.Error, OSError, SyntaxError, ValueError, EOFError, Image.DecompressionBombError):
+        raise invalid("Invalid image data for the declared image format.") from None
+    return pixels
 
 
-def normalize_messages(messages, qwen):
+def message_content(content, model, role, images):
+    if not isinstance(content, list):
+        return text(content)
+    strings = []
+    for part in content:
+        if isinstance(part, dict) and set(part) == {"type", "text"} and part["type"] == "text":
+            strings.append(text(part["text"]))
+        elif isinstance(part, dict) and set(part) == {"type", "image_url"} and part["type"] == "image_url":
+            if model != VISION_MODEL:
+                raise invalid(f"Image input requires explicitly selecting {VISION_MODEL}.")
+            if role != "user":
+                raise invalid("Image input belongs in user messages.")
+            if len(images) >= MAX_IMAGES:
+                raise invalid(f"Supply at most {MAX_IMAGES} images per request.")
+            images.append(part["image_url"])
+        else:
+            raise invalid("Unsupported message content part.")
+    return "".join(strings) if len(strings) == len(content) else content
+
+
+def normalize_messages(messages, qwen, model):
     if not isinstance(messages, list) or not 1 <= len(messages) <= 4096:
         raise invalid("Supply 1 to 4096 messages.")
     normalized = []
+    images = []
     pending = set()
     for item in messages:
         if not isinstance(item, dict):
@@ -118,15 +161,20 @@ def normalize_messages(messages, qwen):
         if "tool_calls" in msg:
             pending = tool_call_ids(msg["tool_calls"])
         if not (msg.get("tool_calls") and msg.get("content") is None):
-            msg["content"] = message_content(msg.get("content"))
+            msg["content"] = message_content(msg.get("content"), model, role, images)
         normalized.append(msg)
     if pending:
         raise invalid("Supply tool results before requesting the next completion.")
+    if sum(image_pixels(image) for image in images) > MAX_IMAGE_PIXELS:
+        raise invalid("Images exceed the 64 megapixel request limit.")
     return normalized
 
 
 def message_length(msg):
-    length = len(msg.get("content") or "") + len(msg.get("reasoning_content") or "")
+    content = msg.get("content") or ""
+    length = (sum(len(p["text"]) for p in content if p["type"] == "text")
+              if isinstance(content, list) else len(content))
+    length += len(msg.get("reasoning_content") or "")
     for call in msg.get("tool_calls") or []:
         length += len(call["function"]["name"]) + len(call["function"]["arguments"])
     return length

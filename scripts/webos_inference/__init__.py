@@ -78,7 +78,7 @@ def normalize(body, aliases):
     if body.keys() - REQUEST_FIELDS - (QWEN_FIELDS if qwen else set()):
         raise invalid("Unsupported chat completion parameters.")
     tool_options(body)
-    messages = normalize_messages(body.get("messages"), qwen)
+    messages = normalize_messages(body.get("messages"), qwen, body["model"])
     if type(body.get("n", 1)) is not int or body.get("n", 1) != 1:
         raise invalid("Only one completion per request is supported.")
     stream = body.get("stream", False)
@@ -218,7 +218,7 @@ class InferenceAPI:
                 raise InferenceError(413, "request_too_large", "The JSON body exceeds 8 MiB.")
         try:
             body = json.loads(raw.decode("utf-8"))
-            upstream, include_usage = normalize(body, self.aliases)
+            upstream, include_usage = await asyncio.to_thread(normalize, body, self.aliases)
             canonical = json.dumps(body, sort_keys=True, ensure_ascii=False, allow_nan=False).encode()
         except (ValueError, RecursionError):
             raise invalid("Invalid JSON chat completion.") from None
@@ -371,7 +371,10 @@ class InferenceAPI:
         # Higher tiers are configured in ascending order. Limit upward routing
         # to aliases in the same model family when additional families are added.
         family = requested.rsplit("-", 1)[0]
-        for alias in self.aliases[self.aliases.index(requested):]:
+        # Normalization preserves content arrays only for messages containing images.
+        has_images = any(isinstance(m.get("content"), list) for m in payload["messages"])
+        candidates = (requested,) if has_images else self.aliases[self.aliases.index(requested):]
+        for alias in candidates:
             if alias.rsplit("-", 1)[0] != family:
                 continue
             response = await self.client.post(
