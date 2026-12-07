@@ -7,7 +7,7 @@ const {browser, open, register, origin} =
   await import(pathToFileURL(process.env.WEBOS_BROWSER_HELPERS));
 const output = process.env.PUBLIC_SAFETY_QA_ACCOUNTS;
 assert(output, 'Set a private output path for the QA roster.');
-const roles = ['admin','dispatcher','officer','partner','supervisor','clerk','outside'];
+const roles = ['admin','dispatcher','relief','officer','partner','supervisor','clerk','resident','outside'];
 const existing = (() => {
   try { return JSON.parse(readFileSync(output, 'utf8')); }
   catch (error) { if (error.code === 'ENOENT') return {}; throw error; }

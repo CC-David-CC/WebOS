@@ -1,0 +1,23 @@
+-- Upgrade the Campus release. Execute inside one transaction with ON_ERROR_STOP.
+SELECT pg_advisory_xact_lock(hashtextextended('webos-public-safety-upgrade',0));
+CREATE TABLE IF NOT EXISTS police.integration_upgrade (
+    name text PRIMARY KEY, installed_at timestamptz NOT NULL DEFAULT clock_timestamp()
+);
+SELECT NOT EXISTS(SELECT FROM police.integration_upgrade WHERE name='mapped-registry-and-roster-v1') AS installation_needed \gset
+\if :installation_needed
+\ir followup.sql
+\ir followup_grants.psql
+\ir incident_responsibility.sql
+\ir coverage.sql
+\ir scheduled_relief.sql
+\ir coverage_grants.psql
+\ir migrations/001_registry.sql
+\ir migrations/002_applicant.sql
+\ir migrations/003_case_handoff.sql
+\ir migrations/grants.psql
+\ir vehicle_handoff.sql
+\ir vehicle_handoff_grants.psql
+\ir mapped_place.sql
+\ir mapped_place_grants.psql
+INSERT INTO police.integration_upgrade(name) VALUES('mapped-registry-and-roster-v1');
+\endif

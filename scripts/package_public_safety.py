@@ -15,6 +15,8 @@ SERVER = {
                        "rehearsal/local_desks.py","rehearsal/desktop_service.py","agency.sql",
                        "dispatch_ops.sql","incident_responsibility.sql","coverage.sql","scheduled_relief.sql","dispatch_coverage.py","coverage_grants.psql","agency_grants.psql","dispatch_ops_grants.psql"),
     "police-records": ("records.py","records_ops.sql","records_ops_grants.psql","followup.sql","followup_grants.psql","vehicle_handoff.sql","vehicle_handoff_grants.psql"),
+    "custody-management": ("custody_management.py","migrations/001_custody.sql","migrations/002_transport.sql",
+                          "migrations/003_transport_delivery.sql","migrations/grants.psql"),
     "vehicle-registry": ("vehicle_registry.py","migrations/001_registry.sql","migrations/002_applicant.sql","migrations/003_case_handoff.sql","migrations/grants.psql"),
     "public-safety-portal": ("portal.py","admin.py","producer_service.py","schema.sql","grants.psql","mapped_place.sql","mapped_place_grants.psql"),
 }
@@ -26,11 +28,12 @@ def digest(path):
 def write_json(path,data):
     replace(path,(json.dumps(data,separators=(",",":"))+"\n").encode())
 
-def package(base, desktop, sources, out):
+def package(base, desktop, sources, out, custody=False):
+    apps = (*APPS, "custody-management") if custody else APPS
     parent = Path(__file__).resolve().parents[1]
     git = lambda repo,*args: subprocess.check_output(["git","-C",str(repo),*args],text=True).strip()
-    pins = {app:read_pins(parent)["apps/"+app] for app in APPS}
-    for app in APPS:
+    pins = {app:read_pins(parent)["apps/"+app] for app in apps}
+    for app in apps:
         if git(source_dir(sources,app),"rev-parse","HEAD") != pins[app]["commit"] or git(source_dir(sources,app),"status","--porcelain","--untracked-files=no"):
             raise ValueError(f"{app} source differs from parent pin")
     out.mkdir(parents=True, exist_ok=False)
@@ -46,7 +49,7 @@ def package(base, desktop, sources, out):
     for meta in (build,manifest):
         meta["parentCommit"]=parent_commit
         meta["appOverlays"].append(overlay)
-        meta["apps"]=list(dict.fromkeys([*meta["apps"],*APPS]))
+        meta["apps"]=list(dict.fromkeys([*meta["apps"],*apps]))
     write_json(desktop/"viewer-build.json",build)
     manifest["components"]["."]=parent_commit
     for app,pin in pins.items():
@@ -67,9 +70,13 @@ def package(base, desktop, sources, out):
     with tarfile.open(out/"viewer-delta.tar","w") as t:
         for rel in [*changed,"viewer-release.json"]:t.add(desktop/rel,rel)
     with tarfile.open(out/"backend.tar","w") as t:
-        for app,files in SERVER.items():
-            for rel in files:
+        for rel in ("worldos_public_safety.py","upgrade.psql"):
+            t.add(parent/"integration/public-safety"/rel,rel)
+        for app in apps:
+            for rel in SERVER[app]:
                 name="portal-"+rel if app=="public-safety-portal" and rel in ("schema.sql","grants.psql") else rel
+                if app=="custody-management" and rel.startswith("migrations/"):
+                    name="custody-"+rel
                 t.add(source_dir(sources,app)/rel,name)
     write_json(out/"release.json",dict(previous=old,release=digest(desktop/"viewer-release.json"),parent=parent_commit,
                apps=pins,backendSHA256=digest(out/"backend.tar"),deltaSHA256=digest(out/"viewer-delta.tar")))
@@ -77,4 +84,5 @@ def package(base, desktop, sources, out):
 if __name__=="__main__":
     p=argparse.ArgumentParser(description=__doc__)
     for name in ("base","desktop","sources","out"):p.add_argument(name,type=Path)
+    p.add_argument("--custody",action="store_true")
     package(**vars(p.parse_args()))

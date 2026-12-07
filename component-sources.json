@@ -29,7 +29,7 @@
     "apps/police-dispatch": {
       "url": "https://github.com/CC-David-CC/police-dispatch.git",
       "objectFormat": "sha256",
-      "commit": "8cccd1faea6ad1b3a0aedf1d5ae59fc057977cf000f3bcd54c6368c82882f4b8"
+      "commit": "3a8f31c46a43048bd45262eafea3d63eeec31493714582b5cfe254a1bc058006"
     },
     "apps/police-records": {
       "url": "https://github.com/CC-David-CC/police-records.git",
@@ -45,6 +45,11 @@
       "url": "https://github.com/CC-David-CC/Vehicle-Registry.git",
       "objectFormat": "sha256",
       "commit": "4699651189028a3158d357864842d2e2eda7640323020d26bc731fa02cd30fc0"
+    },
+    "apps/custody-management": {
+      "url": "https://github.com/CC-David-CC/Custody-Management.git",
+      "objectFormat": "sha256",
+      "commit": "8b65c683dc6a4ec8b40f1e0fc2c8dce1263e3f8614762362964fd9fa1f375106"
     }
   }
 }

@@ -67,6 +67,12 @@ async function reopenReceipt(info) {
   },info);
   await page.waitForFunction(()=>document.querySelector('[data-role=public-release]')?.textContent.includes('Registration reviewed and incident resolved.'));
 }
+async function overview(page,expected) {
+  await page.click(root+'[data-op=overview]');
+  const view='dialog[data-incident-overview]';
+  for (const value of expected) await page.waitForFunction((sel,text)=>document.querySelector(sel)?.innerText.includes(text),{},view,value);
+  await button(page,'Close',view+' ');
+}
 async function reopenStore(info) {
   const registry=await registryDesk(session,'officer',agency);
   await checkPriorLookup(registry);
@@ -76,6 +82,7 @@ async function reopenStore(info) {
     assert(summary.includes(detail),'Missing case lookup evidence: '+detail);
   }
   if (info.place) assert(summary.includes('Reported mapped place · '+info.place),'Case lost its reported place after restart');
+  await overview(records,['Lookup received by Records','Published reviewed outcome','Available through the private receipt']);
   await reopenReceipt(info);
   console.log('PASS fresh sessions reopened the reviewed resident outcome, original registry lookup, and linked Records history.');
 }
@@ -160,6 +167,7 @@ try{
   await submit(officer,'Unit status',{state:'Acknowledged'});
   if (info.place) assert((await officer.$eval(root+'article',n=>n.innerText)).includes('Reported mapped place · '+info.place),'Field desk lost the mapped place');
   const vehicleDesk=registrar ? await consultVan(session,agency) : null;
+  if (registrar) await overview(officer,['Incident lookup recorded','Awaiting linked report and Records receipt']);
   await submit(officer,'Field update',{detail:'Inspection completed'});
   await submit(officer,'Unit status',{state:'Cleared'});
   await officer.click('[data-app=police-records][data-field=call]');
