@@ -83,6 +83,8 @@ try{
   assert.match(await d.$eval(root.trim(),n=>n.innerText),/No calls to show/);
   await submit(d,'Open call',{title:'Inspection '+tag,location:'Service desk'});
   await submit(d,'Assign',{unit:'Unit A'});
+  await submit(d,'Open call',{title:'Returned property '+tag,location:'Reception'});
+  await submit(d,'Handoff',{detail:'Confirm receipt at Reception'});
   const officer=await session('officer','Police Dispatch');await duty(officer);
   await officer.waitForSelector(root+'form[data-action="Unit status"]');
   await submit(officer,'Unit status',{state:'Acknowledged'});
@@ -92,9 +94,28 @@ try{
   await officer.waitForSelector(root+'form[data-action="Start report"]');
   await submit(officer,'Start report',{title:'Inspection '+tag});
   await submit(officer,'Register evidence',{label:'Item A',description:'Fictional item'});
-  await submit(officer,'Transfer evidence',{custodian:'partner',note:'Received at desk'});
+  assert.equal(await officer.$(root+'form[data-action="Assign follow-up"]'),null);
   await submit(officer,'Submitted',{body:'Initial fictional report'});
   const supervisor=await session('supervisor','Police Records');await duty(supervisor);
+  await submit(supervisor,'Assign follow-up',{assignee:'partner',instruction:'Check the intake receipt number'});
+  await d.select(root+'select[name=tab]','handovers');
+  await submit(d,'Send shift handover',{recipient:'relief',note:'Confirm receipt at Reception'});
+  await d.click(root+'[data-op=end-shift]');
+  await d.waitForSelector(root+'[data-op=start-shift]');
+  const relief=await session('relief','Police Dispatch');await duty(relief);
+  await relief.select(root+'select[name=tab]','handovers');
+  await submit(relief,'Accept shift handover');
+  const received=await relief.$eval(root+'article',n=>n.innerText);
+  for(const expected of ['Inspection '+tag,'Returned property '+tag,'Confirm receipt at Reception','Accepted']) {
+    assert(received.includes(expected),'Missing in incoming dispatch handover: '+expected);
+  }
+  const partner=await session('partner','Police Records');await duty(partner);
+  assert.match(await partner.$eval(root+'article',n=>n.innerText),/Check the intake receipt number/);
+  await submit(partner,'Complete follow-up',{outcome:'Reception verified the intake receipt'});
+  assert.match(await partner.$eval(root+'article',n=>n.innerText),/No open follow-ups/);
+  await refresh(supervisor);
+  assert.match(await supervisor.$eval(root+'article',n=>n.innerText),/Reception verified the intake receipt/);
+  await submit(officer,'Transfer evidence',{custodian:'partner',note:'Received at desk'});
   await submit(supervisor,'Returned',{body:'Specify the location'});
   await refresh(officer);
   await submit(officer,'Submitted',{body:'Inspection completed at service desk'});
@@ -102,12 +123,15 @@ try{
   await submit(supervisor,'Approved',{body:'Reviewed and approved'});
   await refresh(officer);
   await submit(officer,'Supplement',{body:'Reference recorded after approval'});
-  await refresh(d);
-  await submit(d,'Close',{disposition:'Resolved'});
+  await relief.select(root+'select[name=tab]','board');
+  await submit(relief,'Close',{disposition:'Receipt confirmed'});
+  const inspection=await relief.$eval(root+'select[name=call]',(s,title)=>[...s.options].find(o=>o.textContent.includes(title)).value,'Inspection '+tag);
+  await relief.select(root+'select[name=call]',inspection);
+  await submit(relief,'Close',{disposition:'Resolved'});
   const outside=await session('outside','Police Dispatch');
   await outside.waitForFunction(()=>document.body.innerText.includes('No named desks'));
   assert.doesNotMatch(await outside.$eval(root.trim(),n=>n.innerText),/Inspection/);
-  console.log('PASS clean cutover, field acknowledgement, custody, correction, approval, amendment, disposition and unrelated-account desk isolation.');
+  console.log('PASS new agency, two incidents, accepted dispatch relief, supervisor-assigned case follow-up, incoming officer completion, custody, correction, approval, amendment, both dispositions and unrelated-account isolation.');
  } catch(error){
   for(const page of await b.pages()){
     const content=await page.$eval(".window.focused",el=>el.innerText).catch(()=>null);

@@ -14,7 +14,7 @@ SERVER = {
     "police-dispatch": ("service.py","dispatch.py","training.py","provision.py","operations.py",
                        "rehearsal/local_desks.py","rehearsal/desktop_service.py","agency.sql",
                        "dispatch_ops.sql","agency_grants.psql","dispatch_ops_grants.psql"),
-    "police-records": ("records.py","records_ops.sql","records_ops_grants.psql"),
+    "police-records": ("records.py","records_ops.sql","records_ops_grants.psql","followup.sql","followup_grants.psql"),
     "public-safety-portal": ("portal.py","admin.py","producer_service.py","schema.sql","grants.psql"),
 }
 

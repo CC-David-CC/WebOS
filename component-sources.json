@@ -34,7 +34,7 @@
     "apps/police-records": {
       "url": "https://github.com/CC-David-CC/police-records.git",
       "objectFormat": "sha256",
-      "commit": "3526af5c47283cbdf6b2e2f5ad3e6aa0c60e3fd409909407d34247675f59210c"
+      "commit": "a8e4fcfaec5811e60fe1c49eb380e63ab1be083a9ec18a26f33df610bb3e1812"
     },
     "apps/public-safety-portal": {
       "url": "https://github.com/CC-David-CC/Public-Safety-Portal.git",
