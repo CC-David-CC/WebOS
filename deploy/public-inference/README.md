@@ -83,6 +83,44 @@ from `pcc_fixed_two_pass_no_thinking` to `pcc_fixed_two_pass: true`.
 Use `reasoning_effort: "none"` and `loop_direct_t1: false` with the loaded
 two-pass adapter. This keeps two passes active at every effort level.
 
+### Qwen4 xfast GPU image reader
+
+The RTX PRO 6000 Blackwell worker uses the CUDA build of Strata's image reader.
+From the deployed Strata source tree, build for compute capability 12.0:
+
+```sh
+cmake -S terminal/tools/vision -B build-vision-cuda -G Ninja \
+  -DCMAKE_BUILD_TYPE=Release -DSTRATA_PORTABLE=OFF -DSTRATA_VISION_CUDA=ON \
+  -DCMAKE_CUDA_ARCHITECTURES=120
+cmake --build build-vision-cuda --target strata-vision
+```
+
+If `nvcc` is outside `PATH`, pass `-DCMAKE_CUDA_COMPILER=/usr/local/cuda/bin/nvcc`
+when configuring. Use the matching [BF16 projector](https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/blob/252c8a4e6592fd0e6e9a603f0230eb55eddcbe5c/mmproj-BF16.gguf)
+with SHA-256 `db3ccef727493272bd338ca87a3e186caaf5fe442118de1c561f7e07ac15a70e`.
+Set this section in the worker profile, substituting the three absolute paths:
+
+```json
+{
+  "vision": {
+    "exe": "/path/to/build-vision-cuda/bin/strata-vision",
+    "mmproj": "/path/to/model/mmproj-BF16.gguf",
+    "model": "/path/to/model/trunk40.gguf",
+    "gpu": true,
+    "threads": 4,
+    "max_tokens": 300,
+    "elastic": false
+  }
+}
+```
+
+This keeps the reader resident and budgets 300 visual tokens per picture.
+Install the Pillow version pinned in `deploy/backend-requirements.lock` in the
+worker's serving Python environment for WebP decoding. The worker can run
+with `--offline` because clients embed the image bytes. After restarting,
+check that `/health` reports `images: true`, submit an image to the worker,
+and confirm that `nvidia-smi` lists the `strata-vision` process.
+
 Run `tests/inference_api.py` against a disposable copy of the PostgreSQL schema
 using `PYTHONPATH=scripts`, `TEST_INFERENCE_SERVICE`, and
 `TEST_INFERENCE_ACCOUNTS`. Pass a funded and an unfunded test subject separated
