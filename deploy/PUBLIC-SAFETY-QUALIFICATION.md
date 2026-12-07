@@ -69,3 +69,25 @@ On the first trip the coordinator assigned a driver, the driver collected the pe
 Use an agency provisioning account and a private roster with keys `admin`, `officer`, `supervisor`, `clerk`, `partner`, `dispatcher`, `relief`, `resident` and `outside`. The account used for Legal needs access to the Legal Case Management app. The coordinator and driver need access to Fleet. Set `WEBOS_VIEWER_ORIGIN` and `PUBLIC_SAFETY_QA_ACCOUNTS`, then run `python tests/public_safety_person_transport.py` with Playwright and Chromium. Save its printed agency name. After service restart, rerun with `PUBLIC_SAFETY_TRANSPORT_REOPEN` set to that name. This opens fresh signed sessions in all three receiving apps and verifies the recorded decisions without submitting new business events.
 
 For the custody release the backend archive contains two entry points. Apply `upgrade.psql` and `custody-upgrade.psql` with `psql -X -1 -v ON_ERROR_STOP=1`, setting `files_role` to the native Files service role and `police_role` and `service_role` to the agency gateway role. Use a baseline with the police, portal, Legal, Fleet and Files schemas installed. The combined migrations ran twice on a copy of the upgraded Campus database. Comparison preserved 681 original rows across 56 police, portal and registry relations.
+
+## Live custody release on December 6, 2026
+
+Hosted manifest `5af51c54573efc25a6745a2c7b61ba7284a6ece189df984f10e16da555161d96` was built from WebOS `4ee4af7a6b7554d07dd7449e49f102ca958a5a9d`. All 157 changed hosted files passed the release checks, including 144 protected assets for Legal and Fleet. The PostgreSQL upgrade retained all 229 pre-existing rows across the 56 compared police, portal and registry relations.
+
+| Owning repository | Tested revision |
+| --- | --- |
+| police-dispatch | `08630c915eafdb260e2aae67ac34af91ef00b88dcd4057453f7cfebe221e3558` |
+| police-records | `932a42524c165caf94a661ebf017a44418a8b648ca1c3a46fb97335c5be4843a` |
+| public-safety-portal | `236047c5ef6f23c5cdf9197a11ee76f2ba637ec61e8ab416edd78d6f96df0d4d` |
+| vehicle-registry | `4699651189028a3158d357864842d2e2eda7640323020d26bc731fa02cd30fc0` |
+| custody-management | `53989f03d81d6cd79d27c089816874a458c62a3b0d8b41b311c99be9856c9de8` |
+| legal-case-management | `ebeb5b9b6d19b64755bf892ab4291361a0ff559c` |
+| fleet | `313d6da68b96347c9661b10af3852c6e7be94ba1` |
+
+Open **Public Safety → Police Dispatch** to provision distinct named desks in a training agency. The officer opens the originating incident. In **Management → Client Services → Legal Case Management → Custody orders**, the issuer selects the incident and issues the admission order. In **Public Safety → Custody Management**, the officer selects it for referral and the intake desk checks it at admission. The transport coordinator and driver work in **Management → Assets & Inventory → Fleet → Person transport**. The receiving facility records acceptance or refusal and the final release in Custody Management. The person in these runs has a registered WorldOS account.
+
+In the isolated live training agency `Custody ca903646`, a revoked order failed at intake. A replacement order enabled admission. The first facility recorded placement, keys, and a visit. A refused trip required a confirmed return. The second trip transferred responsibility on acceptance. A job retry returned its original identifier and conflicting instructions were rejected. The receiving desk returned the keys and then released the person under a separate verified Legal order. Both facilities agreed on the final outcome.
+
+After the temporary training provisioner was removed and the live service restarted, fresh sessions in Legal, Fleet and both facilities reopened the final decisions. The prior store agency reopened the original registry lookup, reviewed resident outcome and linked Records history. The replacement dispatcher in the prior coverage agency reopened the outstanding store check and confirmed ownership. The live service health check passed.
+
+The next unverified handoff is relief within a facility while an episode is open. Use an incoming facility worker, a held item and an outstanding trip or return to test who acknowledges the handover and where the next action appears.
