@@ -22,6 +22,40 @@ def source_dir(sources, app):
     return standard
 
 
+NATIVE = {"legal-case-management":"custody-orders.mjs","fleet":"person-transport.mjs"}
+
+
+def native_source(sources, name):
+    candidate = sources / name
+    if (candidate / "webos/app.json").is_file():
+        return candidate
+    return Path(__file__).resolve().parents[1] / "apps" / name
+
+
+def extend_native(base, dest, entry, source):
+    name = entry["id"]
+    old = (base / entry["path"]).parent
+    changes = {n:(source / "webos" / n).read_bytes() for n in ("index.mjs",NATIVE[name])}
+    changes["agency-desk.mjs"] = (Path(__file__).resolve().parents[1] / "assembly/viewer/agency-desk.mjs").read_bytes()
+    inventory = dict(entry["files"])
+    for path, data in changes.items():
+        inventory[path] = {"bytes":len(data),"sha256":hashlib.sha256(data).hexdigest()}
+    bundle = hashlib.sha256(json.dumps(inventory, sort_keys=True).encode()).hexdigest()
+    folder = Path("assets/desktop/apps") / name / bundle
+    for path, meta in inventory.items():
+        target = dest / folder / path
+        target.parent.mkdir(exist_ok=True,parents=True)
+        if path in changes:
+            if not target.exists():
+                target.write_bytes(changes[path])
+        elif not target.exists():
+            os.link(old / path,target)
+        with target.open("rb") as handle:
+            if target.stat().st_size!=meta["bytes"] or hashlib.file_digest(handle,"sha256").hexdigest()!=meta["sha256"]:
+                raise ValueError(f"Native package content mismatch in {name}/{path}")
+    return {**entry,"files":inventory,"bundleSHA256":bundle,"path":str(folder/"index.mjs"),**inventory["index.mjs"]}
+
+
 def assemble(base, dest, sources, custody=False):
     shutil.copytree(base, dest, copy_function=os.link)
     registry = dest / "assets/desktop/apps.json"
@@ -31,6 +65,7 @@ def assemble(base, dest, sources, custody=False):
     apps_to_install = ["police-dispatch", "police-records", "public-safety-portal", "vehicle-registry"]
     if custody:
         apps_to_install.append("custody-management")
+        apps["apps"] = [extend_native(base,dest,a,native_source(sources,a["id"])) if a["id"] in NATIVE else a for a in apps["apps"]]
     for name in apps_to_install:
         source = source_dir(sources, name)
         files = {p.name: p.read_bytes() for p in source.glob("*.mjs")}

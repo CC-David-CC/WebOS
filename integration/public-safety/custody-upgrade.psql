@@ -1,0 +1,15 @@
+-- Follow upgrade.psql in the same transaction. All three domain installations commit together.
+SELECT pg_advisory_xact_lock(hashtextextended('webos-public-safety-upgrade',0));
+SELECT NOT EXISTS(SELECT FROM police.integration_upgrade WHERE name='verified-person-transfers-v1') AS needed \gset
+\if :needed
+\ir custody-migrations/001_custody.sql
+\ir custody-migrations/002_transport.sql
+\ir custody-migrations/003_transport_delivery.sql
+\ir webos_legal_backend/migrations/005_custody_orders.psql
+\ir webos_legal_backend/migrations/006_custody_order_directory.psql
+\ir webos_fleet_backend/migrations/011_person_transport.psql
+\ir webos_fleet_backend/migrations/012_custody_progress.psql
+\ir custody-migrations/004_verified_handoffs.sql
+\ir custody-migrations/grants.psql
+INSERT INTO police.integration_upgrade(name) VALUES('verified-person-transfers-v1');
+\endif

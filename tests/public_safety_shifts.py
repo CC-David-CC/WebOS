@@ -21,7 +21,8 @@ def click(root, name):
 
 def launch(page, app):
     page.locator('.app-menu-button').click()
-    for label in (('Management','People & Projects',app) if app == 'Shifts' else ('Public Safety',app)):
+    sections={'Shifts':'People & Projects','Legal Case Management':'Client Services','Fleet':'Assets & Inventory'}
+    for label in (('Management',sections[app],app) if app in sections else ('Public Safety',app)):
         page.locator('button.menu-row:visible').filter(has=page.get_by_text(label, exact=True)).click()
     return page.locator('.window.focused')
 

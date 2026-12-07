@@ -60,6 +60,7 @@ def run(browser):
     issue.locator('button').click()
     expect(field.locator('output').last).to_contain_text('saved')
     desk=open_custody(officer,agency)
+    desk.get_by_text('Enter a referral by reference',exact=True).click()
     referral=desk.locator('[data-command=Refer]')
     referral.locator('[name=person]').fill(accounts['resident']['subject'])
     referral.locator('[name=facility]').select_option(label='Intake centre')
