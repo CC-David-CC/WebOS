@@ -68,10 +68,18 @@ async def test():
         response = web.StreamResponse(headers={"Content-Type": "text/event-stream"})
         await response.prepare(request)
         await response.write(sse({**base, "choices": [{"delta": message}]}))
+        if command == "function test":
+            for i in (1, 0):
+                for fn in ({"name": "lookup", "arguments": "{"}, {"arguments": "}"}):
+                    delta = {"index": i, "function": fn}
+                    if "name" in fn:
+                        delta.update(type="function", id=f"call_{i}")
+                    await response.write(sse({**base, "choices": [{"delta": {"tool_calls": [delta]}}]}))
         if command == "disconnect":
             started.set()
             await unblock.wait()
-        await response.write(sse({**base, "choices": [{"delta": {}, "finish_reason": "stop"}]}))
+        finish = "tool_calls" if command == "function test" else "stop"
+        await response.write(sse({**base, "choices": [{"delta": {}, "finish_reason": finish}]}))
         await response.write(sse({**base, "choices": [], "usage": stats}))
         await response.write(b"data: [DONE]\n\n")
         return response
@@ -148,6 +156,22 @@ async def test():
             assert rows[stream_id]["input_messages"] == 1 and rows[stream_id]["output_messages"] == 1
             assert rows[stream_id]["input_chars"] == 6 and rows[stream_id]["output_chars"] == 32
             assert sum(r["cc"] for r in rows.values()) == 3
+            options = {"tools": [{"type": "function", "function": {"name": "lookup", "parameters": {"type": "object"}}}],
+                       "tool_choice": "auto", "parallel_tool_calls": True, "stream": True}
+            result = await send("function test", "tool-call", **options)
+            assert "[DONE]" in await result.text()
+            tool_id = result.headers["X-Request-ID"]
+            message = store.manage(funded, "get-transcript", {"id": tool_id})["response"]["choices"][0]["message"]
+            assert [c["id"] for c in message["tool_calls"]] == ["call_0", "call_1"]
+            assert all(c["function"] == {"name": "lookup", "arguments": "{}"} for c in message["tool_calls"])
+            replay = await send("function test", "tool-call", **options)
+            events = [json.loads(l[5:]) for l in (await replay.text()).splitlines() if l.startswith("data: {")]
+            assert [c["index"] for c in events[0]["choices"][0]["delta"]["tool_calls"]] == [0, 1]
+            history = [{"role": "user", "content": "continue"}, message,
+                       {"role": "tool", "tool_call_id": "call_0", "content": "OK"},
+                       {"role": "tool", "tool_call_id": "call_1", "content": [{"type": "text", "text": "OK"}]}]
+            assert (await send("", messages=history)).status == 200
+            assert (await send("", messages=history[:-1])).status == 400
             assert store.manage(funded, "get-transcript", {"id": first})["messages"][0]["content"] == "prompt"
             try:
                 store.manage(unfunded, "get-transcript", {"id": first})

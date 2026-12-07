@@ -10,6 +10,7 @@ from pathlib import Path
 
 from aiohttp import ClientError, ClientSession, ClientTimeout, DummyCookieJar, web
 
+from .chat_tools import collect_calls, invalid, message_length, normalize_messages, tool_call_ids, tool_options
 from .store import InferenceError, Store, unavailable
 
 
@@ -20,6 +21,7 @@ MODEL = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,79}")
 RETRY = re.compile(r"[!-~]{1,128}")
 ALIASES = "qwen4-xslow,qwen4-slow,qwen4-fast,qwen4-xfast"
 REQUEST_FIELDS = {
+    "tools", "tool_choice", "parallel_tool_calls", "prompt_cache_key",
     "model", "messages", "n", "stream", "stream_options", "temperature", "top_p",
     "presence_penalty", "frequency_penalty", "max_tokens", "max_completion_tokens", "stop", "seed",
 }
@@ -67,10 +69,6 @@ def qwen_parameters(body):
     }
 
 
-def invalid(message):
-    return InferenceError(400, "invalid_request", message)
-
-
 def normalize(body, aliases):
     if not isinstance(body, dict):
         raise invalid("Unsupported chat completion parameters.")
@@ -79,20 +77,8 @@ def normalize(body, aliases):
     qwen = body["model"].rsplit("-", 1)[0] == "qwen4"
     if body.keys() - REQUEST_FIELDS - (QWEN_FIELDS if qwen else set()):
         raise invalid("Unsupported chat completion parameters.")
-    messages = body.get("messages")
-    if not isinstance(messages, list) or not 1 <= len(messages) <= 4096:
-        raise invalid("Supply 1 to 4096 text messages.")
-    for message in messages:
-        if not isinstance(message, dict) or message.get("role") not in ("system", "user", "assistant"):
-            raise invalid("Each message needs a system, user or assistant role and text content.")
-        fields = {"content"}
-        if qwen and message["role"] == "assistant" and "reasoning_content" in message:
-            fields.add("reasoning_content")
-        if (message.keys() != fields | {"role"}
-                or any(not isinstance(message[k], str) or "\x00" in message[k] for k in fields)):
-            raise invalid("Invalid text message or assistant reasoning_content.")
-        for field in fields:
-            message[field].encode("utf-8")
+    tool_options(body)
+    messages = normalize_messages(body.get("messages"), qwen)
     if type(body.get("n", 1)) is not int or body.get("n", 1) != 1:
         raise invalid("Only one completion per request is supported.")
     stream = body.get("stream", False)
@@ -121,6 +107,7 @@ def normalize(body, aliases):
                 if key in REQUEST_FIELDS and key not in ("stream_options", "max_completion_tokens")}
     if qwen:
         upstream.update(qwen_parameters(body))
+    upstream["messages"] = messages
     upstream["max_tokens"] = cap
     if stream:
         upstream["stream_options"] = {"include_usage": True}
@@ -239,7 +226,7 @@ class InferenceAPI:
             raise invalid("Invalid Idempotency-Key.")
         messages = upstream["messages"]
         row = await asyncio.to_thread(self.store.admit, key, upstream["model"], messages,
-                                      sum(len(m["content"]) + len(m.get("reasoning_content", "")) for m in messages),
+                                      sum(message_length(m) for m in messages),
                                       retries[0] if retries else None,
                                       hashlib.sha256(canonical).digest())
         if row["status"] == "insufficient_cc":
@@ -279,6 +266,8 @@ class InferenceAPI:
         base["object"] = "chat.completion.chunk"
         choice = result["choices"][0]
         message = dict(choice["message"])
+        if "tool_calls" in message:
+            message["tool_calls"] = [dict(call, index=i) for i, call in enumerate(message["tool_calls"])]
         reasoning = message.pop("reasoning_content", None)
         if reasoning:
             await stream.write(sse({**base, "choices": [{"index": 0, "delta": {
@@ -322,7 +311,15 @@ class InferenceAPI:
                     reasoning = ""
                 if not isinstance(reasoning, str) or "\x00" in reasoning:
                     raise backend_error()
-                if reasoning and message.get("content") is None:
+                calls = message.get("tool_calls")
+                if calls is not None:
+                    try:
+                        tool_call_ids(calls)
+                    except InferenceError:
+                        raise backend_error() from None
+                if choice["finish_reason"] == "tool_calls" and not calls:
+                    raise backend_error()
+                if (reasoning or calls) and message.get("content") is None:
                     message["content"] = ""
                 content = message["content"]
                 if (len(result["choices"]) != 1 or message["role"] != "assistant"
@@ -330,7 +327,7 @@ class InferenceAPI:
                     raise backend_error()
                 content.encode("utf-8")
                 reasoning.encode("utf-8")
-            persistence = asyncio.create_task(asyncio.to_thread(self.persist, row, result, len(content) + len(reasoning)))
+            persistence = asyncio.create_task(asyncio.to_thread(self.persist, row, result, message_length(message)))
             self.pending.add(persistence)
             persistence.add_done_callback(self.pending.discard)
             completed = True
@@ -394,6 +391,7 @@ class InferenceAPI:
     @staticmethod
     async def read_stream(reply, downstream, model, include_usage):
         parts = {"content": [], "reasoning_content": []}
+        calls = {}
         finish = None
         stats = None
         size = 0
@@ -409,6 +407,13 @@ class InferenceAPI:
                 if finish is None or not base:
                     raise backend_error()
                 message = {"role": "assistant", "content": "".join(parts["content"])}
+                if calls:
+                    if sorted(calls) != list(range(len(calls))):
+                        raise backend_error()
+                    message["tool_calls"] = [calls[i] for i in range(len(calls))]
+                    for call in message["tool_calls"]:
+                        fn = call["function"]
+                        fn["arguments"] = "".join(fn["arguments"])
                 if parts["reasoning_content"]:
                     message["reasoning_content"] = "".join(parts["reasoning_content"])
                 final = {"message": message,
@@ -429,6 +434,8 @@ class InferenceAPI:
             if choices:
                 choice = choices[0]
                 delta = choice.get("delta") or {}
+                if delta.get("tool_calls") is not None:
+                    collect_calls(calls, delta["tool_calls"])
                 for field, chunks in parts.items():
                     part = delta.get(field)
                     if part is not None:

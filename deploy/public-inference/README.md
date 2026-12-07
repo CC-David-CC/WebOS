@@ -7,6 +7,15 @@ to `POST /chat/completions`. Standard SSE streaming is available with
 `"stream": true`. Pass `"stream_options": {"include_usage": true}` to receive
 the backend's token counts in the stream.
 
+For native function calling, send Chat Completions `tools` entries with
+`type: "function"`. A reply can contain several `message.tool_calls`.
+Run the selected functions in the client, append the assistant message,
+and send one `role: "tool"` message per result with its `tool_call_id`.
+In streams, assemble argument fragments by `delta.tool_calls[].index`.
+Each completed model turn costs 1 CC, including a turn that requests a
+tool. Retrying that turn with the same idempotency key replays its call IDs
+and arguments. Clients should deduplicate tool execution by call ID.
+
 The four Qwen4 aliases default to thinking off. Set `reasoning_effort` to
 `off`, `low`, `high`, or `xhigh`. `none` is an alias for `off`.
 The API also accepts Qwen's `chat_template_kwargs` form. Pass
