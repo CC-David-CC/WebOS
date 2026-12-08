@@ -36,4 +36,16 @@ WHERE started_at >= now() - interval '24 hours'
 GROUP BY served_model, model, status
 ORDER BY model, served_model, status;
 
+SELECT count(DISTINCT client_ip) AS known_client_ips,
+       count(*) FILTER (WHERE client_ip IS NULL) AS requests_without_ip
+FROM webos_inference.request
+WHERE started_at >= now() - interval '1 hour';
+
+SELECT coalesce(host(client_ip), '(unknown)') AS client_ip, count(*) AS admitted_requests,
+       count(*) FILTER (WHERE status = 'completed') AS completed
+FROM webos_inference.request
+WHERE started_at >= now() - interval '1 hour'
+GROUP BY client_ip
+ORDER BY admitted_requests DESC, client_ip;
+
 COMMIT;

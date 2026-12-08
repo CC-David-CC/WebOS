@@ -1,11 +1,36 @@
 api.ksu.codes {
+	log {
+		output file /var/log/caddy/public-inference.json {
+			mode 0600
+			roll_size 10MiB
+			roll_interval 24h
+			roll_keep 7
+			roll_keep_for 168h
+		}
+		format filter {
+			wrap json
+			fields {
+				request>headers delete
+				request>uri delete
+				request>tls delete
+				resp_headers delete
+				user_id delete
+			}
+		}
+	}
+	@models path /v1/models
+	@chat path /v1/chat/completions
+	log_append @models api_operation models
+	log_append @chat api_operation chat
 	header Cache-Control "no-store"
 	header X-Content-Type-Options "nosniff"
 	@api {
 		path /v1/models /v1/chat/completions
 	}
 	handle @api {
-		reverse_proxy 127.0.0.1:38141
+		reverse_proxy 127.0.0.1:38141 {
+			header_up X-Forwarded-For {http.request.remote.host}
+		}
 	}
 	handle {
 		respond 404

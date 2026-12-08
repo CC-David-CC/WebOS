@@ -2,6 +2,7 @@
 
 import asyncio
 import hashlib
+import ipaddress
 import json
 import os
 import re
@@ -20,6 +21,22 @@ MAX_OUTPUT = 32768
 MODEL = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,79}")
 RETRY = re.compile(r"[!-~]{1,128}")
 ALIASES = "qwen4-xslow,qwen4-slow,qwen4-fast,qwen4-xfast"
+
+
+def public_client_ip(request):
+    """Caddy overwrites X-Forwarded-For on the loopback-only public API hop."""
+    forwarded = request.headers.getall("X-Forwarded-For", [])
+    if request.remote not in ("127.0.0.1", "::1") or len(forwarded) != 1 or "%" in forwarded[0]:
+        return None
+    try:
+        address = ipaddress.ip_address(forwarded[0])
+    except ValueError:
+        return None
+    if isinstance(address, ipaddress.IPv6Address) and address.ipv4_mapped:
+        address = address.ipv4_mapped
+    return str(address)
+
+
 REQUEST_FIELDS = {
     "tools", "tool_choice", "parallel_tool_calls", "prompt_cache_key",
     "model", "messages", "n", "stream", "stream_options", "temperature", "top_p",
@@ -234,7 +251,7 @@ class InferenceAPI:
         row = await asyncio.to_thread(self.store.admit, key, upstream["model"], messages,
                                       sum(message_length(m) for m in messages),
                                       retries[0] if retries else None,
-                                      fingerprint)
+                                      fingerprint, public_client_ip(request))
         if row["status"] == "insufficient_cc":
             raise InferenceError(402, "insufficient_cc", "A completion requires 1 CC.")
         if row["replay"]:

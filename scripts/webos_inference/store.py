@@ -73,7 +73,7 @@ class Store:
                     return row
         raise InferenceError(401, "invalid_api_key", "Invalid or revoked API key.")
 
-    def admit(self, key, model, messages, chars, retry_key, fingerprint):
+    def admit(self, key, model, messages, chars, retry_key, fingerprint, client_ip=None):
         row = dict(id=uuid.uuid4(), owner=key["owner"])
         with self.transaction() as db:
             self.lock_account(db, row["owner"])
@@ -108,10 +108,10 @@ class Store:
                 status = "running"
             db.execute("""
                 INSERT INTO request(id,owner,key_id,key_label,model,retry_key,fingerprint,status,messages,
-                                    input_messages,input_chars)
-                VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+                                    input_messages,input_chars,client_ip)
+                VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
                 """, (row["id"], row["owner"], key["id"], key["label"], model, retry_key,
-                      fingerprint, status, Jsonb(messages), len(messages), chars))
+                      fingerprint, status, Jsonb(messages), len(messages), chars, client_ip))
         return dict(row, status=status, replay=False)
 
     def save_reply(self, row, response, output_chars, tokens):

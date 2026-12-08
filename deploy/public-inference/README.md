@@ -69,7 +69,20 @@ request at a time.
 
 ## Service configuration
 
-Apply `schema.sql`, `002_retry_capacity.sql`, and `grants.psql` from
+Run `traffic.sql` with psql against the production database for last-hour
+counts by client IP and a separate count of requests with unknown addresses.
+PostgreSQL records the first admission of each request. An idempotent replay
+keeps the original address. Closing the account clears the stored IP.
+
+Caddy records HTTP attempts on the API hostname in
+`/var/log/caddy/public-inference.json`, including model listings, replays,
+and rejected requests. The log rotates daily or at 10 MiB and retains up to
+seven archives for seven days. It omits headers, request URIs, and bodies.
+The operation field identifies the public endpoint. HAProxy supplies the
+peer address via PROXY v2 to the loopback Caddy listener. Caddy overwrites
+`X-Forwarded-For` with that address before forwarding to the application.
+
+Apply `schema.sql`, `002_retry_capacity.sql`, `003_client_ip.sql`, and `grants.psql` from
 `scripts/webos_inference/` to the ledger database with the dedicated application role. Set `WEBOS_INFERENCE_PGSERVICE`
 to its libpq service name. Set `WEBOS_INFERENCE_UPSTREAM` to the private
 LiteLLM base URL including `/v1`. Load a separate router bearer credential as
