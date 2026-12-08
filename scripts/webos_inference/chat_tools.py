@@ -161,8 +161,11 @@ def normalize_messages(messages, qwen, model):
             text(msg["reasoning_content"])
         if "tool_calls" in msg:
             pending = tool_call_ids(msg["tool_calls"])
-        if not (msg.get("tool_calls") and msg.get("content") is None):
-            msg["content"] = message_content(msg.get("content"), model, role, images)
+        content = msg.get("content")
+        if not (msg.get("tool_calls") and content is None):
+            if role == "assistant" and content is None and msg.get("reasoning_content"):
+                content = ""
+            msg["content"] = message_content(content, model, role, images)
         normalized.append(msg)
     if pending:
         raise invalid("Supply tool results before requesting the next completion.")
