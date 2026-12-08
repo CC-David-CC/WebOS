@@ -115,8 +115,8 @@ def message_content(content, model, role, images):
         elif isinstance(part, dict) and set(part) == {"type", "image_url"} and part["type"] == "image_url":
             if model not in VISION_MODELS:
                 raise invalid(f"Image input requires explicitly selecting one of {', '.join(VISION_MODELS)}.")
-            if role != "user":
-                raise invalid("Image input belongs in user messages.")
+            if role not in ("user", "tool"):
+                raise invalid("Image input belongs in user messages or matched tool results.")
             if len(images) >= MAX_IMAGES:
                 raise invalid(f"Supply at most {MAX_IMAGES} images per request.")
             images.append(part["image_url"])

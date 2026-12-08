@@ -38,6 +38,8 @@ For native function calling, send Chat Completions `tools` entries with
 `type: "function"`. A reply can contain several `message.tool_calls`.
 Run the selected functions in the client, append the assistant message,
 and send one `role: "tool"` message per result with its `tool_call_id`.
+On vision tiers, a matched tool result may contain embedded images using the
+same content parts and request-wide image limits as user messages.
 In streams, assemble argument fragments by `delta.tool_calls[].index`.
 Each completed model turn costs 1 CC, including a turn that requests a
 tool. Retrying that turn with the same idempotency key replays its call IDs
