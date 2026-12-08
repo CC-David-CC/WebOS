@@ -20,12 +20,19 @@ api.ksu.codes {
 	}
 	@models path /v1/models
 	@chat path /v1/chat/completions
+	@responses path /v1/responses
+	log_append @responses api_operation responses
 	log_append @models api_operation models
 	log_append @chat api_operation chat
 	header Cache-Control "no-store"
 	header X-Content-Type-Options "nosniff"
 	@api {
 		path /v1/models /v1/chat/completions
+	}
+	handle @responses {
+		reverse_proxy unix//run/webos-responses.sock {
+			header_up X-Forwarded-For {http.request.remote.host}
+		}
 	}
 	handle @api {
 		reverse_proxy 127.0.0.1:38141 {

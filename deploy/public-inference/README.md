@@ -15,6 +15,15 @@ message's `content`. For example, replace `BASE64` with the encoded file bytes:
  {"type":"image_url","image_url":{"url":"data:image/png;base64,BASE64"}}]
 ```
 
+Responses clients can send `POST /v1/responses` with the same bearer key.
+Supply the full conversation as `input` and use `store: false`. The shared
+translator supports JSON, SSE, reasoning, embedded images on vision tiers,
+and client-executed function tools. Caddy supplies the ingress IP. Every model
+turn uses the existing Chat Completions admission and billing path, including
+account concurrency, tier overflow, idempotent replay and the request ID.
+Install the [shared translator](https://github.com/CC-David-CC/litellm/tree/webos/integration/webos)
+on the gateway host before enabling the Caddy route.
+
 The gateway accepts embedded PNG, JPEG, WebP and GIF images. Each request
 allows up to 16 images totaling 64 megapixels within a 64 MiB (67,108,864 byte)
 JSON body. The limit includes base64 image data, conversation history, and
