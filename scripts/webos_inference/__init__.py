@@ -15,7 +15,7 @@ from .chat_tools import VISION_MODELS, collect_calls, invalid, message_length, n
 from .store import InferenceError, Store, unavailable
 
 
-BODY_BYTES = 64 * 1024 * 1024
+BODY_BYTES = 128 * 1024 * 1024
 REPLY_BYTES = 16 * 1024 * 1024
 MAX_OUTPUT = 32768
 MODEL = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,79}")

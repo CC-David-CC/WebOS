@@ -15,8 +15,9 @@ CALL_LIMIT = 128
 VISION_MODELS = ("qwen4-slow", "qwen4-fast", "qwen4-xfast")
 IMAGE_FORMATS = {"data:image/png;base64": "PNG", "data:image/jpeg;base64": "JPEG",
                  "data:image/webp;base64": "WEBP", "data:image/gif;base64": "GIF"}
-MAX_IMAGES = 16
+MAX_IMAGES = 64
 MAX_IMAGE_PIXELS = 64_000_000
+MAX_REQUEST_PIXELS = 128_000_000
 
 
 def invalid(message):
@@ -98,7 +99,7 @@ def image_pixels(image):
         with Image.open(io.BytesIO(raw), formats=[fmt]) as picture:
             pixels = picture.width * picture.height
             if pixels > MAX_IMAGE_PIXELS:
-                raise invalid("Images exceed the 64 megapixel request limit.")
+                raise invalid(f"An image exceeds the {MAX_IMAGE_PIXELS / 1_000_000:g} megapixel limit.")
             picture.verify()
     except (binascii.Error, OSError, SyntaxError, ValueError, EOFError, Image.DecompressionBombError):
         raise invalid("Invalid image data for the declared image format.") from None
@@ -165,8 +166,8 @@ def normalize_messages(messages, qwen, model):
         normalized.append(msg)
     if pending:
         raise invalid("Supply tool results before requesting the next completion.")
-    if sum(image_pixels(image) for image in images) > MAX_IMAGE_PIXELS:
-        raise invalid("Images exceed the 64 megapixel request limit.")
+    if sum(image_pixels(image) for image in images) > MAX_REQUEST_PIXELS:
+        raise invalid(f"Images exceed the {MAX_REQUEST_PIXELS / 1_000_000:g} megapixel request limit.")
     return normalized
 
 

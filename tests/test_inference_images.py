@@ -92,7 +92,7 @@ class ImageInputTest(unittest.TestCase):
                 normalize({"messages": history, "model": TIER}, ALIASES)
         history = tool_history([image])
         history[0]["content"] = [image]
-        with patch("webos_inference.chat_tools.MAX_IMAGE_PIXELS", 20):
+        with patch("webos_inference.chat_tools.MAX_REQUEST_PIXELS", 20):
             with self.assertRaisesRegex(InferenceError, "megapixel"):
                 normalize({"messages": history, "model": TIER}, ALIASES)
         with self.assertRaisesRegex(InferenceError, "explicitly selecting"):
@@ -107,12 +107,20 @@ class ImageInputTest(unittest.TestCase):
                 request([{"type": "image_url", "image_url": value}])
 
     def test_limits_across_messages(self):
+        self.assertEqual(MAX_IMAGES, 64)
+        image = picture()
+        history = tool_history([image] * (MAX_IMAGES - 1))
+        history[0]["content"] = [image]
+        payload, _ = normalize({"model": TIER, "messages": history}, ALIASES)
+        self.assertEqual(payload["messages"], history)
         msg = {"role": "user", "content": [picture()]}
         body = {"model": TIER, "messages": [msg] * (MAX_IMAGES + 1)}
         with self.assertRaisesRegex(InferenceError, "at most"):
             normalize(body, ALIASES)
-        with patch("webos_inference.chat_tools.MAX_IMAGE_PIXELS", 20), self.assertRaisesRegex(InferenceError, "megapixel"):
+        with patch("webos_inference.chat_tools.MAX_REQUEST_PIXELS", 20), self.assertRaisesRegex(InferenceError, "megapixel"):
             request([picture(), picture()])
+        with patch("webos_inference.chat_tools.MAX_IMAGE_PIXELS", 10), self.assertRaisesRegex(InferenceError, "An image exceeds"):
+            request([picture()])
 
 
 class ImageCapacityTest(unittest.IsolatedAsyncioTestCase):
