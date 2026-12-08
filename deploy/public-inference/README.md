@@ -16,8 +16,11 @@ message's `content`. For example, replace `BASE64` with the encoded file bytes:
 ```
 
 The gateway accepts embedded PNG, JPEG, WebP and GIF images. Each request
-allows up to 16 images totaling 64 megapixels within the existing 8 MiB JSON
-body limit. Image parts keep their order and are saved with the transcript.
+allows up to 16 images totaling 64 megapixels within a 64 MiB (67,108,864 byte)
+JSON body. The limit includes base64 image data, conversation history, and
+tool definitions. Image parts keep their order and are saved with the transcript.
+The private pool gateways allow 80 MiB on the forwarding hop so that LiteLLM's
+serialization and additional fields fit when a client submits 64 MiB.
 Input character counts measure text. The `qwen4-xslow` tier rejects image input before
 billing or capacity routing. A busy vision tier can overflow to a faster
 image-capable tier in the same family.

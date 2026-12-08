@@ -14,7 +14,7 @@ from .chat_tools import VISION_MODELS, collect_calls, invalid, message_length, n
 from .store import InferenceError, Store, unavailable
 
 
-BODY_BYTES = 8 * 1024 * 1024
+BODY_BYTES = 64 * 1024 * 1024
 REPLY_BYTES = 16 * 1024 * 1024
 MAX_OUTPUT = 32768
 MODEL = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,79}")
@@ -211,15 +211,20 @@ class InferenceAPI:
         key = await self.key(request)
         if request.content_type != "application/json" or request.headers.get("Content-Encoding"):
             raise invalid("Provide an uncompressed JSON request.")
+        too_large = InferenceError(413, "request_too_large", f"The JSON body exceeds {BODY_BYTES // (1024 * 1024)} MiB.")
+        if request.content_length is not None and request.content_length > BODY_BYTES:
+            raise too_large
         raw = bytearray()
         async for part in request.content.iter_chunked(65536):
+            if len(raw) + len(part) > BODY_BYTES:
+                raise too_large
             raw.extend(part)
-            if len(raw) > BODY_BYTES:
-                raise InferenceError(413, "request_too_large", "The JSON body exceeds 8 MiB.")
         try:
             body = json.loads(raw.decode("utf-8"))
+            del raw
             upstream, include_usage = await asyncio.to_thread(normalize, body, self.aliases)
-            canonical = json.dumps(body, sort_keys=True, ensure_ascii=False, allow_nan=False).encode()
+            fingerprint = hashlib.sha256(json.dumps(body, sort_keys=True, ensure_ascii=False, allow_nan=False).encode()).digest()
+            del body
         except (ValueError, RecursionError):
             raise invalid("Invalid JSON chat completion.") from None
         retries = request.headers.getall("Idempotency-Key", [])
@@ -229,7 +234,7 @@ class InferenceAPI:
         row = await asyncio.to_thread(self.store.admit, key, upstream["model"], messages,
                                       sum(message_length(m) for m in messages),
                                       retries[0] if retries else None,
-                                      hashlib.sha256(canonical).digest())
+                                      fingerprint)
         if row["status"] == "insufficient_cc":
             raise InferenceError(402, "insufficient_cc", "A completion requires 1 CC.")
         if row["replay"]:
