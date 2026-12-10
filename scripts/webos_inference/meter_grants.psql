@@ -1,0 +1,11 @@
+-- Apply after the meter migrations with the same dedicated API login as grants.psql.
+\set ON_ERROR_STOP on
+BEGIN;
+GRANT SELECT ON webos_inference.token_rate, webos_inference.meter TO :"role";
+GRANT SELECT ON webos_inference.public_billing_policy TO :"role";
+GRANT SELECT, INSERT ON webos_inference.meter_eligible TO :"role";
+GRANT SELECT, INSERT ON webos_inference.meter_diagnostic TO :"role";
+GRANT SELECT, INSERT, UPDATE ON webos_inference.meter_order TO :"role";
+GRANT EXECUTE ON FUNCTION webos_inference.reserve_meter(uuid,text,text[],integer,integer),
+  webos_inference.settle_meter(uuid,text,text,bytea,integer,integer,integer,integer,integer) TO :"role";
+COMMIT;

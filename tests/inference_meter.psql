@@ -1,0 +1,79 @@
+-- Run with a funded synthetic actor, the worker tariff and the metering migration.
+\set ON_ERROR_STOP on
+BEGIN;
+SELECT set_config('qa.actor', :'actor', true);
+DO $$
+DECLARE
+    a text := current_setting('qa.actor');
+    baseline bigint := webos_ledger.compute_available(a);
+    ver constant text := 'qwen-groups-20261210-v1';
+    fast constant text := 'qwen4-llm-49-gpu';
+    xfast constant text := 'qwen4-llm-60-gpu';
+    cases text[];
+    req uuid; h bytea := decode(repeat('ab',32),'hex'); rec record; price integer; hold integer;
+BEGIN
+    IF baseline < 8000 THEN RAISE EXCEPTION 'Test actor needs 5000 available CC'; END IF;
+    FOR rec IN SELECT * FROM (VALUES
+       ('cancelled', NULL::text, 0,0,0,0,0, 0),
+       ('cancelled', fast, 0,0,0,123,62, 495),
+       ('completed', fast, 4800,0,0,732,3, 932),
+       ('completed', fast, 1000,4,4,7,2, 21),
+       ('completed', fast, 0,0,12,0,0, 2),
+       ('failed', NULL, 0,0,0,0,0, 0),
+       ('completed', 'qwen4-r730-cpu', 512,4,4,100,10, 52),
+       ('completed', xfast, 0,0,0,100,10, 280)
+    ) AS v(outcome,worker,resident,ram,disk,fresh,generated,expected) LOOP
+        req := gen_random_uuid();
+        cases := ARRAY[coalesce(rec.worker, fast)];
+        INSERT INTO webos_inference.request(id,owner,model,status,input_messages,input_chars)
+          VALUES(req,a,cases[1],'running',1,1);
+        hold := webos_inference.reserve_meter(req,ver,cases,rec.resident+rec.ram+rec.disk+rec.fresh+2,
+                                              greatest(1,rec.generated+2));
+        IF hold <> webos_inference.reserve_meter(req,ver,cases,rec.resident+rec.ram+rec.disk+rec.fresh+2,
+                                              greatest(1,rec.generated+2))
+           OR webos_ledger.compute_available(a)::bigint <> baseline-hold THEN RAISE EXCEPTION 'hold mismatch'; END IF;
+        IF rec.outcome='completed' THEN UPDATE webos_inference.request SET status='generated' WHERE id=req; END IF;
+        price := webos_inference.settle_meter(req,rec.outcome,rec.worker,
+          CASE WHEN rec.worker IS NOT NULL THEN h END,rec.resident,rec.ram,rec.disk,rec.fresh,rec.generated);
+        IF price <> rec.expected THEN RAISE EXCEPTION 'Wrong price % vs %',price,rec.expected; END IF;
+        PERFORM webos_inference.settle_meter(req,rec.outcome,rec.worker,CASE WHEN rec.worker IS NOT NULL THEN h END,
+           rec.resident,rec.ram,rec.disk,rec.fresh,rec.generated);
+        BEGIN
+            PERFORM webos_inference.settle_meter(req,rec.outcome,rec.worker,h,rec.resident,rec.ram,rec.disk,rec.fresh+1,rec.generated);
+            RAISE EXCEPTION 'Accepted changed receipt' USING ERRCODE='ZX001';
+        EXCEPTION WHEN raise_exception THEN NULL;
+        END;
+        IF (SELECT count(*) FROM webos_ledger.operations WHERE reference='gpu:'||req::text AND status='posted'
+                AND transfer_fee=0 AND amount=price) <> (price>0)::integer THEN RAISE EXCEPTION 'Posting mismatch'; END IF;
+        baseline := baseline-price;
+        IF webos_ledger.compute_available(a)::bigint <> baseline THEN RAISE EXCEPTION 'Balance mismatch'; END IF;
+    END LOOP;
+    req := gen_random_uuid();
+    INSERT INTO webos_inference.request(id,owner,model,status,input_messages,input_chars)
+      VALUES(req,a,'qwen4-fast','running',1,1);
+    BEGIN
+        PERFORM webos_inference.reserve_meter(req,ver,ARRAY[xfast],399000,1000);
+        RAISE EXCEPTION 'Accepted unfunded hold' USING ERRCODE='ZX001';
+    EXCEPTION WHEN SQLSTATE 'P4803' THEN NULL;
+    END;
+    IF webos_inference.reserve_meter(req,ver,ARRAY[fast,xfast],100,10) <> 280 THEN RAISE EXCEPTION 'fallback quote'; END IF;
+    BEGIN
+        PERFORM webos_inference.settle_meter(req,'cancelled','qwen4-r730-gpu',h,0,0,0,1,1);
+        RAISE EXCEPTION 'Allowed unquoted route' USING ERRCODE='ZX001';
+    EXCEPTION WHEN foreign_key_violation THEN NULL;
+    END;
+    BEGIN
+        PERFORM webos_inference.settle_meter(req,'cancelled',fast,h,0,0,0,101,0);
+        RAISE EXCEPTION 'Accepted excess work' USING ERRCODE='ZX001';
+    EXCEPTION WHEN check_violation THEN NULL;
+    END;
+    BEGIN
+        PERFORM webos_inference.settle_meter(req,'cancelled',fast,NULL,0,0,0,1,1);
+        RAISE EXCEPTION 'Accepted missing proof' USING ERRCODE='ZX001';
+    EXCEPTION WHEN check_violation THEN NULL;
+    END;
+    PERFORM webos_inference.settle_meter(req,'cancelled',NULL,NULL,0,0,0,0,0);
+    IF webos_ledger.compute_available(a)::bigint <> baseline THEN RAISE EXCEPTION 'Hold leak'; END IF;
+END $$;
+SET CONSTRAINTS ALL IMMEDIATE;
+ROLLBACK;

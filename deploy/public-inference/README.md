@@ -79,6 +79,14 @@ and seven CPU workers. Public API and LAN fleet clients use the same model
 name. The router chooses an available deployment, and each P4 handles one
 request at a time.
 
+## Candidate metered worker groups
+
+The candidate model listing puts the nine host and processor groups first. Entries with `webos.kind` set to `worker_group` include a slot count. The four speed aliases remain available to existing clients. A named group pins admission to its host and processor. The compatible GPU and CPU groups on one host have separate queues. A normal QCodex side question stays on the original selection.
+
+The metered gateway requires database migrations `004_worker_placement.sql` through `007_public_meter_policy.sql`, a loaded versioned tariff and the gateway role grants in `meter_grants.psql`. Its systemd credentials identify the private worker callback listener, the dispatch signer and each authorized slot. Each public group and alias must cover all its eligible slots. The database's active tariff is set at cutover after worker qualification. Once active, an incomplete configuration stops admission before compute. An older gateway can resume the flat tariff only after an explicit database policy change.
+
+The owner can retrieve settled totals with `GET /v1/goal-usage?goal=UUID` or with both `thread` and `turn`. Receipts count settled jobs once and include pending jobs separately. Operators can compare a worker's native process and request IDs to the signed meter order. Inspect `meter_diagnostic` alongside open holds when a receipt is delayed or its counters disagree with the response. [Rate card and rehearsal results](../INFERENCE-PRICING.md)
+
 ## Service configuration
 
 Run `traffic.sql` with psql against the production database for last-hour

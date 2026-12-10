@@ -37,11 +37,25 @@ def identifier(value):
 class Store:
     def __init__(self, service):
         self.service = service
+        self._has_meter_schema = None
+
+    def has_meter_schema(self, db):
+        if self._has_meter_schema is None:
+            self._has_meter_schema = db.execute(
+                "SELECT to_regclass('webos_inference.meter_order') IS NOT NULL AS present"
+            ).fetchone()["present"]
+        return self._has_meter_schema
 
     def connect(self):
         return psycopg.connect(service=self.service, row_factory=dict_row, connect_timeout=4,
                                options="-c search_path=webos_inference,pg_catalog "
                                        "-c lock_timeout=5000 -c statement_timeout=15000")
+
+    def active_tariff(self):
+        with self.transaction() as db:
+            if not db.execute("SELECT to_regclass('webos_inference.public_billing_policy')").fetchone()["to_regclass"]:
+                return None
+            return db.execute("SELECT active_tariff FROM public_billing_policy WHERE singleton").fetchone()["active_tariff"]
 
     @contextmanager
     def transaction(self):
@@ -73,7 +87,7 @@ class Store:
                     return row
         raise InferenceError(401, "invalid_api_key", "Invalid or revoked API key.")
 
-    def admit(self, key, model, messages, chars, retry_key, fingerprint, client_ip=None):
+    def admit(self, key, model, messages, chars, retry_key, fingerprint, client_ip=None, meter_order=None):
         row = dict(id=uuid.uuid4(), owner=key["owner"])
         with self.transaction() as db:
             self.lock_account(db, row["owner"])
@@ -95,23 +109,26 @@ class Store:
                                 (row["owner"],)).fetchone()["n"]
             if active >= ACCOUNT_CONCURRENCY:
                 raise InferenceError(429, "account_busy", "This account has too many active requests.")
-            try:
-                with db.transaction():
-                    self.charge(db, "reserve", row, 1, "GPU LLM request")
-            except psycopg.Error as error:
-                if error.sqlstate == "P4804":
-                    raise InferenceError(401, "invalid_api_key", "This account is unavailable.") from None
-                if error.sqlstate != "P4803":
-                    raise
-                status = "insufficient_cc"
-            else:
-                status = "running"
+            status = "running"
+            if meter_order is None:
+                try:
+                    with db.transaction():
+                        self.charge(db, "reserve", row, 1, "GPU LLM request")
+                except psycopg.Error as error:
+                    if error.sqlstate == "P4804":
+                        raise InferenceError(401, "invalid_api_key", "This account is unavailable.") from None
+                    if error.sqlstate != "P4803":
+                        raise
+                    status = "insufficient_cc"
             db.execute("""
                 INSERT INTO request(id,owner,key_id,key_label,model,retry_key,fingerprint,status,messages,
                                     input_messages,input_chars,client_ip)
                 VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
                 """, (row["id"], row["owner"], key["id"], key["label"], model, retry_key,
                       fingerprint, status, Jsonb(messages), len(messages), chars, client_ip))
+            if meter_order is not None:
+                from .metering import Metering
+                Metering.order(db, row["id"], *meter_order)
         return dict(row, status=status, replay=False)
 
     def save_reply(self, row, response, output_chars, tokens):
@@ -131,6 +148,11 @@ class Store:
         current = db.execute("SELECT status FROM request WHERE id=%s FOR UPDATE", (row["id"],)).fetchone()
         if not current:
             return
+        if self.has_meter_schema(db) and db.execute("SELECT 1 FROM meter_order WHERE request_id=%s",
+                                                    (row["id"],)).fetchone():
+            from .metering import Metering
+            Metering.finish(db, row["id"], status)
+            return
         if current["status"] == "generated":
             self.charge(db, "settle", row)
             db.execute("UPDATE request SET status='completed', cc=1 WHERE id=%s", (row["id"],))
@@ -141,10 +163,17 @@ class Store:
     def recover(self, *, startup=False):
         with self.transaction() as db:
             states = ["running", "generated"] if startup else ["generated"]
-            rows = db.execute("""
-                SELECT id, owner FROM request WHERE status=ANY(%s)
-                ORDER BY id FOR UPDATE SKIP LOCKED LIMIT 100
-                """, (states,)).fetchall()
+            if self.has_meter_schema(db):
+                rows = db.execute("""
+                    SELECT r.id, r.owner FROM request r LEFT JOIN meter_order o ON o.request_id=r.id
+                    WHERE r.status=ANY(%s) AND o.terminal IS NULL
+                    ORDER BY r.id FOR UPDATE OF r SKIP LOCKED LIMIT 100
+                    """, (states,)).fetchall()
+            else:
+                rows = db.execute("""
+                    SELECT id, owner FROM request WHERE status=ANY(%s)
+                    ORDER BY id FOR UPDATE SKIP LOCKED LIMIT 100
+                    """, (states,)).fetchall()
             for row in rows:
                 self._finish(db, row, "interrupted")
             return len(rows)

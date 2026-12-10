@@ -43,3 +43,21 @@ This proposal uses $0.05 of modeled electricity per million CC as a calculation 
 Already resident tokens are free. A verified copy from host RAM costs 10% of the group's base fresh price and a verified local disk restore costs 20%. Freshly evaluated or replayed tokens and accepted outputs incur the posted rates. Charge speculation only for accepted output and charge input exactly once. Use integer thousandths of a CC throughout and round up once per request. Aggregate verified settled requests by unique request ID for each goal.
 
 Before admitting work, cover the maximum permitted input and output under a versioned quote. Release the unused balance at the end. For multi-worker speed shortcuts, the ceiling must cover every eligible group and the receipt must identify the actual group. For a cancellation before work the charge is zero. After work starts, charge the verified partial counts. Pending or missing evidence needs reconciliation. The [machine-readable tariff](../scripts/webos_inference/group-prices-20261210.json) contains the base and premium components in thousandths of a CC.
+
+## December 10 billing rehearsal
+
+Two production-profile PCC workers answered the same arithmetic question through the Responses bridge, WebOS gateway and a private LiteLLM router on box-webhost. Each used a disposable PostgreSQL wallet and the tariff above. The worker tokenized the text, obtained its spending authorization, ran inference, and signed its counts. The independent test calculated the charge from those counts and checked the posted ledger entry.
+
+| Check | `qwen4-llm-49-gpu` | `qwen4-llm-60-gpu` |
+|---|---:|---:|
+| Correct reply, 38 evaluated input tokens and 3 accepted output tokens | 64 CC from a 136 CC hold | 100 CC from a 204 CC hold |
+| Retry with the same request ID | 1 posted charge in total | 1 posted charge in total |
+| Disconnect during a different, longer reply | 45 evaluated + 40 accepted, 277 CC | 45 evaluated + 44 accepted, 442 CC |
+| Cancel while waiting for the tier | 0 CC | 0 CC |
+| Unfunded request | HTTP 402 before generation | HTTP 402 before generation |
+
+Every case ended with zero open holds and zero transfer fees. Both live GPU services passed their health checks after the rehearsal. The isolated databases were dropped. These results apply to the two named GPUs. Public inference continues under the existing tariff during qualification of the other workers.
+
+On surface13-8, a separate placement rehearsal used real QCodex side conversations. GPU-to-CPU and CPU-to-GPU each passed on both hosts. All four children returned the parent's hidden code and all four parent-history hashes matched afterward. A separate cold CPU turn on llm-49 processed 15,259 fresh tokens and returned the correct code after 382.72 seconds. The compatible cross-processor checkpoint experiment used a matched pair of llama.cpp engines. The production-profile PCC GPU and llama.cpp CPU can answer using transcript replay. [QCodex worker selection](https://github.com/CC-David-CC/codex/tree/qcodex/worker-placement/qcodex) · [Checkpoint compatibility results](https://github.com/CC-David-CC/Private_Context_COW/tree/qwen4-35b-a3b-integration/docs/context-cow/results/host-local-q4-20261210)
+
+A second rehearsal compared every native execution ID against the posted request IDs. With two API keys using one disposable wallet, the second client received HTTP 402 while the first client's funds were held. Once settlement released those funds, the same second-client budget was admitted. Nine executions on each GPU matched nine settled requests. A synthetic database case also verified that inconsistent completion counters create a durable diagnostic and preserve the hold. A matching signed receipt settles only once.

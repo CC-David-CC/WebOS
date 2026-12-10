@@ -27,7 +27,7 @@ api.ksu.codes {
 	header Cache-Control "no-store"
 	header X-Content-Type-Options "nosniff"
 	@api {
-		path /v1/models /v1/chat/completions /v1/tip-queue
+		path /v1/models /v1/chat/completions /v1/tip-queue /v1/worker-placement /v1/goal-usage
 	}
 	handle @responses {
 		reverse_proxy unix//run/webos-responses.sock {

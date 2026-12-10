@@ -1,0 +1,26 @@
+-- Pass the complete reviewed JSON as one psql variable named card.
+\set ON_ERROR_STOP on
+BEGIN;
+CREATE TEMP TABLE candidate_rate ON COMMIT DROP AS SELECT * FROM webos_inference.token_rate WITH NO DATA;
+INSERT INTO candidate_rate
+ SELECT card->>'id',g.key,(g.value->>'host_ram')::int,(g.value->>'local_disk')::int,
+   (g.value->>'evaluated')::int,(g.value->>'accepted')::int,(g.value->>'input_premium')::int,
+   (g.value->>'output_premium')::int
+ FROM (SELECT :'card'::jsonb AS card) c, jsonb_each(card->'groups') g
+ WHERE card->>'units_per_cc'='1000' AND g.value->>'resident'='0';
+SELECT set_config('webos.expected_rate_count',
+   jsonb_object_length::text,true) FROM (SELECT count(*) AS jsonb_object_length
+   FROM jsonb_object_keys(:'card'::jsonb->'groups')) expected;
+DO $$
+BEGIN
+    IF (SELECT count(*) FROM candidate_rate) <> current_setting('webos.expected_rate_count')::int
+       OR NOT EXISTS (SELECT FROM candidate_rate) THEN RAISE EXCEPTION 'Invalid rate card'; END IF;
+    IF EXISTS (SELECT FROM webos_inference.token_rate WHERE tariff IN (SELECT tariff FROM candidate_rate)) THEN
+        IF EXISTS ((TABLE candidate_rate EXCEPT SELECT * FROM webos_inference.token_rate)
+                   UNION ALL (SELECT * FROM webos_inference.token_rate WHERE tariff IN (SELECT tariff FROM candidate_rate)
+                              EXCEPT TABLE candidate_rate)) THEN RAISE EXCEPTION 'Conflicting tariff version'; END IF;
+    ELSE
+        INSERT INTO webos_inference.token_rate TABLE candidate_rate;
+    END IF;
+END $$;
+COMMIT;

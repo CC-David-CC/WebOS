@@ -13,7 +13,7 @@ from aiohttp import ClientError, ClientSession, ClientTimeout, DummyCookieJar, w
 
 from .chat_tools import VISION_MODELS, collect_calls, invalid, message_length, normalize_messages, tool_call_ids, tool_options
 from .store import InferenceError, Store, unavailable
-from . import placement, tips
+from . import meter_listener, metering, placement, tips
 
 
 BODY_BYTES = 128 * 1024 * 1024
@@ -175,7 +175,8 @@ def api_error(handler):
 
 
 class InferenceAPI:
-    def __init__(self, store, url, credential, aliases, worker_groups=None):
+    def __init__(self, store, url, credential, aliases, worker_groups=None, *, meter=None,
+                 metered_models=(), meter_port=None):
         if not aliases or any(not MODEL.fullmatch(x) for x in aliases) or len(set(aliases)) != len(aliases):
             raise ValueError("Invalid public inference model aliases")
         if not credential or any(c.isspace() for c in credential):
@@ -195,7 +196,18 @@ class InferenceAPI:
         self.group_by_deployment = {slot: name for name, group in self.worker_groups.items()
                                     for slot in group["deployments"]}
         self.speeds = tuple(aliases)
-        self.aliases = (*self.speeds, *self.worker_groups)
+        self.aliases = (*self.worker_groups, *self.speeds)
+        self.meter = meter
+        self.metered_models = frozenset(metered_models)
+        self.meter_port = meter_port
+        if self.metered_models:
+            if not meter or not self.metered_models.issubset(self.aliases):
+                raise ValueError("Unknown metered model")
+            for model in self.metered_models:
+                groups = self.eligible_groups(model, False, False)
+                if not groups or any(meter.slots.get(slot, (None,None))[0] != group for group in groups
+                                     for slot in self.worker_groups[group]["deployments"]):
+                    raise ValueError(f"Missing worker meter for {model}")
         self.pending = set()
         self.tip_locks = {tier: asyncio.Lock() for tier in tips.TIERS}
         self.tip_waiters = {}
@@ -205,21 +217,43 @@ class InferenceAPI:
         directory = Path(os.environ["CREDENTIALS_DIRECTORY"])
         manifest = os.environ.get("WEBOS_INFERENCE_WORKER_GROUPS")
         groups = json.loads(Path(manifest).read_text()) if manifest else {}
+        meter_file = os.environ.get("WEBOS_INFERENCE_METER_MANIFEST")
+        meter, models = meter_listener.load(meter_file, directory) if meter_file else (None, ())
         return cls(store, os.environ["WEBOS_INFERENCE_UPSTREAM"],
                    (directory / "inference-router-key").read_text().strip(),
-                   tuple(os.environ.get("WEBOS_INFERENCE_MODELS", ALIASES).split(",")), groups)
+                   tuple(os.environ.get("WEBOS_INFERENCE_MODELS", ALIASES).split(",")), groups, meter=meter,
+                   metered_models=models, meter_port=int(os.environ["WEBOS_INFERENCE_METER_PORT"]) if meter else None)
+
+    def eligible_groups(self, model, pinned, images):
+        if model in self.worker_groups:
+            return [model]
+        speeds = (model,) if pinned else self.speeds[self.speeds.index(model):]
+        return [group for group, data in self.worker_groups.items() if data["tier"] in speeds
+                and data["tier"].rsplit("-",1)[0] == model.rsplit("-",1)[0]
+                and (not images or data["tier"] in VISION_MODELS)]
 
     async def lifecycle(self, app):
+        version = await asyncio.to_thread(self.store.active_tariff)
+        if version is not None and (not self.worker_groups or not self.meter or self.meter.tariff != version
+                                    or self.metered_models != set(self.aliases)):
+            raise RuntimeError("The active public tariff requires metering on every named group and speed shortcut")
         while await asyncio.to_thread(self.store.recover, startup=True):
             pass
         async with ClientSession(timeout=ClientTimeout(total=900, connect=5, sock_read=300),
                                  cookie_jar=DummyCookieJar(), read_bufsize=256 * 1024) as self.client:
+            control = None
+            if self.meter and self.meter_port:
+                control = web.AppRunner(meter_listener.application(self.meter,self.store))
+                await control.setup()
+                await web.TCPSite(control, "127.0.0.1", self.meter_port).start()
             reconciliation = asyncio.create_task(self.reconcile())
             try:
                 yield
             finally:
                 reconciliation.cancel()
                 await asyncio.gather(reconciliation, *tuple(self.pending), return_exceptions=True)
+                if control is not None:
+                    await control.cleanup()
 
     async def reconcile(self):
         while True:
@@ -237,9 +271,15 @@ class InferenceAPI:
     @api_error
     async def models(self, request):
         await self.key(request)
-        return web.json_response({"object": "list", "data": [
-            {"id": alias, "object": "model", "created": 0, "owned_by": "webos"} for alias in self.aliases
-        ]}, headers={"Cache-Control": "no-store"})
+        entries = []
+        for name in self.aliases:
+            item = {"id": name, "object": "model", "created": 0, "owned_by": "webos"}
+            if self.worker_groups:
+                group = self.worker_groups.get(name)
+                item["webos"] = ({"kind": "worker_group", "slots": len(group["deployments"])}
+                                 if group else {"kind": "speed_alias"})
+            entries.append(item)
+        return web.json_response({"object": "list", "data": entries}, headers={"Cache-Control": "no-store"})
 
     @api_error
     async def worker_placement(self, request):
@@ -254,6 +294,15 @@ class InferenceAPI:
             target = f"{host}-{processor}"
             row[processor] = target if target in self.worker_groups else None
         return web.json_response(row, headers={"Cache-Control": "no-store"})
+
+    @api_error
+    async def goal_usage(self, request):
+        key = await self.key(request)
+        goal, thread, turn = (placement.uuid_value(request.query.get(k)) for k in ("goal","thread","turn"))
+        if (goal is not None and (thread or turn)) or (goal is None and not (thread and turn)):
+            raise invalid("Provide the goal ID, or the thread and turn IDs.")
+        row = await asyncio.to_thread(metering.goal_usage,self.store,key["owner"],goal,thread,turn)
+        return web.json_response(row,headers={"Cache-Control":"no-store"})
 
     @api_error
     async def chat(self, request):
@@ -281,24 +330,37 @@ class InferenceAPI:
             raise invalid("Invalid Idempotency-Key.")
         thread = placement.uuid_value(request.headers.get("X-WebOS-QCodex-Thread"))
         turn = placement.uuid_value(request.headers.get("X-WebOS-QCodex-Turn"))
+        goal = placement.uuid_value(request.headers.get("X-WebOS-QCodex-Goal"))
         if turn and not thread:
             raise invalid("A QCodex turn requires a thread.")
+        if goal and not (thread and turn):
+            raise invalid("A QCodex goal reference requires its thread and turn.")
         messages = upstream["messages"]
-        if str(upstream.get("prompt_cache_key", "")).startswith(tips.PREFIX):
-            raise invalid("The checkpoint key namespace is reserved.")
+        if str(upstream.get("prompt_cache_key", "")).startswith((tips.PREFIX,"pcc-meter-v1.",metering.PREFIX)):
+            raise invalid("That cache key namespace is reserved.")
         group = self.worker_groups.get(upstream["model"])
         tip_payload = {**upstream, "model": group["tier"]} if group else upstream
         tip = await asyncio.to_thread(tips.saved_tip, tip_payload, key["owner"])
         if tip:
             upstream["prompt_cache_key"] = tip[1]
+        order = None
+        if upstream["model"] in self.metered_models:
+            outputs = upstream.setdefault("max_tokens", MAX_OUTPUT)
+            eligible = self.eligible_groups(upstream["model"],bool(tip) or tips.is_side_conversation(messages),
+                                            any(isinstance(m["content"],list) for m in messages))
+            order = (self.meter.tariff,eligible,outputs,thread,turn,goal)
         row = await asyncio.to_thread(self.store.admit, key, upstream["model"], messages,
                                       sum(message_length(m) for m in messages),
                                       retries[0] if retries else None,
-                                      fingerprint, public_client_ip(request))
+                                      fingerprint, public_client_ip(request), **({"meter_order":order} if order else {}))
         if row["status"] == "insufficient_cc":
+            if order:
+                raise InferenceError(402,"insufficient_cc","Available credit does not cover the requested token limit.")
             raise InferenceError(402, "insufficient_cc", "A completion requires 1 CC.")
         if row["replay"]:
             return await self.replay(request, row, upstream.get("stream"), include_usage)
+        if order:
+            upstream["prompt_cache_key"] = self.meter.binding(row["id"],order[2],upstream.get("prompt_cache_key",""))
         row["codex_thread"], row["codex_turn"] = thread, turn
         if tip:
             row["tip_id"] = tip[0]
@@ -504,6 +566,8 @@ class InferenceAPI:
             response.close()
             if status == 429:
                 continue
+            if status == 402 and requested in self.metered_models:
+                raise InferenceError(402,"insufficient_cc","Available credit does not cover the requested token limit.")
             if status in (400, 413, 422):
                 raise invalid("The model rejected the input or output limits.")
             raise backend_error()
@@ -588,6 +652,8 @@ class InferenceAPI:
         app.router.add_get("/v1/tip-queue", self.tip_queue)
         if self.worker_groups:
             app.router.add_get("/v1/worker-placement", self.worker_placement, allow_head=False)
+        if self.meter:
+            app.router.add_get("/v1/goal-usage",self.goal_usage,allow_head=False)
 
 
 def configured():

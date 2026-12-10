@@ -1,0 +1,25 @@
+\set ON_ERROR_STOP on
+BEGIN;
+SET LOCAL search_path = webos_inference, pg_catalog;
+UPDATE public_billing_policy SET active_tariff = 'qwen-groups-20261210-v1' WHERE singleton;
+DO $$
+DECLARE
+    job uuid := gen_random_uuid();
+    route text;
+    version text := (SELECT active_tariff FROM public_billing_policy);
+BEGIN
+    FOR route IN SELECT worker_group FROM token_rate WHERE tariff=version
+                 UNION ALL SELECT unnest(ARRAY['qwen4-xslow','qwen4-slow','qwen4-fast','qwen4-xfast'])
+    LOOP
+        BEGIN
+            INSERT INTO request(id,model,status,input_messages,input_chars) VALUES(job,route,'running',1,1);
+            SET CONSTRAINTS require_public_meter_order IMMEDIATE;
+            RAISE EXCEPTION 'A route was admitted without its metered order';
+        EXCEPTION WHEN SQLSTATE 'P4808' THEN NULL;
+        END;
+    END LOOP;
+    INSERT INTO request(id,model,status,input_messages,input_chars) VALUES(job,'qwen4-llm-49-gpu','running',1,1);
+    INSERT INTO meter_order(request_id,tariff,max_output) VALUES(job,version,16);
+    SET CONSTRAINTS require_public_meter_order IMMEDIATE;
+END $$;
+ROLLBACK;
