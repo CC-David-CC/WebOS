@@ -61,6 +61,28 @@ class SavedTipTest(unittest.TestCase):
             self.seed["messages"][-1]["content"] = message
             self.assertIsNone(saved_tip(self.seed, self.user))
 
+    def test_first_regular_fork_uses_the_matching_named_parent(self):
+        fork = deepcopy(self.seed)
+        fork["messages"].extend([
+            {"role": "assistant", "content": "READY"},
+            {"role": "developer", "content": "Current working directory changed."},
+            {"role": "user", "content": "First question."},
+        ])
+        saved = saved_tip(self.seed, self.user)[1]
+        used = saved_tip(fork, self.user, fork_parent=self.tip)
+        self.assertEqual(used, (self.tip, saved.replace(".save.", ".use.")))
+        self.assertIsNone(saved_tip(fork, self.user))
+        self.assertIsNone(saved_tip(fork, self.user, fork_parent=uuid4()))
+        self.assertNotEqual(saved_tip(fork, str(uuid4()), fork_parent=self.tip), used)
+        changed = deepcopy(fork)
+        changed["messages"][0]["content"] = "Another set of project instructions."
+        self.assertNotEqual(saved_tip(changed, self.user, fork_parent=self.tip), used)
+        fork["messages"].extend([
+            {"role": "assistant", "content": "First answer."},
+            {"role": "user", "content": "Continue."},
+        ])
+        self.assertIsNone(saved_tip(fork, self.user, fork_parent=self.tip))
+
 
 class WorkerGroupQueues(unittest.IsolatedAsyncioTestCase):
     async def test_independent_groups_and_waiter_cancellation(self):

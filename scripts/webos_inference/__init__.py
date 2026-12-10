@@ -331,16 +331,19 @@ class InferenceAPI:
         thread = placement.uuid_value(request.headers.get("X-WebOS-QCodex-Thread"))
         turn = placement.uuid_value(request.headers.get("X-WebOS-QCodex-Turn"))
         goal = placement.uuid_value(request.headers.get("X-WebOS-QCodex-Goal"))
+        fork_parent = placement.uuid_value(request.headers.get("X-WebOS-QCodex-Fork-Parent"))
         if turn and not thread:
             raise invalid("A QCodex turn requires a thread.")
         if goal and not (thread and turn):
             raise invalid("A QCodex goal reference requires its thread and turn.")
+        if fork_parent and (not thread or not turn or fork_parent == thread):
+            raise invalid("A QCodex fork requires its parent, a distinct child thread and the child's turn.")
         messages = upstream["messages"]
         if str(upstream.get("prompt_cache_key", "")).startswith((tips.PREFIX,"pcc-meter-v1.",metering.PREFIX)):
             raise invalid("That cache key namespace is reserved.")
         group = self.worker_groups.get(upstream["model"])
         tip_payload = {**upstream, "model": group["tier"]} if group else upstream
-        tip = await asyncio.to_thread(tips.saved_tip, tip_payload, key["owner"], self.tip_locks)
+        tip = await asyncio.to_thread(tips.saved_tip, tip_payload, key["owner"], self.tip_locks, fork_parent=fork_parent)
         if tip:
             upstream["prompt_cache_key"] = tip[1]
         order = None

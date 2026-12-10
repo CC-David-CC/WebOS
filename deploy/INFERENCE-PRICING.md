@@ -116,3 +116,19 @@ This recovery depends on a terminal native record. A worker that dies with only 
 In a separate 400,000-token llm-60 CPU rehearsal, two clients independently submitted identical requests with the same retry and goal IDs. The funded account could retrieve its completed reply under its original request ID. It paid once. The unfunded account received HTTP 402, incurred zero CC and generated zero tokens. Its goal lookup returned HTTP 404 before submission. After it submitted the request, its own goal summary showed one declined request, zero tokens and zero CC. Across this run, all six native executions matched six settled requests totaling 529 test CC.
 
 The flat-price API suite also exercised two accounts using the same retry ID against a disposable PostgreSQL wallet and a simulated provider. Thirteen recorded requests included six completions. Each completion cost 1 CC and there were no outstanding holds or transfer fees. A separate read-only production audit at 10:47 EST matched all 2,677 recorded public completions to one 1 CC payment each. [Two-account API regression](../tests/inference_api.py) · [Production ledger audit](../tests/inference_flat_ledger_audit.psql)
+
+### Starting a fork after the GPU restarts
+
+A disposable QCodex terminal on surface13-8 saved a chat containing 5,542 tokens of WebOS logs. It opened a fork after each restart of an isolated GPU worker. The previous gateway answered correctly on llm-60, reread every log token and charged 22,480 test CC for the question. The candidate bridge identifies the fork's parent, and the gateway binds the checkpoint to the caller, model, tools and exact saved prefix. [Responses bridge change](https://github.com/CC-David-CC/litellm/commit/10d8a4862a131bf9c30815a122c948abbd21e8a2)
+
+| Where the new fork worked | llm-49 GPU, test CC | llm-60 GPU, test CC | Saved log tokens reread on each GPU |
+|---|---:|---:|---:|
+| Original checkout, using the terminal's `/fork` command | 1,079 | 783 | 0 |
+| Linked Git worktree, using the persistent socket | 1,375 | 1,263 | 0 |
+| Separate Git project, using the persistent socket | 1,356 | 1,235 | 0 |
+
+The six children gave the answers in the frozen logs. The workers restored 11,178 prefix tokens on llm-49 and 11,179 on llm-60, including the instructions and the document. New questions and working-directory details contributed fresh input. The source and saved parent retained their original histories. All ten requests, including the two original chats and their saves, matched ten fee-free wallet payments totaling 43,470 test CC. The ordinary public service continued to charge 1 CC per completed reply.
+
+A further 12 turns tested continuity and recovery. Each child remembered a random worksheet number supplied only in its first question. The follow-up used resident input and cost 80 test CC on llm-49 and 122 on llm-60. With the checkpoint withheld and the worker restarted, each new fork answered correctly and reread all 5,542 document tokens. Restoring the file and restarting again brought that count back to zero on both GPUs. The 12 native requests matched 12 fee-free payments of 76,952 test CC in total. Both ordinary GPU and CPU services passed their health checks afterward.
+
+At 11:17 EST the production ledger had zero entries for all 30 request IDs from the fork rehearsals, including the baseline and an interrupted driver run. All 2,677 recorded public completions each had one matching 1 CC payment. The remaining 76 GPU ledger entries belonged to WebOS compute jobs. [Production ledger query](../tests/inference_flat_ledger_audit.psql)
