@@ -42,6 +42,8 @@ def check_waived_goal(store, meter, group, slot, owner, terminal):
 
 
 if __name__ == "__main__":
+    from inference_receipt_recovery import check_checkpoint_recovery
+
     store = Store(os.environ["TEST_INFERENCE_SERVICE"])
     owner = os.environ["TEST_INFERENCE_ACCOUNTS"].split(",")[0]
     group = "qwen4-llm-49-gpu"
@@ -49,3 +51,5 @@ if __name__ == "__main__":
     meter = Metering(store.active_tariff(), secrets.token_bytes(32), {slot: (group, secrets.token_bytes(32))})
     for terminal in ("failed", "interrupted"):
         check_waived_goal(store, meter, group, slot, owner, terminal)
+    for result in check_checkpoint_recovery(store, meter, group, slot, owner):
+        print(json.dumps(result), flush=True)

@@ -55,6 +55,33 @@ def record_diagnostic(db, job, reason, payload, digest, signature):
     return {"acknowledged":True,"review":reason}
 
 
+def contradicts_worker_checkpoint(db, job, receipt):
+    """A final receipt must cover work already witnessed on this execution."""
+    rows = db.execute("""
+        SELECT d.evidence, m.max_input, m.max_output
+        FROM meter_diagnostic d JOIN meter m USING (request_id)
+        WHERE d.request_id=%s AND d.reason='unclassified'
+          AND d.evidence @> '{"outcome":"interrupted","single_leg":true,
+                               "final_counts":false,"counters":{"unknown":0}}'::jsonb
+        """, (job,))
+    for row in rows:
+        checkpoint = row["evidence"]
+        identity = ("native_instance", "native_request")
+        counts = checkpoint["counters"]
+        # Unclassified diagnostics also contain incomplete or over-limit observations.
+        # Only an identified checkpoint with valid counts establishes a lower bound.
+        if (not all(isinstance(checkpoint.get(k), str) and checkpoint[k] for k in identity)
+                or not all(type(counts.get(k)) is int and counts[k] >= 0 for k in COUNTERS)
+                or not any(counts[k] for k in COUNTERS)
+                or sum(counts[k] for k in COUNTERS[:4]) > row["max_input"]
+                or counts["accepted"] > row["max_output"]):
+            continue
+        if (any(checkpoint[k] != receipt.get(k) for k in identity)
+                or any(counts[k] > receipt["counters"][k] for k in COUNTERS)):
+            return True
+    return False
+
+
 class Metering:
     def __init__(self, tariff, dispatch_key, slots):
         if not tariff or len(dispatch_key) < 32 or not slots:
@@ -122,11 +149,22 @@ class Metering:
             if (counts["unknown"] or payload.get("single_leg") is not True or
                     payload.get("final_counts",True) is not True or (any(counts.values()) and not identified) or
                     payload.get("outcome") not in ("stop","length","tool_calls","cancelled","failed","interrupted")):
-                return record_diagnostic(db,job,"unclassified",payload,digest,credential)
+                review = record_diagnostic(db,job,"unclassified",payload,digest,credential)
+                saved = order.get("receipt")
+                if payload.get("final_counts") is False and saved and contradicts_worker_checkpoint(db, job, saved):
+                    review = record_diagnostic(db, job, "conflicting_receipt", saved,
+                                               order["receipt_hash"], order["receipt_signature"])
+                    if order["settled_at"] is None:
+                        # Keep the disputed receipt in diagnostics. A corrected final
+                        # receipt can now settle the outstanding reservation.
+                        db.execute("UPDATE meter_order SET receipt=NULL,receipt_hash=NULL,receipt_signature=NULL "
+                                   "WHERE request_id=%s", (job,))
+                return review
             quote = db.execute("SELECT max_input,max_output FROM meter WHERE request_id=%s", (job,)).fetchone()
             if sum(counts[k] for k in COUNTERS[:4]) > quote["max_input"] or counts["accepted"] > quote["max_output"]:
                 return record_diagnostic(db,job,"limit_mismatch",payload,digest,credential)
-            if order["receipt_hash"] is not None and order["receipt_hash"] != digest:
+            if ((order["receipt_hash"] is not None and order["receipt_hash"] != digest)
+                    or contradicts_worker_checkpoint(db, job, payload)):
                 return record_diagnostic(db,job,"conflicting_receipt",payload,digest,credential)
             if order["receipt"] is None:
                 db.execute("UPDATE meter_order SET receipt=%s,receipt_hash=%s,receipt_signature=%s WHERE request_id=%s",
