@@ -1,0 +1,47 @@
+"""Bind an explicitly saved QCodex turn to the account and tier that supplied it."""
+import hashlib
+import json
+import re
+import uuid
+
+PREFIX = "pcc-tip-v1."
+MARKER = re.compile(r"QCodex saved tip v1 ([0-9a-f-]{36})\n")
+TIERS = {"qwen4-fast", "qwen4-xfast"}
+
+
+def saved_tip(payload, owner):
+    if payload["model"] not in TIERS:
+        return None
+    messages = payload["messages"]
+    for index in reversed(range(len(messages))):
+        message = messages[index]
+        text = message.get("content")
+        if message["role"] != "user" or not isinstance(text, str):
+            continue
+        match = MARKER.match(text)
+        if match is None:
+            continue
+        try:
+            tip_id = str(uuid.UUID(match[1]))
+        except ValueError:
+            continue
+        if tip_id != match[1]:
+            continue
+        tail = messages[index + 1:]
+        if not tail:
+            operation = "save"
+        elif (len(tail) >= 4 and tail[0]["role"] == "assistant"
+              and tail[1]["role"] in ("system", "developer")
+              and isinstance(tail[1].get("content"), str)
+              and tail[1]["content"].startswith("<side_conversation>")
+              and tail[2]["role"] == "user" and isinstance(tail[2].get("content"), str)
+              and tail[2]["content"].startswith("Side conversation boundary.\n")):
+            operation = "use"
+        else:
+            return None
+        identity = [1, owner, payload["model"], payload.get("tools"), messages[:index + 1],
+                    payload.get("chat_template_kwargs")]
+        digest = hashlib.sha256(json.dumps(identity, sort_keys=True, ensure_ascii=False,
+                                          separators=(",", ":")).encode()).hexdigest()
+        return tip_id, PREFIX + operation + "." + digest
+    return None

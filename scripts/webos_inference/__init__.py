@@ -13,6 +13,7 @@ from aiohttp import ClientError, ClientSession, ClientTimeout, DummyCookieJar, w
 
 from .chat_tools import VISION_MODELS, collect_calls, invalid, message_length, normalize_messages, tool_call_ids, tool_options
 from .store import InferenceError, Store, unavailable
+from . import tips
 
 
 BODY_BYTES = 64 * 1024 * 1024
@@ -183,6 +184,8 @@ class InferenceAPI:
         self.credential = credential
         self.aliases = aliases
         self.pending = set()
+        self.tip_locks = {tier: asyncio.Lock() for tier in tips.TIERS}
+        self.tip_waiters = {}
 
     @classmethod
     def configured(cls, store):
@@ -248,6 +251,11 @@ class InferenceAPI:
         if retries and (len(retries) != 1 or not RETRY.fullmatch(retries[0])):
             raise invalid("Invalid Idempotency-Key.")
         messages = upstream["messages"]
+        if str(upstream.get("prompt_cache_key", "")).startswith(tips.PREFIX):
+            raise invalid("The checkpoint key namespace is reserved.")
+        tip = await asyncio.to_thread(tips.saved_tip, upstream, key["owner"])
+        if tip:
+            upstream["prompt_cache_key"] = tip[1]
         row = await asyncio.to_thread(self.store.admit, key, upstream["model"], messages,
                                       sum(message_length(m) for m in messages),
                                       retries[0] if retries else None,
@@ -256,6 +264,8 @@ class InferenceAPI:
             raise InferenceError(402, "insufficient_cc", "A completion requires 1 CC.")
         if row["replay"]:
             return await self.replay(request, row, upstream.get("stream"), include_usage)
+        if tip:
+            row["tip_id"] = tip[0]
         task = asyncio.create_task(self.watch_client(request, row, upstream, include_usage))
         self.pending.add(task)
         task.add_done_callback(self.pending.discard)
@@ -307,8 +317,18 @@ class InferenceAPI:
     async def generate(self, request, row, payload, include_usage):
         downstream = None
         completed = False
+        lock = None
+        tier = payload["model"]
+        waiter = None
         try:
-            reply, served = await self.upstream(payload)
+            if "tip_id" in row:
+                waiter = {"owner": row["owner"], "tip": row["tip_id"], "tier": tier, "state": "waiting"}
+                self.tip_waiters[row["id"]] = waiter
+                await self.tip_locks[tier].acquire()
+                lock = self.tip_locks[tier]
+            reply, served = await self.upstream(payload, pinned=waiter is not None)
+            if waiter is not None:
+                waiter["state"] = "generating"
             async with reply:
                 if payload.get("stream"):
                     if reply.content_type != "text/event-stream":
@@ -383,25 +403,37 @@ class InferenceAPI:
             if error.status == 429:
                 headers["Retry-After"] = "2"
             return web.json_response(error_body(error), status=error.status, headers=headers)
+        finally:
+            self.tip_waiters.pop(row["id"], None)
+            if lock is not None:
+                lock.release()
 
     def persist(self, row, result, length):
         self.store.save_reply(row, result, length, usage(result))
         self.store.finish(row, "completed")
 
-    async def upstream(self, payload):
+    async def upstream(self, payload, *, pinned=False):
         requested = payload["model"]
         # Higher tiers are configured in ascending order. Limit upward routing
         # to aliases in the same model family when additional families are added.
         family = requested.rsplit("-", 1)[0]
         # Normalization preserves content arrays only for messages containing images.
         has_images = any(isinstance(m.get("content"), list) for m in payload["messages"])
-        for alias in self.aliases[self.aliases.index(requested):]:
+        candidates = (requested,) if pinned else self.aliases[self.aliases.index(requested):]
+        for alias in candidates:
             if alias.rsplit("-", 1)[0] != family or (has_images and alias not in VISION_MODELS):
                 continue
-            response = await self.client.post(
-                self.url, json={**payload, "model": alias},
-                headers={"Authorization": "Bearer " + self.credential}, allow_redirects=False,
-            )
+            if not pinned and alias in self.tip_locks and self.tip_locks[alias].locked():
+                continue
+            while True:
+                response = await self.client.post(
+                    self.url, json={**payload, "model": alias},
+                    headers={"Authorization": "Bearer " + self.credential}, allow_redirects=False,
+                )
+                if response.status != 429 or not pinned:
+                    break
+                response.close()
+                await asyncio.sleep(1)
             if response.status == 200:
                 return response, alias
             status = response.status
@@ -476,10 +508,18 @@ class InferenceAPI:
                 await downstream.write(sse(event))
         raise backend_error()
 
+    @api_error
+    async def tip_queue(self, request):
+        key = await self.key(request)
+        own = [{"tip": item["tip"], "tier": item["tier"], "state": item["state"]}
+               for item in self.tip_waiters.values() if item["owner"] == key["owner"]]
+        return web.json_response({"requests": own}, headers={"Cache-Control": "no-store"})
+
     def register(self, app):
         app.cleanup_ctx.append(self.lifecycle)
         app.router.add_get("/v1/models", self.models, allow_head=False)
         app.router.add_post("/v1/chat/completions", self.chat)
+        app.router.add_get("/v1/tip-queue", self.tip_queue)
 
 
 def configured():
