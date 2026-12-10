@@ -9,6 +9,15 @@ MARKER = re.compile(r"QCodex saved tip v1 ([0-9a-f-]{36})\n")
 TIERS = {"qwen4-fast", "qwen4-xfast"}
 
 
+def is_side_conversation(messages):
+    return any(prev.get("role") in ("system", "developer")
+               and isinstance(prev.get("content"), str)
+               and prev["content"].startswith("<side_conversation>")
+               and msg.get("role") == "user" and isinstance(msg.get("content"), str)
+               and msg["content"].startswith("Side conversation boundary.\n")
+               for prev, msg in zip(messages, messages[1:]))
+
+
 def saved_tip(payload, owner):
     if payload["model"] not in TIERS:
         return None

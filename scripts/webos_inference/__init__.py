@@ -13,7 +13,7 @@ from aiohttp import ClientError, ClientSession, ClientTimeout, DummyCookieJar, w
 
 from .chat_tools import VISION_MODELS, collect_calls, invalid, message_length, normalize_messages, tool_call_ids, tool_options
 from .store import InferenceError, Store, unavailable
-from . import tips
+from . import placement, tips
 
 
 BODY_BYTES = 128 * 1024 * 1024
@@ -87,16 +87,17 @@ def qwen_parameters(body):
     }
 
 
-def normalize(body, aliases):
+def normalize(body, aliases, worker_groups=None):
     if not isinstance(body, dict):
         raise invalid("Unsupported chat completion parameters.")
     if not isinstance(body.get("model"), str) or body["model"] not in aliases:
         raise InferenceError(404, "model_not_found", "Unknown model. Use GET /v1/models.")
-    qwen = body["model"].rsplit("-", 1)[0] == "qwen4"
+    profile = (worker_groups or {}).get(body["model"], {}).get("tier", body["model"])
+    qwen = profile.rsplit("-", 1)[0] == "qwen4"
     if body.keys() - REQUEST_FIELDS - (QWEN_FIELDS if qwen else set()):
         raise invalid("Unsupported chat completion parameters.")
     tool_options(body)
-    messages = normalize_messages(body.get("messages"), qwen, body["model"])
+    messages = normalize_messages(body.get("messages"), qwen, profile)
     if type(body.get("n", 1)) is not int or body.get("n", 1) != 1:
         raise invalid("Only one completion per request is supported.")
     stream = body.get("stream", False)
@@ -174,7 +175,7 @@ def api_error(handler):
 
 
 class InferenceAPI:
-    def __init__(self, store, url, credential, aliases):
+    def __init__(self, store, url, credential, aliases, worker_groups=None):
         if not aliases or any(not MODEL.fullmatch(x) for x in aliases) or len(set(aliases)) != len(aliases):
             raise ValueError("Invalid public inference model aliases")
         if not credential or any(c.isspace() for c in credential):
@@ -182,7 +183,19 @@ class InferenceAPI:
         self.store = store
         self.url = url.rstrip("/") + "/chat/completions"
         self.credential = credential
-        self.aliases = aliases
+        self.worker_groups = worker_groups or {}
+        members = set()
+        for name, group in self.worker_groups.items():
+            ids = group["deployments"]
+            if (not MODEL.fullmatch(name) or name in aliases or group["tier"] not in aliases
+                    or not isinstance(ids, list) or not ids or any(not isinstance(i, str) or not i for i in ids)
+                    or members.intersection(ids) or len(ids) != len(set(ids))):
+                raise ValueError(f"Invalid worker group {name}")
+            members.update(ids)
+        self.group_by_deployment = {slot: name for name, group in self.worker_groups.items()
+                                    for slot in group["deployments"]}
+        self.speeds = tuple(aliases)
+        self.aliases = (*self.speeds, *self.worker_groups)
         self.pending = set()
         self.tip_locks = {tier: asyncio.Lock() for tier in tips.TIERS}
         self.tip_waiters = {}
@@ -190,9 +203,11 @@ class InferenceAPI:
     @classmethod
     def configured(cls, store):
         directory = Path(os.environ["CREDENTIALS_DIRECTORY"])
+        manifest = os.environ.get("WEBOS_INFERENCE_WORKER_GROUPS")
+        groups = json.loads(Path(manifest).read_text()) if manifest else {}
         return cls(store, os.environ["WEBOS_INFERENCE_UPSTREAM"],
                    (directory / "inference-router-key").read_text().strip(),
-                   tuple(os.environ.get("WEBOS_INFERENCE_MODELS", ALIASES).split(",")))
+                   tuple(os.environ.get("WEBOS_INFERENCE_MODELS", ALIASES).split(",")), groups)
 
     async def lifecycle(self, app):
         while await asyncio.to_thread(self.store.recover, startup=True):
@@ -227,6 +242,20 @@ class InferenceAPI:
         ]}, headers={"Cache-Control": "no-store"})
 
     @api_error
+    async def worker_placement(self, request):
+        key = await self.key(request)
+        thread = placement.uuid_value(request.query.get("thread"))
+        if not thread:
+            raise invalid("Provide the QCodex thread ID.")
+        turn = placement.uuid_value(request.query.get("turn"))
+        row = await asyncio.to_thread(placement.last_completed, self.store, key["owner"], thread, turn)
+        host = row["worker_group"].rsplit("-", 1)[0]
+        for processor in ("cpu", "gpu"):
+            target = f"{host}-{processor}"
+            row[processor] = target if target in self.worker_groups else None
+        return web.json_response(row, headers={"Cache-Control": "no-store"})
+
+    @api_error
     async def chat(self, request):
         key = await self.key(request)
         if request.content_type != "application/json" or request.headers.get("Content-Encoding"):
@@ -242,7 +271,7 @@ class InferenceAPI:
         try:
             body = json.loads(raw.decode("utf-8"))
             del raw
-            upstream, include_usage = await asyncio.to_thread(normalize, body, self.aliases)
+            upstream, include_usage = await asyncio.to_thread(normalize, body, self.aliases, self.worker_groups)
             fingerprint = hashlib.sha256(json.dumps(body, sort_keys=True, ensure_ascii=False, allow_nan=False).encode()).digest()
             del body
         except (ValueError, RecursionError):
@@ -250,10 +279,16 @@ class InferenceAPI:
         retries = request.headers.getall("Idempotency-Key", [])
         if retries and (len(retries) != 1 or not RETRY.fullmatch(retries[0])):
             raise invalid("Invalid Idempotency-Key.")
+        thread = placement.uuid_value(request.headers.get("X-WebOS-QCodex-Thread"))
+        turn = placement.uuid_value(request.headers.get("X-WebOS-QCodex-Turn"))
+        if turn and not thread:
+            raise invalid("A QCodex turn requires a thread.")
         messages = upstream["messages"]
         if str(upstream.get("prompt_cache_key", "")).startswith(tips.PREFIX):
             raise invalid("The checkpoint key namespace is reserved.")
-        tip = await asyncio.to_thread(tips.saved_tip, upstream, key["owner"])
+        group = self.worker_groups.get(upstream["model"])
+        tip_payload = {**upstream, "model": group["tier"]} if group else upstream
+        tip = await asyncio.to_thread(tips.saved_tip, tip_payload, key["owner"])
         if tip:
             upstream["prompt_cache_key"] = tip[1]
         row = await asyncio.to_thread(self.store.admit, key, upstream["model"], messages,
@@ -264,6 +299,7 @@ class InferenceAPI:
             raise InferenceError(402, "insufficient_cc", "A completion requires 1 CC.")
         if row["replay"]:
             return await self.replay(request, row, upstream.get("stream"), include_usage)
+        row["codex_thread"], row["codex_turn"] = thread, turn
         if tip:
             row["tip_id"] = tip[0]
         task = asyncio.create_task(self.watch_client(request, row, upstream, include_usage))
@@ -283,7 +319,10 @@ class InferenceAPI:
 
     @staticmethod
     def headers(row):
-        return {"X-Request-ID": str(row["id"]), "Cache-Control": "no-store"}
+        headers = {"X-Request-ID": str(row["id"]), "Cache-Control": "no-store"}
+        if row.get("worker_group"):
+            headers["X-WebOS-Worker-Group"] = row["worker_group"]
+        return headers
 
     async def replay(self, request, row, streaming, include_usage):
         if row["status"] != "completed":
@@ -321,15 +360,24 @@ class InferenceAPI:
         tier = payload["model"]
         waiter = None
         try:
-            if "tip_id" in row:
-                waiter = {"owner": row["owner"], "tip": row["tip_id"], "tier": tier, "state": "waiting"}
+            side = tips.is_side_conversation(payload["messages"])
+            speed = self.worker_groups.get(tier, {}).get("tier", tier)
+            if "tip_id" in row or (side and speed in self.tip_locks):
+                waiter = {"owner": row["owner"], "tip": row.get("tip_id"), "tier": tier, "state": "waiting"}
                 self.tip_waiters[row["id"]] = waiter
-                await self.tip_locks[tier].acquire()
-                lock = self.tip_locks[tier]
-            reply, served = await self.upstream(payload, pinned=waiter is not None)
+                queue = self.tip_locks[speed]
+                await queue.acquire()
+                lock = queue
+            reply, served = await self.upstream(payload, pinned=waiter is not None or side)
             if waiter is not None:
                 waiter["state"] = "generating"
             async with reply:
+                worker = reply.headers.get("x-litellm-model-id")
+                group = self.group_by_deployment.get(worker)
+                if group:
+                    await asyncio.to_thread(placement.record, self.store, row, group, worker,
+                                            row.get("codex_thread"), row.get("codex_turn"))
+                    row["worker_group"] = group
                 if payload.get("stream"):
                     if reply.content_type != "text/event-stream":
                         raise backend_error()
@@ -419,22 +467,38 @@ class InferenceAPI:
         family = requested.rsplit("-", 1)[0]
         # Normalization preserves content arrays only for messages containing images.
         has_images = any(isinstance(m.get("content"), list) for m in payload["messages"])
-        candidates = (requested,) if pinned else self.aliases[self.aliases.index(requested):]
+        group = self.worker_groups.get(requested)
+        candidates = (requested,) if pinned or group else self.speeds[self.speeds.index(requested):]
         for alias in candidates:
-            if alias.rsplit("-", 1)[0] != family or (has_images and alias not in VISION_MODELS):
+            upstream_model = group["tier"] if group else alias
+            if not group and alias.rsplit("-", 1)[0] != family:
                 continue
-            if not pinned and alias in self.tip_locks and self.tip_locks[alias].locked():
+            if has_images and upstream_model not in VISION_MODELS:
                 continue
+            if not pinned and upstream_model in self.tip_locks and self.tip_locks[upstream_model].locked():
+                continue
+            body = {**payload, "model": upstream_model}
+            if group:
+                body["metadata"] = {"tags": ["&" + requested]}
             while True:
+                # A cold CPU can spend several minutes in prefill before the
+                # router has a first chunk to forward. Keep the request deadline
+                # and client-disconnect watcher in force throughout that wait.
+                timeout = {}
+                if upstream_model == "qwen4-xslow":
+                    timeout["timeout"] = ClientTimeout(total=900, connect=5, sock_read=895)
                 response = await self.client.post(
-                    self.url, json={**payload, "model": alias},
-                    headers={"Authorization": "Bearer " + self.credential}, allow_redirects=False,
+                    self.url, json=body,
+                    headers={"Authorization": "Bearer " + self.credential}, allow_redirects=False, **timeout,
                 )
                 if response.status != 429 or not pinned:
                     break
                 response.close()
                 await asyncio.sleep(1)
             if response.status == 200:
+                if group and response.headers.get("x-litellm-model-id") not in group["deployments"]:
+                    response.close()
+                    raise backend_error()
                 return response, alias
             status = response.status
             response.close()
@@ -443,6 +507,8 @@ class InferenceAPI:
             if status in (400, 413, 422):
                 raise invalid("The model rejected the input or output limits.")
             raise backend_error()
+        if group:
+            raise InferenceError(429, "tier_busy", "The selected host and processor group is busy.")
         raise InferenceError(429, "tier_busy", "The requested model tier and all faster tiers are busy.")
 
     @staticmethod
@@ -520,6 +586,8 @@ class InferenceAPI:
         app.router.add_get("/v1/models", self.models, allow_head=False)
         app.router.add_post("/v1/chat/completions", self.chat)
         app.router.add_get("/v1/tip-queue", self.tip_queue)
+        if self.worker_groups:
+            app.router.add_get("/v1/worker-placement", self.worker_placement, allow_head=False)
 
 
 def configured():
