@@ -11,6 +11,7 @@ DECLARE
     xfast constant text := 'qwen4-llm-60-gpu';
     cases text[];
     req uuid; h bytea := decode(repeat('ab',32),'hex'); rec record; price integer; hold integer;
+    boundary integer; budget_ref text; denied uuid;
 BEGIN
     IF baseline < 8000 THEN RAISE EXCEPTION 'Test actor needs 5000 available CC'; END IF;
     FOR rec IN SELECT * FROM (VALUES
@@ -74,6 +75,39 @@ BEGIN
     END;
     PERFORM webos_inference.settle_meter(req,'cancelled',NULL,NULL,0,0,0,0,0);
     IF webos_ledger.compute_available(a)::bigint <> baseline THEN RAISE EXCEPTION 'Hold leak'; END IF;
+
+    -- Give the synthetic wallet exactly the quoted capacity, then reserve one more credit.
+    SELECT (100::bigint*(fresh+input_premium)+10::bigint*(accepted+output_premium)+999)/1000
+      INTO STRICT boundary FROM webos_inference.token_rate WHERE tariff=ver AND worker_group=fast;
+    budget_ref := 'qa-wallet-boundary:'||gen_random_uuid();
+    PERFORM webos_ledger.reserve_charge(budget_ref,a,baseline-boundary,'QA spending capacity');
+    PERFORM webos_ledger.reserve_charge(budget_ref||':one',a,1,'QA last credit');
+    denied := gen_random_uuid();
+    INSERT INTO webos_inference.request(id,owner,model,status,input_messages,input_chars)
+      VALUES(denied,a,fast,'running',1,1);
+    BEGIN
+        PERFORM webos_inference.reserve_meter(denied,ver,ARRAY[fast],100,10);
+        RAISE EXCEPTION 'Admitted a request one credit below its maximum' USING ERRCODE='ZX001';
+    EXCEPTION WHEN SQLSTATE 'P4803' THEN NULL;
+    END;
+    IF webos_ledger.compute_available(a)::bigint <> boundary-1
+       OR EXISTS (SELECT FROM webos_ledger.operations WHERE reference='inference-hold:'||denied)
+       OR EXISTS (SELECT FROM webos_inference.meter WHERE request_id=denied)
+       THEN RAISE EXCEPTION 'Unfunded reservation changed the wallet'; END IF;
+
+    PERFORM webos_ledger.finish_charge(budget_ref||':one',a,'released');
+    req := gen_random_uuid();
+    INSERT INTO webos_inference.request(id,owner,model,status,input_messages,input_chars)
+      VALUES(req,a,fast,'running',1,1);
+    hold := webos_inference.reserve_meter(req,ver,ARRAY[fast],100,10);
+    IF hold <> boundary OR webos_ledger.compute_available(a)::bigint <> 0
+       THEN RAISE EXCEPTION 'Exact-balance reservation failed'; END IF;
+    UPDATE webos_inference.request SET status='generated' WHERE id=req;
+    price := webos_inference.settle_meter(req,'completed',fast,h,75,0,0,25,2);
+    IF price <= 0 OR webos_ledger.compute_available(a)::bigint <> boundary-price
+       THEN RAISE EXCEPTION 'Unused reservation was not returned'; END IF;
+    PERFORM webos_ledger.finish_charge(budget_ref,a,'released');
+    IF webos_ledger.compute_available(a)::bigint <> baseline-price THEN RAISE EXCEPTION 'Incorrect final balance'; END IF;
 END $$;
 SET CONSTRAINTS ALL IMMEDIATE;
 ROLLBACK;
