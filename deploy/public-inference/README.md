@@ -166,3 +166,9 @@ Run `tests/inference_api.py` against a disposable copy of the PostgreSQL schema
 using `PYTHONPATH=scripts`, `TEST_INFERENCE_SERVICE`, and
 `TEST_INFERENCE_ACCOUNTS`. Pass a funded and an unfunded test subject separated
 by a comma.
+
+## Saved QCodex project tips
+
+A saved tip binds one project starting point to a WebOS account and a model tier. To enroll a turn, start its user message with `QCodex saved tip v1 <uuid>` on its own line. QCodex's ordinary `/btw` side questions then identify that turn through their inherited messages. The gateway hashes the authenticated account, model, tools, template settings and the messages through the enrolled turn. The worker receives the private cache key. Each sibling keeps its own answer and the parent retains the saved text.
+
+Fast and Xfast wait for their selected tier in arrival order. A client can cancel while waiting. The authenticated `GET /v1/tip-queue` reports that account's waiting and generating tips, with their model names. Account admission limits still apply. A missed checkpoint falls back to processing the conversation supplied by QCodex. The existing per-completion credit policy applies.
