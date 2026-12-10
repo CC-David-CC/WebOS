@@ -2,7 +2,7 @@
 
 Open Account Management and choose **API keys**. Create a named key and copy it
 when it is displayed. Use it as an OpenAI bearer key with the base URL
-`https://api.ksu.codes/v1`. Call `GET /models` to list aliases. Send text messages
+`https://api.ksu.codes/v1`. Call `GET /models` to list the nine named worker groups and four speed aliases. Send text messages
 to `POST /chat/completions`. Standard SSE streaming is available with
 `"stream": true`. Pass `"stream_options": {"include_usage": true}` to receive
 the backend's token counts in the stream.
@@ -42,11 +42,10 @@ and send one `role: "tool"` message per result with its `tool_call_id`.
 On vision tiers, a matched tool result may contain embedded images using the
 same content parts and request-wide image limits as user messages.
 In streams, assemble argument fragments by `delta.tool_calls[].index`.
-Each completed model turn costs 1 CC, including a turn that requests a
-tool. Retrying that turn with the same idempotency key replays its call IDs
+Each model turn is metered, including one that requests a tool. Retrying that turn with the same idempotency key replays its call IDs
 and arguments. Clients should deduplicate tool execution by call ID.
 
-The four Qwen4 aliases default to thinking off. Set `reasoning_effort` to
+Qwen4 workers default to thinking off. Set `reasoning_effort` to
 `off`, `low`, `high`, or `xhigh`. `none` is an alias for `off`.
 The API also accepts Qwen's `chat_template_kwargs` form. Pass
 `preserve_thinking` (default true) and earlier assistant messages with
@@ -54,36 +53,26 @@ The API also accepts Qwen's `chat_template_kwargs` form. Pass
 `delta.reasoning_content` and `delta.content` separately. Both consume the
 completion token budget and a short cap can end during reasoning.
 
-Omit both output-limit fields to let the worker generate until it finishes or
-uses the available context. To cap an individual reply, send either
-`max_tokens` or `max_completion_tokens` with a value from 1 to 32,768.
+Set `max_tokens` or `max_completion_tokens` from 1 to 32,768 to choose the output budget for a reply. When omitted, the metered API budgets up to 32,768 output tokens, subject to the remaining context. A smaller explicit limit reduces the credit the wallet must have available.
 
 Thinking requests default to temperature 1, top-p 0.95 and presence penalty 0.
 With thinking off the defaults are 0.7, 0.8 and 1.5. Both use top-k 20,
 min-p 0 and repetition penalty 1. Explicit sampling values take precedence.
 
-A completed reply costs 1 CC with zero transfer fee. The request history shows
-requested and served tiers, usage, transcripts, and request IDs. Each ID
-corresponds to a `gpu:<id>` ledger reference. Request and reply text is saved automatically and stays in the
-account until the owner deletes it or the account closes.
+The API reserves enough CC for the eligible workers' maximum input and output cost. It settles measured work on the serving worker, releases unused credit and charges zero transfer fees. Account Management shows the amount and request ID in **API keys → Request history**. Each payment has the ledger reference `gpu:<id>`. [Live worker speeds, prices and cache charges](../INFERENCE-PRICING.md)
 
-The four default aliases are ordered from xslow to xfast. Configure ascending
-aliases with `WEBOS_INFERENCE_MODELS`. On a capacity response, the API tries the
-next tier in the same model family at the same price. If capacity runs out, it
-returns 429 and releases the hold. Use `Idempotency-Key` to retry an ambiguous
-request safely. Completed requests replay from retained history. A capacity
-rejection allows a retry with the same key.
+For exact placement choose a host and processor such as `qwen4-llm-49-gpu`. The four speed aliases use the configured pool. Ordinary alias requests may overflow before the worker has received a spending authorization. A saved-tip request stays on its selected group or speed and waits for capacity. Use `Idempotency-Key` to retry an ambiguous request. A retained completion replays with its original charge and tool call IDs.
 
 Select `qwen4-xslow` to use the shared pool of three Tesla P4 GPU workers
 and seven CPU workers. Public API and LAN fleet clients use the same model
 name. The router chooses an available deployment, and each P4 handles one
 request at a time.
 
-## Candidate metered worker groups
+## Live worker groups and receipts
 
-The candidate model listing puts the nine host and processor groups first. Entries with `webos.kind` set to `worker_group` include a slot count. The four speed aliases remain available to existing clients. A named group pins admission to its host and processor. The compatible GPU and CPU groups on one host have separate queues. A normal QCodex side question stays on the original selection.
+The public model listing puts the nine host and processor groups first. Entries with `webos.kind` set to `worker_group` include a slot count. The four speed aliases remain available to existing clients. A named group pins admission to its host and processor. The GPU and CPU groups on one host have separate queues. A normal QCodex side question stays on the original selection.
 
-The metered gateway requires database migrations `004_worker_placement.sql` through `007_public_meter_policy.sql`, a loaded versioned tariff and the gateway role grants in `meter_grants.psql`. Its systemd credentials identify the private worker callback listener, the dispatch signer and each authorized slot. Each public group and alias must cover all its eligible slots. The database's active tariff is set at cutover after worker qualification. Once active, an incomplete configuration stops admission before compute. An older gateway can resume the flat tariff only after an explicit database policy change.
+The metered gateway requires database migrations `004_worker_placement.sql` through `007_public_meter_policy.sql`, a loaded versioned tariff and the gateway role grants in `meter_grants.psql`. Its systemd credentials identify the private worker callback listener, the dispatch signer and each authorized slot. Each public group and alias must cover all its eligible slots. Production uses tariff `qwen-groups-20261210-v1`. Once active, an incomplete configuration stops admission before compute. An older gateway can resume the flat tariff only after an explicit database policy change.
 
 The owner can retrieve settled totals with `GET /v1/goal-usage?goal=UUID` or with both `thread` and `turn`. Receipts count settled jobs once and include pending jobs separately. Operators can compare a worker's native process and request IDs to the signed meter order. Inspect `meter_diagnostic` alongside open holds when a receipt is delayed or its counters disagree with the response. [Rate card and rehearsal results](../INFERENCE-PRICING.md)
 
@@ -192,11 +181,11 @@ by a comma.
 
 ## Saved QCodex project tips
 
-After Qwen finishes a turn you want to keep, enter `/save-tip WebOS logs` in QCodex. Preparing the named conversation sends one billable request. When it replies `READY`, enter `/btw What failed in those logs?`. Reopen the named tip on the same app server to ask a different question from the same starting point. Each answer stays in its own side conversation. [QCodex terminal commands](https://github.com/CC-David-CC/codex/blob/d30cc3fedc9c82b7ca1467a91052dbc27e7fc55a/qcodex/README.md)
+After Qwen finishes a turn you want to keep, enter `/save-tip WebOS logs` in QCodex. Preparing the named conversation sends one billable request. When it replies `READY`, enter `/btw What failed in those logs?`. Reopen the named tip on the same app server to ask a different question from the same starting point. Each answer stays in its own side conversation. [QCodex terminal commands](https://github.com/CC-David-CC/codex/blob/14cfe2e38e8a0f9fcca67c5389c82adc23a6f383/qcodex/README.md)
 
 QCodex adds a saved-turn marker to the conversation. The gateway derives the private worker cache key from the authenticated account, model, tools, template settings and messages through the saved turn. Fast and Xfast wait for the selected tier in arrival order. A client can cancel while waiting. Run `qcodex tip-queue --watch` in a second terminal to see that account's waiting and generating tips. The launcher reads `GET /v1/tip-queue`. Account admission limits still apply.
 
-The worker can restore a compatible local checkpoint or replay the conversation supplied by QCodex. Both paths use the same side-question command. The live per-completion tariff charges 1 CC for a completed request. The candidate token tariff charges the measured work at the price of the worker that served it.
+The worker can restore a compatible local checkpoint or replay the conversation supplied by QCodex. Both paths use the same side-question command. An already resident input token costs zero CC. The receipt distinguishes verified RAM restores, disk restores, evaluated input and accepted output. Each request rounds up once. A first question on the other processor can require a replay, and its next question can reuse that processor’s saved prefix.
 
 In the December 10 rehearsal, QCodex 0.174.0 on surface13-8 opened a named tip
 through the regular API hostname with a test-only route. Both Q4 GPUs reread

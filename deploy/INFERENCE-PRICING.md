@@ -1,6 +1,6 @@
-# Proposed Qwen4 worker prices, December 10, 2026
+# Live Qwen4 worker speeds and prices
 
-The public inference API currently posts 1 CC per completed request. This rate study is for the proposed public API tariff. AI Chat and GPU Text have their own product prices. The worker measurements cover five hosts, nine host/processor groups and fourteen independently routed slots.
+On December 10, 2026, `api.ksu.codes` began charging by measured token work on the selected worker. The nine host-and-processor groups share fourteen physical slots on five machines. The four speed aliases use those same slots. AI Chat and GPU Text retain their own app prices. [Public API and queue commands](public-inference/README.md)
 
 ## Electricity at $0.25/kWh
 
@@ -22,7 +22,7 @@ For a phase, multiply device watts by one million tokens, divide by measured tok
 
 The R730 completed seven independent requests in 43.00 s together versus 165.98 s in sequence. Its chassis sensor reported 6.7315 Wh ($0.001683) together and 18.7582 Wh ($0.004690) in sequence, including idle power over each request window. Three P4 requests together took 6.62 s. The four CPU requests together took 42.65 s. Each request got its own worker and history. These figures qualify parallel dispatch for this workload. A large shared-codebase analysis, cache compatibility among P4 workers and aggregate throughput under continuous load require separate measurements.
 
-## Proposed CC per token
+## Live CC per token
 
 The following prices include the premium. The premium column breaks out the amount included for fresh input and for accepted output respectively. A premium buys access to the selected GPU group. Queued requests retain FIFO order.
 
@@ -38,11 +38,11 @@ The following prices include the premium. The premium column breaks out the amou
 | llm-49 GPU | 1.25 | 5.50 | 0.80 / 3.40 | 1,800 CC |
 | llm-60 GPU | 2.00 | 8.00 | 1.70 / 6.40 | 2,800 CC |
 
-This proposal uses $0.05 of modeled electricity per million CC as a calculation scale. CC has no assumed redemption or sale price. We multiply the electricity estimate by 0.10 for CPU work, round the resulting base price to the nearest 0.05 CC, and cap fresh CPU input at 0.40 CC. The CPU subsidy and GPU premiums are policy choices. Hardware purchase cost, utilization and queue demand have not been measured into this tariff.
+The tariff uses $0.05 of modeled electricity per million CC as a calculation scale. CC has no assumed redemption or sale price. We multiply the electricity estimate by 0.10 for CPU work, round the resulting base price to the nearest 0.05 CC, and cap fresh CPU input at 0.40 CC. The CPU subsidy and GPU premiums are policy choices. Hardware purchase cost, utilization and queue demand have not been measured into this tariff.
 
 Already resident tokens are free. A verified copy from host RAM costs 10% of the group's base fresh price and a verified local disk restore costs 20%. Freshly evaluated or replayed tokens and accepted outputs incur the posted rates. Charge speculation only for accepted output and charge input exactly once. Use integer thousandths of a CC throughout and round up once per request. Aggregate verified settled requests by unique request ID for each goal.
 
-Before admitting work, cover the maximum permitted input and output under a versioned quote. Release the unused balance at the end. For multi-worker speed shortcuts, the ceiling must cover every eligible group and the receipt must identify the actual group. For a cancellation before work the charge is zero. After work starts, charge the verified partial counts. Pending or missing evidence needs reconciliation. The [machine-readable tariff](../scripts/webos_inference/group-prices-20261210.json) contains the base and premium components in thousandths of a CC.
+Before admitting work, cover the maximum permitted input and output under a versioned quote. Release the unused balance at the end. For multi-worker speed shortcuts, the ceiling must cover every eligible group and the receipt must identify the actual group. For a cancellation before work the charge is zero. After work starts, charge the verified partial counts. A signed worker retirement without a final receipt closes at zero CC and releases the hold. If a final receipt was saved, its outbox can deliver it later. The [machine-readable tariff](../scripts/webos_inference/group-prices-20261210.json) contains the base and premium components in thousandths of a CC.
 
 ## December 10 billing rehearsal
 
@@ -56,7 +56,7 @@ Two production-profile PCC workers answered the same arithmetic question through
 | Cancel while waiting for the tier | 0 CC | 0 CC |
 | Unfunded request | HTTP 402 before generation | HTTP 402 before generation |
 
-Every case ended with zero open holds and zero transfer fees. Both live GPU services passed their health checks after the rehearsal. The isolated databases were dropped. These results apply to the two named GPUs. Public inference continues under the existing tariff during qualification of the other workers.
+Every case ended with zero open holds and zero transfer fees. Both live GPU services passed their health checks after the rehearsal. The isolated databases were dropped. These results apply to the two named GPUs. The original flat tariff was active when these isolated tests ran.
 
 On surface13-8, a separate placement rehearsal used real QCodex side conversations. GPU-to-CPU and CPU-to-GPU each passed on both hosts. All four children returned the parent's hidden code and all four parent-history hashes matched afterward. A separate cold CPU turn on llm-49 processed 15,259 fresh tokens and returned the correct code after 382.72 seconds. The compatible cross-processor checkpoint experiment used a matched pair of llama.cpp engines. The production-profile PCC GPU and llama.cpp CPU can answer using transcript replay. [QCodex worker selection](https://github.com/CC-David-CC/codex/tree/qcodex/worker-placement/qcodex) · [Checkpoint compatibility results](https://github.com/CC-David-CC/Private_Context_COW/tree/qwen4-35b-a3b-integration/docs/context-cow/results/host-local-q4-20261210)
 
@@ -68,7 +68,7 @@ Each of the four R730 CPU slots also passed five requests with independent engin
 
 For a named group, the saved-tip queue admits as many side questions as the group has worker slots. The R730 CPU group has four places and its GPU group has three. If a speed maps to exactly one group, both names use the same queue. Waiting requests can be cancelled. A side question retains its requested placement while the selected worker is busy.
 
-The candidate goal receipt reports the verified tokens used and the CC actually posted. In the disposable PostgreSQL rehearsal, a provider failure and a service interruption each had final counts of 6 resident, 5 restored from RAM, 4 restored from disk, 9 evaluated and 2 accepted tokens. Each settled at 0 CC. Redelivery of the receipt counted the work once. The owning account retrieved both goals. A second account received HTTP 404 for each goal ID. To repeat the accounting cases, set `TEST_INFERENCE_SERVICE` and `TEST_INFERENCE_ACCOUNTS` for a disposable database with the candidate tariff active and run `PYTHONPATH=scripts python3 tests/inference_waived_goal.py`. [PostgreSQL regression](../tests/inference_waived_goal.py)
+The goal receipt reports the verified tokens used and the CC actually posted. In the disposable PostgreSQL rehearsal, a provider failure and a service interruption each had final counts of 6 resident, 5 restored from RAM, 4 restored from disk, 9 evaluated and 2 accepted tokens. Each settled at 0 CC. Redelivery of the receipt counted the work once. The owning account retrieved both goals. A second account received HTTP 404 for each goal ID. To repeat the accounting cases, set `TEST_INFERENCE_SERVICE` and `TEST_INFERENCE_ACCOUNTS` for a disposable database with the candidate tariff active and run `PYTHONPATH=scripts python3 tests/inference_waived_goal.py`. [PostgreSQL regression](../tests/inference_waived_goal.py)
 
 The read-only flat-rate audit checks completed public requests against wallet postings, then traces each posted GPU charge to its originating public inference or WebOS compute request. Both services use the same description for some LLM charges. The audit uses their request identifiers to distinguish them and reports counts for missing and duplicate links. It covers recorded requests and ledger entries. Measuring total work at the engines requires their independent execution records. [Flat-rate reconciliation query](../tests/inference_flat_ledger_audit.psql)
 
@@ -101,7 +101,7 @@ On llm-49 the first CPU question from a GPU chat reread the 5,542-token document
 
 In the reverse direction on llm-49 the first GPU question cost 15,086 test CC. The next question used 11,189 resident tokens, evaluated 859 new ones, accepted four output tokens and cost 1,096 CC. Ten requests across both directions matched ten native executions. The wallet and treasury independently accounted for 39,511 CC with no outstanding holds or transfer fees. A final five-turn llm-60 run on the same worker revision again charged 1,750 CC for the second GPU question and balanced 28,808 CC across the five turns. [Worker change and hardware measurements](https://github.com/CC-David-CC/Private_Context_COW/commit/6c00f08fadf5853970bd34464cea6f6e08043949)
 
-On December 10 the same-GPU restart and fallback suite passed all 20 turns over a tagged rehearsal route and reconciled 199,852 synthetic CC. After the rehearsal route was removed, a registered test account completed eight ordinary public QCodex turns across the same two GPUs at 1 CC each. Account retirement returned the unused 9,992 CC, with no fee or net treasury movement. At 10:16 EST all 2,677 recorded public completions matched exactly one wallet-to-treasury charge. All 76 additional GPU postings matched WebOS compute requests. The public service still uses four speed aliases and completion pricing. [Public ledger audit](../tests/inference_flat_ledger_audit.psql)
+On December 10 the same-GPU restart and fallback suite passed all 20 turns over a tagged rehearsal route and reconciled 199,852 synthetic CC. After the rehearsal route was removed, a registered test account completed eight ordinary public QCodex turns across the same two GPUs at 1 CC each. Account retirement returned the unused 9,992 CC, with no fee or net treasury movement. At 10:16 EST all 2,677 recorded public completions matched exactly one wallet-to-treasury charge. All 76 additional GPU postings matched WebOS compute requests. This audit preceded the token-pricing cutover. [Public ledger audit](../tests/inference_flat_ledger_audit.psql)
 
 ### When a reply arrives before its receipt
 
