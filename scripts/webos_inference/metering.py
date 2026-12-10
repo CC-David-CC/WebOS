@@ -44,7 +44,7 @@ def uuid_arg(value):
 def record_diagnostic(db, job, reason, payload, digest, signature):
     # Keep a signed message's digest and the accounting fields only. A retry of
     # the same observation is idempotent, even after settlement.
-    evidence = {k:payload[k] for k in ("slot","execution","native_request","native_instance","outcome","single_leg")
+    evidence = {k:payload[k] for k in ("slot","execution","native_request","native_instance","outcome","single_leg","final_counts")
                 if k in payload and isinstance(payload[k],(str,bool)) and len(str(payload[k])) <= 128}
     counts = payload.get("counters")
     if isinstance(counts, dict):
@@ -117,7 +117,10 @@ class Metering:
                     any(type(counts[k]) is not int or not 0 <= counts[k] <= (32768 if k=="accepted" else 400000)
                         for k in (*COUNTERS,"unknown"))):
                 return record_diagnostic(db,job,"counter_shape",payload,digest,credential)
+            identified = all(isinstance(payload.get(k),str) and 0 < len(payload[k]) <= 128
+                             for k in ("native_instance","native_request"))
             if (counts["unknown"] or payload.get("single_leg") is not True or
+                    payload.get("final_counts",True) is not True or (any(counts.values()) and not identified) or
                     payload.get("outcome") not in ("stop","length","tool_calls","cancelled","failed","interrupted")):
                 return record_diagnostic(db,job,"unclassified",payload,digest,credential)
             quote = db.execute("SELECT max_input,max_output FROM meter WHERE request_id=%s", (job,)).fetchone()
