@@ -15,8 +15,9 @@ CALL_LIMIT = 128
 VISION_MODELS = ("qwen4-slow", "qwen4-fast", "qwen4-xfast")
 IMAGE_FORMATS = {"data:image/png;base64": "PNG", "data:image/jpeg;base64": "JPEG",
                  "data:image/webp;base64": "WEBP", "data:image/gif;base64": "GIF"}
-MAX_IMAGES = 16
+MAX_IMAGES = 64
 MAX_IMAGE_PIXELS = 64_000_000
+MAX_REQUEST_PIXELS = 128_000_000
 
 
 def invalid(message):
@@ -98,7 +99,7 @@ def image_pixels(image):
         with Image.open(io.BytesIO(raw), formats=[fmt]) as picture:
             pixels = picture.width * picture.height
             if pixels > MAX_IMAGE_PIXELS:
-                raise invalid("Images exceed the 64 megapixel request limit.")
+                raise invalid(f"An image exceeds the {MAX_IMAGE_PIXELS / 1_000_000:g} megapixel limit.")
             picture.verify()
     except (binascii.Error, OSError, SyntaxError, ValueError, EOFError, Image.DecompressionBombError):
         raise invalid("Invalid image data for the declared image format.") from None
@@ -115,8 +116,8 @@ def message_content(content, model, role, images):
         elif isinstance(part, dict) and set(part) == {"type", "image_url"} and part["type"] == "image_url":
             if model not in VISION_MODELS:
                 raise invalid(f"Image input requires explicitly selecting one of {', '.join(VISION_MODELS)}.")
-            if role != "user":
-                raise invalid("Image input belongs in user messages.")
+            if role not in ("user", "tool"):
+                raise invalid("Image input belongs in user messages or matched tool results.")
             if len(images) >= MAX_IMAGES:
                 raise invalid(f"Supply at most {MAX_IMAGES} images per request.")
             images.append(part["image_url"])
@@ -160,13 +161,16 @@ def normalize_messages(messages, qwen, model):
             text(msg["reasoning_content"])
         if "tool_calls" in msg:
             pending = tool_call_ids(msg["tool_calls"])
-        if not (msg.get("tool_calls") and msg.get("content") is None):
-            msg["content"] = message_content(msg.get("content"), model, role, images)
+        content = msg.get("content")
+        if not (msg.get("tool_calls") and content is None):
+            if role == "assistant" and content is None and msg.get("reasoning_content"):
+                content = ""
+            msg["content"] = message_content(content, model, role, images)
         normalized.append(msg)
     if pending:
         raise invalid("Supply tool results before requesting the next completion.")
-    if sum(image_pixels(image) for image in images) > MAX_IMAGE_PIXELS:
-        raise invalid("Images exceed the 64 megapixel request limit.")
+    if sum(image_pixels(image) for image in images) > MAX_REQUEST_PIXELS:
+        raise invalid(f"Images exceed the {MAX_REQUEST_PIXELS / 1_000_000:g} megapixel request limit.")
     return normalized
 
 

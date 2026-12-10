@@ -10,7 +10,7 @@ from webos_inference import BODY_BYTES, InferenceAPI
 
 class RequestSizeTest(unittest.IsolatedAsyncioTestCase):
     async def test_exact_and_oversize_before_billing(self):
-        self.assertEqual(BODY_BYTES, 64 * 1024 * 1024)
+        self.assertEqual(BODY_BYTES, 128 * 1024 * 1024)
         limit = 1024 * 1024
         store = Mock()
         api = InferenceAPI(store, "http://router/v1", "test", ("qwen4-fast",))

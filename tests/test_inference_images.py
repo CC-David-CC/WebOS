@@ -26,6 +26,17 @@ def request(parts, model=TIER, role="user", **options):
     return normalize({"messages": [{"role": role, "content": parts}], "model": model, **options}, ALIASES)[0]
 
 
+def tool_history(parts, call_id="call_image"):
+    return [
+        {"role": "user", "content": "Inspect the screenshot."},
+        {"role": "assistant", "content": None, "tool_calls": [
+            {"id": "call_image", "type": "function",
+             "function": {"name": "view_image", "arguments": '{"path":"screen.png"}'}},
+        ]},
+        {"role": "tool", "tool_call_id": call_id, "content": parts},
+    ]
+
+
 class ImageInputTest(unittest.TestCase):
     def test_mixed_parts_and_accounting(self):
         first = picture()
@@ -54,6 +65,39 @@ class ImageInputTest(unittest.TestCase):
             with self.subTest(role=role), self.assertRaisesRegex(InferenceError, "user messages"):
                 request([picture()], role=role)
 
+    def test_matched_tool_images_preserve_order_and_accounting(self):
+        parts = [picture(), {"type": "text", "text": "caption"}, picture("JPEG")]
+        history = tool_history(parts)
+        for model in ("qwen4-fast", "qwen4-xfast"):
+            for stream in (True, False):
+                with self.subTest(model=model, stream=stream):
+                    payload, _ = normalize({"messages": history, "model": model, "stream": stream}, ALIASES)
+                    self.assertEqual(payload["messages"], history)
+                    self.assertEqual(message_length(payload["messages"][-1]), len("caption"))
+
+    def test_tool_images_require_a_pending_call(self):
+        matched = tool_history([picture()])
+        unmatched = tool_history([picture()], call_id="call_other")
+        for history in (unmatched, [matched[-1]], [*matched, matched[-1]]):
+            with self.assertRaisesRegex(InferenceError, "pending tool call ID"):
+                normalize({"messages": history, "model": TIER}, ALIASES)
+
+    def test_tool_images_share_validation_and_request_limits(self):
+        image = picture()
+        malformed = {"type": "image_url", "image_url": {"url": "data:image/png;base64,###"}}
+        for parts, message in (([malformed], "Invalid image data"), ([image] * MAX_IMAGES, "at most")):
+            history = tool_history(parts)
+            history[0]["content"] = [image]
+            with self.assertRaisesRegex(InferenceError, message):
+                normalize({"messages": history, "model": TIER}, ALIASES)
+        history = tool_history([image])
+        history[0]["content"] = [image]
+        with patch("webos_inference.chat_tools.MAX_REQUEST_PIXELS", 20):
+            with self.assertRaisesRegex(InferenceError, "megapixel"):
+                normalize({"messages": history, "model": TIER}, ALIASES)
+        with self.assertRaisesRegex(InferenceError, "explicitly selecting"):
+            normalize({"messages": history, "model": "qwen4-xslow"}, ALIASES)
+
     def test_invalid_image(self):
         image = picture()["image_url"]
         for value in ("image.png", {}, {"url": "https://example.com/picture.png"}, {"url": "file:///image.png"},
@@ -63,12 +107,20 @@ class ImageInputTest(unittest.TestCase):
                 request([{"type": "image_url", "image_url": value}])
 
     def test_limits_across_messages(self):
+        self.assertEqual(MAX_IMAGES, 64)
+        image = picture()
+        history = tool_history([image] * (MAX_IMAGES - 1))
+        history[0]["content"] = [image]
+        payload, _ = normalize({"model": TIER, "messages": history}, ALIASES)
+        self.assertEqual(payload["messages"], history)
         msg = {"role": "user", "content": [picture()]}
         body = {"model": TIER, "messages": [msg] * (MAX_IMAGES + 1)}
         with self.assertRaisesRegex(InferenceError, "at most"):
             normalize(body, ALIASES)
-        with patch("webos_inference.chat_tools.MAX_IMAGE_PIXELS", 20), self.assertRaisesRegex(InferenceError, "megapixel"):
+        with patch("webos_inference.chat_tools.MAX_REQUEST_PIXELS", 20), self.assertRaisesRegex(InferenceError, "megapixel"):
             request([picture(), picture()])
+        with patch("webos_inference.chat_tools.MAX_IMAGE_PIXELS", 10), self.assertRaisesRegex(InferenceError, "An image exceeds"):
+            request([picture()])
 
 
 class ImageCapacityTest(unittest.IsolatedAsyncioTestCase):

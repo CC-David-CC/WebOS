@@ -25,11 +25,12 @@ Install the [shared translator](https://github.com/CC-David-CC/litellm/tree/webo
 on the gateway host before enabling the Caddy route.
 
 The gateway accepts embedded PNG, JPEG, WebP and GIF images. Each request
-allows up to 16 images totaling 64 megapixels within a 64 MiB (67,108,864 byte)
-JSON body. The limit includes base64 image data, conversation history, and
-tool definitions. Image parts keep their order and are saved with the transcript.
-The private pool gateways allow 80 MiB on the forwarding hop so that LiteLLM's
-serialization and additional fields fit when a client submits 64 MiB.
+allows up to 64 images totaling 128 megapixels within a 128 MiB (134,217,728 byte)
+JSON body. An individual image may contain up to 64 megapixels. The body limit
+includes base64 image data, conversation history, and tool definitions. Image
+parts keep their order and are saved with the transcript.
+The private pool gateways allow 160 MiB on the forwarding hop so that LiteLLM's
+serialization and additional fields fit when a client submits 128 MiB.
 Input character counts measure text. The `qwen4-xslow` tier rejects image input before
 billing or capacity routing. A busy vision tier can overflow to a faster
 image-capable tier in the same family.
@@ -38,6 +39,8 @@ For native function calling, send Chat Completions `tools` entries with
 `type: "function"`. A reply can contain several `message.tool_calls`.
 Run the selected functions in the client, append the assistant message,
 and send one `role: "tool"` message per result with its `tool_call_id`.
+On vision tiers, a matched tool result may contain embedded images using the
+same content parts and request-wide image limits as user messages.
 In streams, assemble argument fragments by `delta.tool_calls[].index`.
 Each completed model turn costs 1 CC, including a turn that requests a
 tool. Retrying that turn with the same idempotency key replays its call IDs
