@@ -109,7 +109,7 @@ A real QCodex `/btw` on surface13-8 reached a 400,000-token llm-60 CPU worker th
 
 After the receipt service restarted, the gateway committed the signed receipt. The rehearsal withheld the first acknowledgement, so the worker delivered the same receipt a second time. Both deliveries had the same digest. The wallet posted 2,968 test CC once and released the reservation. A second side question from the original saved chat used 11,815 resident tokens, evaluated 38 new tokens and cost 14 CC. All four native generations, including the original chat and its save, matched four wallet-to-treasury payments totaling 5,768 CC. The fee and outstanding balance on reservations were both zero. A production read-only check found none of the four rehearsal request IDs in the live ledger. [Worker restart regression](https://github.com/CC-David-CC/Private_Context_COW/blob/1f2c8c902dd5d355e40601c313f1a925284d14db/tools/test_qwen4_meter_outbox.py)
 
-This recovery depends on a terminal native record. A worker that dies with only provisional counts still requires reconciliation before its reservation can close.
+In the subsequent llm-60 CPU rehearsal, the engine was terminated after its journal recorded 13 resident input tokens, 22 evaluated input tokens and 9 accepted output tokens. The slot confirmed the original process had ended with an incomplete journal. The wallet charged 0 CC and released the full 709 CC reservation. Two recovery scans left zero holds and zero postings for this request. The saved conversation remains available for retry. Across the six requests in this 400,000-context rehearsal, every execution matched a settled order.
 
 ### Two accounts using the same client identifiers
 

@@ -3,7 +3,7 @@ from concurrent.futures import ThreadPoolExecutor
 from threading import Barrier
 from uuid import uuid4
 
-from webos_inference.metering import sign
+from webos_inference.metering import COUNTERS, goal_usage, sign
 
 
 def check_checkpoint_recovery(store, meter, group, slot, owner):
@@ -114,4 +114,65 @@ def check_checkpoint_recovery(store, meter, group, slot, owner):
         if case in conflicting_cases:
             result["before_correction"] = before
         results.append(result)
+    return results
+
+
+def check_worker_retirement(store, meter, group, slot, owner):
+    key = meter.slots[slot][1]
+    results = []
+    for case in ("death before terminal", "death after terminal", "zero witnessed tokens",
+                 "stored reply without final receipt", "final receipt already saved"):
+        job, attempt, goal = uuid4(), uuid4(), uuid4()
+        binding = dict(request=str(job), execution=str(attempt), slot=slot)
+        def deliver(op, payload):
+            return meter.event(store, op, payload, sign(key, op, payload))
+        with store.transaction() as db:
+            db.execute("INSERT INTO request(id,owner,model,status,input_messages,input_chars) "
+                       "VALUES(%s,%s,%s,'running',1,1)", (job, owner, group))
+            meter.order(db, job, meter.tariff, [group], 12, goal=goal)
+        grant = deliver("authorize", dict(binding, inputs=36, outputs=12))
+        assert grant["granted"] and grant["ceiling_cc"] > 0
+        counts = dict(resident=13, host_ram=0, local_disk=0, evaluated=22, accepted=9, unknown=0)
+        final = dict(binding, outcome="stop", native_instance=str(uuid4()), native_request=str(uuid4()),
+                     counters=counts, single_leg=True)
+        lost = dict(final, outcome="interrupted", final_counts=False, execution_retired=True)
+        if case == "zero witnessed tokens":
+            lost.update(native_request=None, counters=dict.fromkeys(counts, 0))
+        complete = case in ("stored reply without final receipt", "final receipt already saved")
+        def finish():
+            with store.transaction() as db:
+                if complete:
+                    db.execute("UPDATE request SET status='generated',input_tokens=35,output_tokens=9 "
+                               "WHERE id=%s AND status='running'", (job,))
+                meter.finish(db, job, "completed" if complete else "cancelled")
+        ok = {"acknowledged": True}
+        if case == "final receipt already saved":
+            assert deliver("receipt", final) == ok
+        if case == "death after terminal":
+            finish()
+        for _ in range(2):
+            assert deliver("receipt", lost)["acknowledged"] is True
+        finish()
+        for _ in range(2):
+            late = deliver("receipt", final)
+            if case != "final receipt already saved":
+                assert late == dict(acknowledged=True, review="conflicting_receipt")
+        with store.transaction() as db:
+            row = db.execute("""
+                SELECT r.cc, o.settled_at IS NOT NULL AS settled, m.ceiling,
+                  (SELECT count(*) FROM webos_ledger.operations WHERE reference='gpu:'||r.id AND status='posted') AS posts,
+                  (SELECT count(*) FROM webos_ledger.operations WHERE reference='inference-hold:'||r.id
+                      AND status='released' AND amount=m.ceiling) AS released,
+                  (SELECT count(*) FROM webos_ledger.operations WHERE reference='inference-hold:'||r.id AND status='held') AS holds
+                FROM request r JOIN meter_order o ON o.request_id=r.id JOIN meter m ON m.request_id=r.id WHERE r.id=%s
+                """,(job,)).fetchone()
+        assert row["settled"] and row["released"] == 1 and row["holds"] == 0 and row["ceiling"] == grant["ceiling_cc"]
+        if case == "final receipt already saved":
+            assert row["posts"] == 1 and row["cc"] > 0
+        else:
+            assert row["posts"] == row["cc"] == 0
+        totals = goal_usage(store, owner, goal)
+        assert totals["pending"] == 0 and totals["requests"] == 1 and totals["cc"] == row["cc"]
+        assert all(totals[k] == (counts[k] if case == "final receipt already saved" else 0) for k in COUNTERS)
+        results.append(dict(case=case, request=str(job), **row))
     return results

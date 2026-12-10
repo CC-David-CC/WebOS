@@ -44,7 +44,7 @@ def uuid_arg(value):
 def record_diagnostic(db, job, reason, payload, digest, signature):
     # Keep a signed message's digest and the accounting fields only. A retry of
     # the same observation is idempotent, even after settlement.
-    evidence = {k:payload[k] for k in ("slot","execution","native_request","native_instance","outcome","single_leg","final_counts")
+    evidence = {k:payload[k] for k in ("slot","execution","native_request","native_instance","outcome","single_leg","final_counts","execution_retired")
                 if k in payload and isinstance(payload[k],(str,bool)) and len(str(payload[k])) <= 128}
     counts = payload.get("counters")
     if isinstance(counts, dict):
@@ -146,7 +146,11 @@ class Metering:
                 return record_diagnostic(db,job,"counter_shape",payload,digest,credential)
             identified = all(isinstance(payload.get(k),str) and 0 < len(payload[k]) <= 128
                              for k in ("native_instance","native_request"))
-            if (counts["unknown"] or payload.get("single_leg") is not True or
+            retired = (payload.get("execution_retired") is True and payload.get("outcome") == "interrupted"
+                       and payload.get("final_counts") is False
+                       and isinstance(payload.get("native_instance"), str) and 0 < len(payload["native_instance"]) <= 128
+                       and (identified or not any(counts.values())))
+            if not retired and ("execution_retired" in payload or counts["unknown"] or payload.get("single_leg") is not True or
                     payload.get("final_counts",True) is not True or (any(counts.values()) and not identified) or
                     payload.get("outcome") not in ("stop","length","tool_calls","cancelled","failed","interrupted")):
                 review = record_diagnostic(db,job,"unclassified",payload,digest,credential)
@@ -161,10 +165,14 @@ class Metering:
                                    "WHERE request_id=%s", (job,))
                 return review
             quote = db.execute("SELECT max_input,max_output FROM meter WHERE request_id=%s", (job,)).fetchone()
-            if sum(counts[k] for k in COUNTERS[:4]) > quote["max_input"] or counts["accepted"] > quote["max_output"]:
+            if sum(counts[k] for k in COUNTERS[:4]) + counts["unknown"] > quote["max_input"] or counts["accepted"] > quote["max_output"]:
                 return record_diagnostic(db,job,"limit_mismatch",payload,digest,credential)
+            # A final receipt that arrived before recovery is still usable. A
+            # delayed retirement notice cannot undo a payment or downgrade it.
+            if retired and order["receipt"] and not order["receipt"].get("execution_retired"):
+                return record_diagnostic(db, job, "unclassified", payload, digest, credential)
             if ((order["receipt_hash"] is not None and order["receipt_hash"] != digest)
-                    or contradicts_worker_checkpoint(db, job, payload)):
+                    or (not retired and contradicts_worker_checkpoint(db, job, payload))):
                 return record_diagnostic(db,job,"conflicting_receipt",payload,digest,credential)
             if order["receipt"] is None:
                 db.execute("UPDATE meter_order SET receipt=%s,receipt_hash=%s,receipt_signature=%s WHERE request_id=%s",
@@ -230,13 +238,18 @@ class Metering:
             return
         else:
             counts = [receipt["counters"][k] for k in COUNTERS]
-            if terminal == "completed":
+            retired = receipt.get("execution_retired") is True
+            if terminal == "completed" and not retired:
                 if (receipt["outcome"] not in {"stop","length","tool_calls"}
                         or (sum(counts[:4]),counts[4]) != (request["input_tokens"],request["output_tokens"])):
                     record_diagnostic(db,job,"completion_mismatch",receipt,order["receipt_hash"],
                                       order["receipt_signature"])
                     return
-            if terminal in {"completed","cancelled"}:
+            if retired:
+                # The slot signed that its process ended without a final
+                # record. Retain that evidence and release the entire hold.
+                worker, proof, counts = order["worker_group"], order["receipt_hash"], [0]*len(COUNTERS)
+            elif terminal in {"completed","cancelled"}:
                 worker, proof = order["worker_group"], order["receipt_hash"]
             else:
                 # Keep the signed diagnostic in meter_order. An undelivered
@@ -272,7 +285,7 @@ def goal_usage(store, owner, goal, thread=None, turn=None):
             LEFT JOIN meter m ON m.request_id=r.id AND o.settled_at IS NOT NULL
             LEFT JOIN LATERAL jsonb_to_record(o.receipt->'counters') AS verified(
                 resident integer, host_ram integer, local_disk integer, evaluated integer, accepted integer
-            ) ON o.settled_at IS NOT NULL
+            ) ON o.settled_at IS NOT NULL AND NOT (o.receipt @> '{"execution_retired":true}')
             WHERE r.owner=%s AND o.codex_goal=%s GROUP BY o.codex_goal
             """,(owner,goal)).fetchone()
         if row is None:

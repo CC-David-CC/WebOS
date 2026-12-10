@@ -94,6 +94,13 @@ accepted output. A disagreement keeps an unsettled reservation open for a
 corrected receipt. A disagreement reported after settlement is recorded for
 review.
 
+If the slot confirms its execution died before saving a final receipt, its
+signed retirement record closes the order at 0 CC and releases the entire
+hold. The journal retains the partial counters for diagnosis. When a final
+receipt was saved and delivery was interrupted, the outbox retries it and
+the wallet settles it once. A client cancellation during generation settles
+the worker's final cancellation counters.
+
 ## Service configuration
 
 Run `traffic.sql` with psql against the production database for last-hour
