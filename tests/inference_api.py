@@ -3,6 +3,7 @@
 import asyncio
 import json
 import os
+from uuid import uuid4
 
 from aiohttp import web
 from aiohttp.test_utils import TestClient, TestServer
@@ -11,7 +12,7 @@ from webos_inference import InferenceAPI, normalize, sse
 from webos_inference.store import InferenceError, Store
 
 
-async def test():
+async def test(store=None, accounts=None):
     alias = "qwen4-slow"
     base_request = {"model": alias, "messages": [{"role": "user", "content": "hi"}]}
     for effort in ("off", "none", "low", "high", "xhigh"):
@@ -40,8 +41,9 @@ async def test():
             assert error.status == 400
         else:
             raise AssertionError(controls)
-    funded, unfunded = os.environ["TEST_INFERENCE_ACCOUNTS"].split(",")
-    store = Store(os.environ["TEST_INFERENCE_SERVICE"])
+    funded, unfunded = accounts if accounts is not None else os.environ["TEST_INFERENCE_ACCOUNTS"].split(",")
+    if store is None:
+        store = Store(os.environ["TEST_INFERENCE_SERVICE"])
     nonce = "Bearer rehearsal-router-credential"
     started = asyncio.Event()
     unblock = asyncio.Event()
@@ -84,7 +86,7 @@ async def test():
         await response.write(b"data: [DONE]\n\n")
         return response
 
-    credit = {"label": "test key"}
+    credit = {"label": "flat-api-test-" + uuid4().hex[:12]}
     token = store.manage(funded, "create-key", credit)["secret"]
     poor_token = store.manage(unfunded, "create-key", credit)["secret"]
     assert token not in json.dumps(store.manage(funded, "list-keys", {}))
@@ -96,8 +98,8 @@ async def test():
         app = web.Application()
         api.register(app)
         async with TestClient(TestServer(app)) as client:
-            async def send(message, retry=None, **extra):
-                request_headers = dict(headers)
+            async def send(message, retry=None, *, api_key=token, **extra):
+                request_headers = {"Authorization": "Bearer " + api_key}
                 if retry:
                     request_headers["Idempotency-Key"] = retry
                 return await client.post("/v1/chat/completions", headers=request_headers,
@@ -116,8 +118,12 @@ async def test():
             assert result.status == 200, await result.text()
             first = result.headers["X-Request-ID"]
             assert (await result.json())["choices"][0]["message"]["content"] == "completed response"
+            async with await send("prompt", "json", api_key=poor_token) as unrelated:
+                refusal = await unrelated.json()
+                assert unrelated.status == 402 and "error" in refusal and "choices" not in refusal and calls == 1
             result = await send("prompt", "json")
             assert result.status == 200 and result.headers["X-Request-ID"] == first and calls == 1
+            assert (await result.json())["choices"][0]["message"]["content"] == "completed response"
             assert (await send("different", "json")).status == 409
             assert (await send("multiple", n=2)).status == 400
             assert (await send("down")).status == 503
@@ -143,7 +149,8 @@ async def test():
             await asyncio.sleep(.05)
             unblock.set()
             for _ in range(100):
-                rows = store.manage(funded, "list-requests", {})["requests"]
+                rows = [row for row in store.manage(funded, "list-requests", {})["requests"]
+                        if row["key_label"] == credit["label"]]
                 if all(row["status"] != "running" for row in rows):
                     break
                 await asyncio.sleep(.03)
@@ -208,6 +215,7 @@ async def test():
         else:
             raise AssertionError("Revoked API key authenticated")
     print("Passed models, auth, billing, retries, streaming, failure/refund, isolation, deletion and recovery.")
+    return credit["label"]
 
 
 if __name__ == "__main__":
