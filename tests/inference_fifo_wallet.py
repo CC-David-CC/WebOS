@@ -13,6 +13,10 @@ def emit(case, **fields):
     print(json.dumps({"case": case, **fields}), flush=True)
 
 
+def answer_text(response):
+    return "".join(c.get("text", "") for i in response.get("output", []) for c in i.get("content", [])).strip().rstrip(".")
+
+
 async def run(store, gate, account_key, model):
     """Run through the Responses bridge, a funded disposable wallet and one native worker."""
     assert len(gate.worker_groups[model]["deployments"]) == 1
@@ -49,6 +53,7 @@ async def run(store, gate, account_key, model):
                     (SELECT count(*) FROM webos_ledger.operations WHERE reference='inference-hold:'||r.id AND status='held') AS holds
                 FROM request r JOIN meter_order o ON o.request_id=r.id LEFT JOIN meter m ON m.request_id=r.id
                 WHERE r.retry_key=ANY(%s)""", (list(retries.values()),)).fetchall()
+            assert len(rows) == len({row["retry_key"] for row in rows})
             return {row["retry_key"]: row for row in rows}
 
     with store.transaction() as db:
@@ -100,6 +105,12 @@ async def run(store, gate, account_key, model):
         for index, name in enumerate(("first", "middle", "last"), 2):
             tasks[name] = asyncio.create_task(post(name))
             await wait_for_queue(labels[:index])
+        # A client may retry while its first response is still pending.
+        # Its existing place in this full queue must survive the duplicate.
+        async with await post("first") as duplicate:
+            error = (await duplicate.json())["error"]
+            assert duplicate.status == 409 and error.get("code") == "request_running", (duplicate.status, error)
+        await wait_for_queue(labels[:4])
         overflow = await post("overflow")
         async with overflow:
             reason = (await overflow.json())["error"]
@@ -112,13 +123,21 @@ async def run(store, gate, account_key, model):
         await wait_for_queue(("head", "first", "last"))
         head.close()
         await sessions["head"].close()
+        completed = {}
         for name, expected in (("first", "16"), ("last", "63")):
             response = await asyncio.wait_for(tasks[name], 90)
             async with response:
                 data = await response.json()
-                answer = "".join(c.get("text", "") for i in data.get("output", []) for c in i.get("content", [])).strip().rstrip(".")
+                answer = answer_text(data)
                 assert response.status == 200 and answer == expected, (name, response.status, answer)
+                completed[name] = (response.headers["X-Request-ID"], answer)
         await wait_for_queue(())
+        async with await post("first") as replay:
+            saved = await replay.json()
+            answer = answer_text(saved)
+            assert replay.status == 200 and (replay.headers["X-Request-ID"], answer) == completed["first"]
+        emit("one request retried while waiting and after completion", request=completed["first"][0],
+             in_flight_status=409, replay_status=200, saved_answer=completed["first"][1])
         for _ in range(120):
             rows = await asyncio.to_thread(accounting)
             if len(rows) == 4 and all(r["settled"] for r in rows.values()):
@@ -131,6 +150,8 @@ async def run(store, gate, account_key, model):
             row = rows[retries[name]]
             assert row["settled"] and row["holds"] == row["fees"] == 0
             assert row["status"] == ("cancelled" if name in ("middle", "head") else "completed")
+            if name in completed:
+                assert row["id"] == completed[name][0]
             receipt = row["receipt"] or {}
             if name == "middle":
                 assert row["posts"] == row["cc"] == 0 and not receipt.get("native_request")

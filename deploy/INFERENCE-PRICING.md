@@ -79,3 +79,26 @@ The authenticated `GET /v1/tip-queue` response gives the request ID and availabl
 The isolated llm-60 CPU served one running side question with three others waiting on the same account. A fifth received HTTP 429 at the four-request account limit. Cancelling the middle waiter cost 0 CC. Cancelling the running question after 143 fresh input tokens and 19 accepted output tokens cost 55 CC. The first and last waiters then answered 16 and 63, in that order, for 9 CC each. The native journal and wallet independently identified the same three executions. The total was 73 synthetic CC, with zero open holds and zero transfer fees. [Concurrent queue and wallet regression](../tests/inference_fifo_wallet.py)
 
 The same four-client check passed on the isolated llm-49 CPU. Its running cancellation used 139 fresh input tokens and two accepted outputs for 51 CC. The two completed answers cost 10 CC each. The goal receipt accounted for all four admitted requests and 71 CC. The fifth request and the cancelled middle waiter produced zero native generations. Both CPU rehearsals used 16,384-token worker contexts beside the ordinary services.
+
+On both large GPUs a client retried the same waiting request while four requests were admitted. The Responses bridge returned HTTP 409 for work already in progress. After the original completed, the retry returned its original request ID and saved answer. Both runs kept the surviving waiters in arrival order. Each GPU recorded exactly three executions for three posted charges, even with the two extra submissions. Cancelling the middle waiter cost 0 CC. The running cancellations charged 1,222 and 2,458 synthetic CC on llm-49 and llm-60 respectively. [Concurrent retry, cancellation and wallet regression](../tests/inference_fifo_wallet.py)
+
+### Two side questions on the other processor
+
+In the nine-group QCodex rehearsal, opening a saved GPU chat and entering `/btw --cpu` sent the question to the CPU on the same host. Entering `/btw --gpu` from a CPU chat made the reverse selection. Each sibling reopened the original named tip. The gateway charged the worker that actually answered. These are test-wallet prices under the candidate tariff.
+
+| llm-60 with a 5,542-token document | Saved document tokens reread | Charge |
+|---|---:|---:|
+| GPU chat, first CPU question | 5,542 | 2,995 CC |
+| Same GPU chat, second CPU question | 0 | 14 CC |
+| Same GPU chat, CPU question after the CPU worker restarted | 5,542 | 2,994 CC |
+| CPU chat, first GPU question with the parent prefix pinned | 5,542 | 24,102 CC |
+| Same CPU chat, second GPU question | 0 | 1,750 CC |
+| Same CPU chat, GPU question after the GPU worker restarted without a local slot file | 5,542 | 24,090 CC |
+
+Before the GPU fix, the second GPU question reported a resident tip and still reread the entire document for 14,972 CC. After the fix, the worker used 11,173 resident input tokens, evaluated 859 and accepted four output tokens. The wallet posted 1,750 CC once. The two-pass GPU and one-pass CPU build their own compatible state when first selected. The saved conversation survived each worker restart.
+
+On llm-49 the first CPU question from a GPU chat reread the 5,542-token document for 4,198 test CC. The second reused 11,941 resident tokens and evaluated 38 fresh input tokens for 17 CC. Returning to the original GPU reread zero document tokens. Under memory pressure from the extra 16,384-token rehearsal CPU, the GPU declined its disk save to protect the host's free-memory floor. QCodex retained the named conversation and both processors answered from it.
+
+In the reverse direction on llm-49 the first GPU question cost 15,086 test CC. The next question used 11,189 resident tokens, evaluated 859 new ones, accepted four output tokens and cost 1,096 CC. Ten requests across both directions matched ten native executions. The wallet and treasury independently accounted for 39,511 CC with no outstanding holds or transfer fees. A final five-turn llm-60 run on the same worker revision again charged 1,750 CC for the second GPU question and balanced 28,808 CC across the five turns. [Worker change and hardware measurements](https://github.com/CC-David-CC/Private_Context_COW/commit/6c00f08fadf5853970bd34464cea6f6e08043949)
+
+On December 10 the same-GPU restart and fallback suite passed all 20 turns over a tagged rehearsal route and reconciled 199,852 synthetic CC. After the rehearsal route was removed, a registered test account completed eight ordinary public QCodex turns across the same two GPUs at 1 CC each. Account retirement returned the unused 9,992 CC, with no fee or net treasury movement. At 10:16 EST all 2,677 recorded public completions matched exactly one wallet-to-treasury charge. All 76 additional GPU postings matched WebOS compute requests. The public service still uses four speed aliases and completion pricing. [Public ledger audit](../tests/inference_flat_ledger_audit.psql)
