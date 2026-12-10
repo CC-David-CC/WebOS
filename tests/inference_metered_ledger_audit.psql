@@ -1,0 +1,53 @@
+-- Reconcile both public tariffs and account for the independently billed compute apps.
+\set ON_ERROR_STOP on
+BEGIN TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY;
+WITH receipts AS (
+  SELECT r.id, r.owner, r.status, r.cc, o.tariff, o.settled_at, o.receipt, m.ceiling,
+    CASE WHEN o.request_id IS NULL THEN (r.status='completed')::integer
+         WHEN o.settled_at IS NULL THEN NULL
+         WHEN m.receipt_group IS NULL THEN 0
+         ELSE (m.host_ram::bigint*t.ram + m.local_disk::bigint*t.disk
+              +m.evaluated::bigint*(t.fresh+t.input_premium)
+              +m.accepted::bigint*(t.accepted+t.output_premium)+999)/1000
+    END AS expected
+  FROM webos_inference.request r LEFT JOIN webos_inference.meter_order o ON o.request_id=r.id
+  LEFT JOIN webos_inference.meter m ON m.request_id=r.id
+  LEFT JOIN webos_inference.token_rate t ON (t.tariff,t.worker_group)=(m.tariff,m.receipt_group)
+), payments AS (
+  SELECT o.subject, o.reference, o.amount, o.transfer_fee, o.seq,
+    (SELECT count(*)=1 AND count(*) FILTER (WHERE w.subject=o.subject AND m.destination='treasury'
+               AND m.amount=o.amount)=1
+     FROM webos_ledger.movements m LEFT JOIN webos_ledger.wallet w ON w.id=m.source
+     WHERE m.operation=o.seq) AS matched
+  FROM webos_ledger.operations o WHERE o.status='posted' AND o.reference LIKE 'gpu:%'
+), audit AS (
+  SELECT r.*,
+    (SELECT count(*) FROM payments p WHERE p.reference='gpu:'||r.id) AS posts,
+    (SELECT count(*) FROM payments p WHERE p.reference='gpu:'||r.id AND p.amount=r.cc
+      AND p.transfer_fee=0 AND p.matched AND (p.subject=r.owner OR (r.owner IS NULL
+          AND EXISTS (SELECT FROM webos_management.retirement_complete a WHERE a.subject=p.subject)))) AS exact,
+    (SELECT count(*) FROM webos_ledger.operations p WHERE p.reference='inference-hold:'||r.id AND p.status='held') AS holds,
+    (SELECT count(*) FROM webos_ledger.operations p WHERE p.reference='inference-hold:'||r.id AND p.status='released'
+         AND p.amount=r.ceiling AND p.transfer_fee=0) AS released
+  FROM receipts r
+)
+SELECT json_build_object('tariff',coalesce(tariff,'flat'),'requests',count(*),'checked_at',now(),
+  'settled_cc',coalesce(sum(cc),0),'posted_operations',sum(posts),'open_holds',sum(holds),
+  'unsettled',count(*) FILTER (WHERE tariff IS NOT NULL AND settled_at IS NULL),
+  'incorrect_amount',count(*) FILTER (WHERE expected IS NOT NULL AND expected<>cc),
+  'incorrect_payment',count(*) FILTER (WHERE posts<>(cc>0)::integer OR exact<>posts),
+  'incorrect_release',count(*) FILTER (WHERE settled_at IS NOT NULL AND ceiling IS NOT NULL AND (released<>1 OR holds<>0)),
+  'retired_executions',count(*) FILTER (WHERE receipt @> '{"execution_retired":true}'),
+  'charged_on_worker_loss',count(*) FILTER (WHERE receipt @> '{"execution_retired":true}' AND cc<>0))
+FROM audit GROUP BY tariff ORDER BY tariff NULLS FIRST;
+
+WITH allocated AS (
+  SELECT o.seq,i.id IS NOT NULL AS public_api,c.id IS NOT NULL AS compute_app
+  FROM webos_ledger.operations o LEFT JOIN webos_inference.request i ON o.reference='gpu:'||i.id
+  LEFT JOIN webos_compute.request c ON o.reference='gpu:'||c.id
+  WHERE o.status='posted' AND o.reference LIKE 'gpu:%'
+)
+SELECT json_build_object('compute_app_payments',count(*) FILTER(WHERE compute_app AND NOT public_api),
+  'public_payments',count(*) FILTER(WHERE public_api AND NOT compute_app),
+  'unmatched_or_ambiguous',count(*) FILTER(WHERE public_api=compute_app)) FROM allocated;
+COMMIT;
