@@ -87,6 +87,13 @@ The metered gateway requires database migrations `004_worker_placement.sql` thro
 
 The owner can retrieve settled totals with `GET /v1/goal-usage?goal=UUID` or with both `thread` and `turn`. Receipts count settled jobs once and include pending jobs separately. Operators can compare a worker's native process and request IDs to the signed meter order. Inspect `meter_diagnostic` alongside open holds when a receipt is delayed or its counters disagree with the response. [Rate card and rehearsal results](../INFERENCE-PRICING.md)
 
+An interrupted metered worker can leave a signed checkpoint of work it had
+already performed. A later final receipt must identify the same native process
+and request and cover the observed token counts for each source and for
+accepted output. A disagreement keeps an unsettled reservation open for a
+corrected receipt. A disagreement reported after settlement is recorded for
+review.
+
 ## Service configuration
 
 Run `traffic.sql` with psql against the production database for last-hour
@@ -111,8 +118,9 @@ LiteLLM base URL including `/v1`. Load a separate router bearer credential as
 Deploy the backend with the inference module and publish the Account
 Management app package. Configure Caddy with `site.caddy` using the existing
 loopback WebOS listener. Keep one WebOS process serving this API so startup
-recovery can distinguish abandoned requests. Restart recovery releases
-unfinished holds and settles stored completed replies.
+recovery can distinguish abandoned requests. Flat-rate recovery releases
+unfinished holds and settles stored completed replies. Metered recovery waits
+for the worker's signed evidence on a granted execution.
 
 For Strata workers using the fixed two-pass profile, apply
 `strata-two-pass.patch` to the serving frontend before switching the profile
@@ -177,6 +185,23 @@ by a comma.
 
 ## Saved QCodex project tips
 
-A saved tip binds one project starting point to a WebOS account and a model tier. To enroll a turn, start its user message with `QCodex saved tip v1 <uuid>` on its own line. QCodex's ordinary `/btw` side questions then identify that turn through their inherited messages. The gateway hashes the authenticated account, model, tools, template settings and the messages through the enrolled turn. The worker receives the private cache key. Each sibling keeps its own answer and the parent retains the saved text.
+After Qwen finishes a turn you want to keep, enter `/save-tip WebOS logs` in QCodex. Preparing the named conversation sends one billable request. When it replies `READY`, enter `/btw What failed in those logs?`. Reopen the named tip on the same app server to ask a different question from the same starting point. Each answer stays in its own side conversation. [QCodex terminal commands](https://github.com/CC-David-CC/codex/blob/d30cc3fedc9c82b7ca1467a91052dbc27e7fc55a/qcodex/README.md)
 
-Fast and Xfast wait for their selected tier in arrival order. A client can cancel while waiting. The authenticated `GET /v1/tip-queue` reports that account's waiting and generating tips, with their model names. Account admission limits still apply. A missed checkpoint falls back to processing the conversation supplied by QCodex. The existing per-completion credit policy applies.
+QCodex adds a saved-turn marker to the conversation. The gateway derives the private worker cache key from the authenticated account, model, tools, template settings and messages through the saved turn. Fast and Xfast wait for the selected tier in arrival order. A client can cancel while waiting. Run `qcodex tip-queue --watch` in a second terminal to see that account's waiting and generating tips. The launcher reads `GET /v1/tip-queue`. Account admission limits still apply.
+
+The worker can restore a compatible local checkpoint or replay the conversation supplied by QCodex. Both paths use the same side-question command. The live per-completion tariff charges 1 CC for a completed request. The candidate token tariff charges the measured work at the price of the worker that served it.
+
+In the December 10 rehearsal, QCodex 0.174.0 on surface13-8 opened a named tip
+through the regular API hostname with a test-only route. Both Q4 GPUs reread
+all 5,542 saved log tokens when their checkpoint was missing, expired,
+incompatible or disabled. Reinstating the original checkpoint and restarting
+the rehearsal worker restored 10,900 prefix tokens on llm-49 and 10,901 on
+llm-60. That next question reread zero saved log tokens on either GPU. All 20
+turns matched an independent worker execution and one fee-free posting in the
+disposable wallet. The saved source and tip histories retained their hashes.
+
+In a separate queue check on each physical GPU, one client was generating and
+three clients were waiting. Cancelling the middle waiter cost zero CC. The
+other two ran in arrival order. Each GPU's native inventory recorded three
+executions, including the interrupted generation. Its wallet charged only the
+work measured through cancellation and released the unused reservation.

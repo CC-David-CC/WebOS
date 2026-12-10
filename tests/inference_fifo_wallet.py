@@ -1,4 +1,4 @@
-"""Check queue order and CC settlement on a single real CPU worker with four clients."""
+"""Check queue order and CC settlement on one physical worker with four clients."""
 import asyncio
 from contextlib import AsyncExitStack
 import json
@@ -16,6 +16,7 @@ def emit(case, **fields):
 async def run(store, gate, account_key, model):
     """Run through the Responses bridge, a funded disposable wallet and one native worker."""
     assert len(gate.worker_groups[model]["deployments"]) == 1
+    head_limit = 800 if model.endswith("-gpu") else 450
     app = web.Application()
     gate.register(app)
     labels = ("head", "first", "middle", "last", "overflow")
@@ -65,7 +66,7 @@ async def run(store, gate, account_key, model):
                 headers={**owner, "Idempotency-Key": retries[name]},
                 json={
                     "model": model, "input": [*messages, {"role": "user", "content": prompts[name]}],
-                    "stream": name == "head", "max_output_tokens": 450 if name == "head" else 16, "temperature": 0,
+                    "stream": name == "head", "max_output_tokens": head_limit if name == "head" else 16, "temperature": 0,
                     "client_metadata": {"thread_id": threads[name], "turn_id": turns[name], "webos_goal_id": goal},
                 })
 
@@ -138,7 +139,7 @@ async def run(store, gate, account_key, model):
             counts = receipt["counters"]
             assert row["worker_group"] == model and 0 < counts["accepted"] and not counts["unknown"]
             if name == "head":
-                assert counts["accepted"] < 450
+                assert counts["accepted"] < head_limit
             units = (counts["host_ram"]*rates["ram"] + counts["local_disk"]*rates["disk"]
                      + counts["evaluated"]*(rates["fresh"]+rates["input_premium"])
                      + counts["accepted"]*(rates["accepted"]+rates["output_premium"]))
