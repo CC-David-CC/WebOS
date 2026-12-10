@@ -210,7 +210,7 @@ class Metering:
 
 
 def goal_usage(store, owner, goal, thread=None, turn=None):
-    """Return each settled request once. An idempotent retry reuses its row."""
+    """Report verified work and actual charges, including work waived after a service failure."""
     with store.transaction() as db:
         if goal is None:
             row = db.execute("""
@@ -225,13 +225,16 @@ def goal_usage(store, owner, goal, thread=None, turn=None):
             SELECT o.codex_goal::text AS goal, count(*) AS requests,
                    count(*) FILTER (WHERE o.settled_at IS NULL) AS pending,
                    coalesce(sum(r.cc) FILTER (WHERE o.settled_at IS NOT NULL),0)::bigint AS cc,
-                   coalesce(sum(m.resident),0)::bigint AS resident,
-                   coalesce(sum(m.host_ram),0)::bigint AS host_ram,
-                   coalesce(sum(m.local_disk),0)::bigint AS local_disk,
-                   coalesce(sum(m.evaluated),0)::bigint AS evaluated,
-                   coalesce(sum(m.accepted),0)::bigint AS accepted
+                   coalesce(sum(coalesce(verified.resident,m.resident)),0)::bigint AS resident,
+                   coalesce(sum(coalesce(verified.host_ram,m.host_ram)),0)::bigint AS host_ram,
+                   coalesce(sum(coalesce(verified.local_disk,m.local_disk)),0)::bigint AS local_disk,
+                   coalesce(sum(coalesce(verified.evaluated,m.evaluated)),0)::bigint AS evaluated,
+                   coalesce(sum(coalesce(verified.accepted,m.accepted)),0)::bigint AS accepted
             FROM meter_order o JOIN request r ON r.id=o.request_id
             LEFT JOIN meter m ON m.request_id=r.id AND o.settled_at IS NOT NULL
+            LEFT JOIN LATERAL jsonb_to_record(o.receipt->'counters') AS verified(
+                resident integer, host_ram integer, local_disk integer, evaluated integer, accepted integer
+            ) ON o.settled_at IS NOT NULL
             WHERE r.owner=%s AND o.codex_goal=%s GROUP BY o.codex_goal
             """,(owner,goal)).fetchone()
         if row is None:
