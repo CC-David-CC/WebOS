@@ -1,10 +1,29 @@
 import asyncio
+import json
 import unittest
 from contextlib import AsyncExitStack
 from copy import deepcopy
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
 from uuid import uuid4
 
+from webos_inference import InferenceAPI
 from webos_inference.tips import queues, saved_tip
+
+
+class QueueVisibilityTest(unittest.IsolatedAsyncioTestCase):
+    async def test_only_the_owner_sees_its_pending_request_and_chat(self):
+        job, thread, turn, tip = (uuid4() for _ in range(4))
+        waiting = dict(owner="first", tip=str(tip), tier="qwen4-llm-49-gpu", state="waiting", thread=thread, turn=turn)
+        service = SimpleNamespace(
+            key=AsyncMock(return_value={"owner": "first"}),
+            tip_waiters={job: waiting, uuid4(): dict(waiting, owner="second")},
+        )
+        response = await InferenceAPI.tip_queue(service, None)
+        self.assertEqual(response.headers["Cache-Control"], "no-store")
+        self.assertEqual(json.loads(response.text)["requests"], [
+            dict(request=str(job), tip=str(tip), tier=waiting["tier"], state="waiting", thread=str(thread), turn=str(turn))
+        ])
 
 
 class SavedTipTest(unittest.TestCase):

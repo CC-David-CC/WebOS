@@ -424,7 +424,8 @@ class InferenceAPI:
         try:
             side = tips.is_side_conversation(payload["messages"])
             if "tip_id" in row or (side and tier in self.tip_locks):
-                waiter = {"owner": row["owner"], "tip": row.get("tip_id"), "tier": tier, "state": "waiting"}
+                waiter = {"owner": row["owner"], "tip": row.get("tip_id"), "tier": tier, "state": "waiting",
+                          "thread": row.get("codex_thread"), "turn": row.get("codex_turn")}
                 self.tip_waiters[row["id"]] = waiter
                 queue = self.tip_locks[tier]
                 await queue.acquire()
@@ -640,8 +641,14 @@ class InferenceAPI:
     @api_error
     async def tip_queue(self, request):
         key = await self.key(request)
-        own = [{"tip": item["tip"], "tier": item["tier"], "state": item["state"]}
-               for item in self.tip_waiters.values() if item["owner"] == key["owner"]]
+        own = []
+        for job, item in self.tip_waiters.items():
+            if item["owner"] == key["owner"]:
+                row = {"request": str(job), "tip": item["tip"], "tier": item["tier"], "state": item["state"]}
+                for field in ("thread", "turn"):
+                    if item.get(field):
+                        row[field] = str(item[field])
+                own.append(row)
         return web.json_response({"requests": own}, headers={"Cache-Control": "no-store"})
 
     def register(self, app):
