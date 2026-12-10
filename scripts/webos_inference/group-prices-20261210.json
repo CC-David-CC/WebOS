@@ -1,0 +1,87 @@
+{
+  "id": "qwen-groups-20261210-v1",
+  "units_per_cc": 1000,
+  "groups": {
+    "qwen4-r730-cpu": {
+      "resident": 0,
+      "host_ram": 40,
+      "local_disk": 80,
+      "evaluated": 400,
+      "accepted": 1100,
+      "input_premium": 0,
+      "output_premium": 0
+    },
+    "qwen4-llm-49-cpu": {
+      "resident": 0,
+      "host_ram": 35,
+      "local_disk": 70,
+      "evaluated": 350,
+      "accepted": 700,
+      "input_premium": 0,
+      "output_premium": 0
+    },
+    "qwen4-llm-60-cpu": {
+      "resident": 0,
+      "host_ram": 25,
+      "local_disk": 50,
+      "evaluated": 250,
+      "accepted": 1000,
+      "input_premium": 0,
+      "output_premium": 0
+    },
+    "qwen4-llm-79-cpu": {
+      "resident": 0,
+      "host_ram": 40,
+      "local_disk": 80,
+      "evaluated": 400,
+      "accepted": 1050,
+      "input_premium": 0,
+      "output_premium": 0
+    },
+    "qwen4-r730-gpu": {
+      "resident": 0,
+      "host_ram": 55,
+      "local_disk": 110,
+      "evaluated": 550,
+      "accepted": 3700,
+      "input_premium": 0,
+      "output_premium": 0
+    },
+    "qwen4-monitor-middle-gpu": {
+      "resident": 0,
+      "host_ram": 55,
+      "local_disk": 110,
+      "evaluated": 550,
+      "accepted": 4450,
+      "input_premium": 50,
+      "output_premium": 150
+    },
+    "qwen4-llm-79-gpu": {
+      "resident": 0,
+      "host_ram": 95,
+      "local_disk": 190,
+      "evaluated": 950,
+      "accepted": 3200,
+      "input_premium": 100,
+      "output_premium": 1500
+    },
+    "qwen4-llm-49-gpu": {
+      "resident": 0,
+      "host_ram": 45,
+      "local_disk": 90,
+      "evaluated": 450,
+      "accepted": 2100,
+      "input_premium": 800,
+      "output_premium": 3400
+    },
+    "qwen4-llm-60-gpu": {
+      "resident": 0,
+      "host_ram": 30,
+      "local_disk": 60,
+      "evaluated": 300,
+      "accepted": 1600,
+      "input_premium": 1700,
+      "output_premium": 6400
+    }
+  }
+}
