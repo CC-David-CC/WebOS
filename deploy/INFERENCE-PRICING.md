@@ -2,6 +2,41 @@
 
 On December 10, 2026, `api.ksu.codes` began charging by measured token work on the selected worker. The nine host-and-processor groups share fourteen physical slots on five machines. The four speed aliases use those same slots. AI Chat and GPU Text retain their own app prices. [Public API and queue commands](public-inference/README.md)
 
+![Measured fresh input and output throughput and CC per token for nine worker groups](public-inference/worker-rates.svg)
+
+## What happens when you ask a side question
+
+Enter `/save-tip WebOS logs` after a completed turn. Once the saved chat replies `READY`, ask `/btw What failed?`. Reopen that same tip to ask a second, independent question. To send it to the other processor on the same host, enter `/btw --cpu What failed?` or `/btw --gpu What failed?`. A second terminal can watch with `qcodex tip-queue --watch`. For a completed goal, `qcodex goal-usage --goal UUID --summary` shows how many tokens were reused, restored, read and generated, with the settled CC total. [Terminal and socket commands](https://github.com/CC-David-CC/codex/blob/944d400d37fc2a8cf04603fdcfd0c0a21c63f889/qcodex/README.md)
+
+![Actual credit charges for warm, restored and replayed GPU questions and live CPU and GPU handoffs](public-inference/saved-tip-costs.svg)
+
+| Side question | llm-49 | llm-60 | Environment |
+|---|---:|---:|---|
+| Same GPU, resident | 934 CC | 1,492 CC | Isolated GPU on public rehearsal route |
+| Same GPU, restored from disk | 1,912 CC | 2,141 CC | Isolated GPU on public rehearsal route |
+| Same GPU, checkpoint missing | 14,551 CC | 23,282 CC | Isolated GPU on public rehearsal route |
+| GPU tip → first CPU question | 4,190 CC | 2,995 CC | Production, public Responses API |
+| Same GPU tip → next CPU question | 17 CC | 14 CC | Production, public Responses API |
+| CPU tip → first GPU question | 9,363 CC | 14,982 CC | Production, public Responses API |
+| Same CPU tip → next GPU question | 1,096 CC | 1,750 CC | Production, public Responses API |
+
+The first CPU question evaluated 11,964 input tokens on llm-49 and 11,965 on llm-60. Each CPU evaluated only 38 tokens on its next question. In the reverse direction both first GPU questions reread all 5,542 saved log tokens. Both next GPU questions reread zero. Each processor can reuse its own prefix after the initial handoff. Production uses a two-pass GPU profile and a one-pass CPU profile. Direct CPU/GPU checkpoint transfer passed separately on a matched one-pass llama.cpp pair on llm-60.
+
+## End-to-end checks
+
+| Check | llm-49 | llm-60 | Where it passed |
+|---|---|---|---|
+| Two independent `/btw` answers with the original conversation intact | Pass | Pass | surface13-8, ordinary live API |
+| Same checkout, linked Git worktree and different project, then reopen the original tip | Pass | Pass | surface13-8, ordinary live API |
+| Same-host `/btw --cpu` and `/btw --gpu`, then return to the original processor | Pass | Pass | surface16-1 disposable terminals, ordinary live API |
+| Restart with disk checkpoint | 0 saved log tokens reread | 0 saved log tokens reread | surface13-8, isolated Q4 workers |
+| Missing, expired, incompatible or disabled checkpoint | 5,542 saved log tokens reread | 5,542 saved log tokens reread | surface13-8, isolated Q4 workers |
+| Cancel a queued request and admit the remaining waiters in FIFO order | 0 CC for the waiter | 0 CC for the waiter | Occupied isolated workers |
+
+The live discovery and generation check covered all nine group names and all four speed aliases. Thirteen independently checked answers matched thirteen fee-free payments totaling 1,037 CC. On the two large GPUs, the separate live fork test matched 16 requests to 16 signed receipts. The CPU/GPU handoff test matched another 20. Each test wallet returned its unused funds to the treasury. A signed-in check on ksu.codes also verified the pricing notice in **Account Management → API keys**.
+
+QCodex 0.174.0 ran on the three Surfaces. The gateway and Responses bridge revisions below identify the code that handled the live study. The public dataset contains phase timings and aggregate token counts. Request IDs, wallet records and conversation histories are retained in the private operator lab. [WebOS gateway](https://github.com/CC-David-CC/WebOS/commit/2193923587869f9772e3e7a7a01571418a9320c9) · [Responses bridge](https://github.com/CC-David-CC/litellm/commit/10d8a4862a131bf9c30815a122c948abbd21e8a2) · [Plotted measurements](public-inference/worker-study-20261210.json) · [Figure generator](public-inference/plot_worker_study.py) · [Ledger reconciliation](../tests/inference_metered_ledger_audit.psql)
+
 ## Electricity at $0.25/kWh
 
 The first two speed columns come from one isolated, fresh, approximately 600-token prefill and 96 accepted tokens per physical slot. The model started a predictable counting sequence. The R730 figures pool measured tokens and phase time across individual workers. A long code review, speculative acceptance, prompt length and the workload mix can produce different speeds. Board limits come from nvidia-smi and the Radeon driver. The CPU wattage allowances use vendor TDP. The R730 CPU row allocates two 145 W packages equally over four occupied CPU slots. CPU boost, memory, cooling and the rest of the system affect wall consumption.
@@ -26,17 +61,19 @@ The R730 completed seven independent requests in 43.00 s together versus 165.98 
 
 The following prices include the premium. The premium column breaks out the amount included for fresh input and for accepted output respectively. A premium buys access to the selected GPU group. Queued requests retain FIFO order.
 
-| Worker group | Fresh input | Accepted output | Included premium, input / output | 1,000 fresh + 100 output |
-|---|---:|---:|---:|---:|
-| R730 CPU | 0.40 | 1.10 | 0 / 0 | 510 CC |
-| llm-49 CPU | 0.35 | 0.70 | 0 / 0 | 420 CC |
-| llm-60 CPU | 0.25 | 1.00 | 0 / 0 | 350 CC |
-| llm-79 CPU | 0.40 | 1.05 | 0 / 0 | 505 CC |
-| R730 P4 | 0.55 | 3.70 | 0 / 0 | 920 CC |
-| monitor-middle GPU | 0.60 | 4.60 | 0.05 / 0.15 | 1,060 CC |
-| llm-79 GPU | 1.05 | 4.70 | 0.10 / 1.50 | 1,520 CC |
-| llm-49 GPU | 1.25 | 5.50 | 0.80 / 3.40 | 1,800 CC |
-| llm-60 GPU | 2.00 | 8.00 | 1.70 / 6.40 | 2,800 CC |
+| Model | Fresh or replayed input | RAM restore | Disk restore | Accepted output | Included GPU premium, input / output | 1,000 fresh + 100 output |
+|---|---:|---:|---:|---:|---:|---:|
+| `qwen4-r730-cpu` | 0.4 | 0.04 | — | 1.1 | 0 / 0 | 510 CC |
+| `qwen4-llm-49-cpu` | 0.35 | 0.035 | — | 0.7 | 0 / 0 | 420 CC |
+| `qwen4-llm-60-cpu` | 0.25 | 0.025 | — | 1 | 0 / 0 | 350 CC |
+| `qwen4-llm-79-cpu` | 0.4 | 0.04 | — | 1.05 | 0 / 0 | 505 CC |
+| `qwen4-r730-gpu` | 0.55 | 0.055 | — | 3.7 | 0 / 0 | 920 CC |
+| `qwen4-monitor-middle-gpu` | 0.6 | 0.055 | 0.11 | 4.6 | 0.05 / 0.15 | 1,060 CC |
+| `qwen4-llm-79-gpu` | 1.05 | 0.095 | 0.19 | 4.7 | 0.1 / 1.5 | 1,520 CC |
+| `qwen4-llm-49-gpu` | 1.25 | 0.045 | 0.09 | 5.5 | 0.8 / 3.4 | 1,800 CC |
+| `qwen4-llm-60-gpu` | 2 | 0.03 | 0.06 | 8 | 1.7 / 6.4 | 2,800 CC |
+
+A dash marks a worker without a production disk-restore path. Resident input costs 0 CC on every group. The machine-readable tariff also defines the restore rates used if additional sources are enabled.
 
 The tariff uses $0.05 of modeled electricity per million CC as a calculation scale. CC has no assumed redemption or sale price. We multiply the electricity estimate by 0.10 for CPU work, round the resulting base price to the nearest 0.05 CC, and cap fresh CPU input at 0.40 CC. The CPU subsidy and GPU premiums are policy choices. Hardware purchase cost, utilization and queue demand have not been measured into this tariff.
 
@@ -44,7 +81,7 @@ Already resident tokens are free. A verified copy from host RAM costs 10% of the
 
 Before admitting work, cover the maximum permitted input and output under a versioned quote. Release the unused balance at the end. For multi-worker speed shortcuts, the ceiling must cover every eligible group and the receipt must identify the actual group. For a cancellation before work the charge is zero. After work starts, charge the verified partial counts. A signed worker retirement without a final receipt closes at zero CC and releases the hold. If a final receipt was saved, its outbox can deliver it later. The [machine-readable tariff](../scripts/webos_inference/group-prices-20261210.json) contains the base and premium components in thousandths of a CC.
 
-## December 10 billing rehearsal
+## December 10 billing rehearsals before public rollout
 
 Two production-profile PCC workers answered the same arithmetic question through the Responses bridge, WebOS gateway and a private LiteLLM router on box-webhost. Each used a disposable PostgreSQL wallet and the tariff above. The worker tokenized the text, obtained its spending authorization, ran inference, and signed its counts. The independent test calculated the charge from those counts and checked the posted ledger entry.
 

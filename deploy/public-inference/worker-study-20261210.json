@@ -1,0 +1,265 @@
+{
+  "tariff": "qwen-groups-20261210-v1",
+  "workers": [
+    {
+      "model": "qwen4-r730-cpu",
+      "slots": 4,
+      "fresh_tps": 22.7,
+      "output_tps": 9.2
+    },
+    {
+      "model": "qwen4-llm-49-cpu",
+      "slots": 1,
+      "fresh_tps": 26.8,
+      "output_tps": 13.4
+    },
+    {
+      "model": "qwen4-llm-60-cpu",
+      "slots": 1,
+      "fresh_tps": 95.3,
+      "output_tps": 23.5
+    },
+    {
+      "model": "qwen4-llm-79-cpu",
+      "slots": 1,
+      "fresh_tps": 14.5,
+      "output_tps": 8.5
+    },
+    {
+      "model": "qwen4-r730-gpu",
+      "slots": 3,
+      "fresh_tps": 190.7,
+      "output_tps": 28.0
+    },
+    {
+      "model": "qwen4-monitor-middle-gpu",
+      "slots": 1,
+      "fresh_tps": 590.1,
+      "output_tps": 75.3
+    },
+    {
+      "model": "qwen4-llm-79-gpu",
+      "slots": 1,
+      "fresh_tps": 421.1,
+      "output_tps": 122.9
+    },
+    {
+      "model": "qwen4-llm-49-gpu",
+      "slots": 1,
+      "fresh_tps": 1440.9,
+      "output_tps": 294.9
+    },
+    {
+      "model": "qwen4-llm-60-gpu",
+      "slots": 1,
+      "fresh_tps": 2430.0,
+      "output_tps": 468.8
+    }
+  ],
+  "frozen_log_tokens": 5542,
+  "benchmark": "Approximately 600 fresh tokens and 96 accepted outputs per slot. R730 reports pooled per-slot phase speeds.",
+  "restart_environment": "Isolated production-profile GPUs, real QCodex on surface13-8 through api.ksu.codes.",
+  "handoff_environment": "surface16-1 disposable QCodex terminals, ordinary public Responses API and live wallets.",
+  "restart": {
+    "llm-49": {
+      "warm": {
+        "cc": 934,
+        "wall_seconds": 3.886,
+        "counts": {
+          "unknown": 0,
+          "accepted": 3,
+          "host_ram": 0,
+          "resident": 10899,
+          "evaluated": 734,
+          "local_disk": 0
+        },
+        "log_tokens_reread": 0
+      },
+      "disk": {
+        "cc": 1912,
+        "wall_seconds": 3.908,
+        "counts": {
+          "unknown": 0,
+          "accepted": 4,
+          "host_ram": 0,
+          "resident": 0,
+          "evaluated": 727,
+          "local_disk": 10899
+        },
+        "log_tokens_reread": 0
+      },
+      "replay": {
+        "cc": 14551,
+        "wall_seconds": 6.285,
+        "counts": {
+          "unknown": 0,
+          "accepted": 3,
+          "host_ram": 0,
+          "resident": 0,
+          "evaluated": 11627,
+          "local_disk": 0
+        },
+        "log_tokens_reread": 5542
+      }
+    },
+    "llm-60": {
+      "warm": {
+        "cc": 1492,
+        "wall_seconds": 3.564,
+        "counts": {
+          "unknown": 0,
+          "accepted": 3,
+          "host_ram": 0,
+          "resident": 10901,
+          "evaluated": 734,
+          "local_disk": 0
+        },
+        "log_tokens_reread": 0
+      },
+      "disk": {
+        "cc": 2141,
+        "wall_seconds": 3.897,
+        "counts": {
+          "unknown": 0,
+          "accepted": 4,
+          "host_ram": 0,
+          "resident": 0,
+          "evaluated": 727,
+          "local_disk": 10901
+        },
+        "log_tokens_reread": 0
+      },
+      "replay": {
+        "cc": 23282,
+        "wall_seconds": 5.584,
+        "counts": {
+          "unknown": 0,
+          "accepted": 3,
+          "host_ram": 0,
+          "resident": 0,
+          "evaluated": 11629,
+          "local_disk": 0
+        },
+        "log_tokens_reread": 5542
+      }
+    }
+  },
+  "handoff": {
+    "llm-49": {
+      "to_cpu_first": {
+        "cc": 4190,
+        "wall_seconds": 459.014,
+        "counts": {
+          "unknown": 0,
+          "accepted": 3,
+          "host_ram": 0,
+          "resident": 0,
+          "evaluated": 11964,
+          "local_disk": 0
+        }
+      },
+      "to_cpu_next": {
+        "cc": 17,
+        "wall_seconds": 6.493,
+        "counts": {
+          "unknown": 0,
+          "accepted": 4,
+          "host_ram": 0,
+          "resident": 11919,
+          "evaluated": 38,
+          "local_disk": 0
+        }
+      },
+      "to_gpu_first": {
+        "cc": 9363,
+        "wall_seconds": 5.702,
+        "counts": {
+          "unknown": 0,
+          "accepted": 3,
+          "host_ram": 0,
+          "resident": 4553,
+          "evaluated": 7477,
+          "local_disk": 0
+        },
+        "log_tokens_reread": 5542
+      },
+      "to_gpu_next": {
+        "cc": 1096,
+        "wall_seconds": 3.988,
+        "counts": {
+          "unknown": 0,
+          "accepted": 4,
+          "host_ram": 0,
+          "resident": 11164,
+          "evaluated": 859,
+          "local_disk": 0
+        },
+        "log_tokens_reread": 0
+      }
+    },
+    "llm-60": {
+      "to_cpu_first": {
+        "cc": 2995,
+        "wall_seconds": 155.796,
+        "counts": {
+          "unknown": 0,
+          "accepted": 3,
+          "host_ram": 0,
+          "resident": 0,
+          "evaluated": 11965,
+          "local_disk": 0
+        }
+      },
+      "to_cpu_next": {
+        "cc": 14,
+        "wall_seconds": 5.418,
+        "counts": {
+          "unknown": 0,
+          "accepted": 4,
+          "host_ram": 0,
+          "resident": 11920,
+          "evaluated": 38,
+          "local_disk": 0
+        }
+      },
+      "to_gpu_first": {
+        "cc": 14982,
+        "wall_seconds": 4.992,
+        "counts": {
+          "unknown": 0,
+          "accepted": 3,
+          "host_ram": 0,
+          "resident": 4553,
+          "evaluated": 7479,
+          "local_disk": 0
+        },
+        "log_tokens_reread": 5542
+      },
+      "to_gpu_next": {
+        "cc": 1750,
+        "wall_seconds": 3.587,
+        "counts": {
+          "unknown": 0,
+          "accepted": 4,
+          "host_ram": 0,
+          "resident": 11166,
+          "evaluated": 859,
+          "local_disk": 0
+        },
+        "log_tokens_reread": 0
+      }
+    }
+  },
+  "r730": {
+    "serial": {
+      "seconds": 165.98,
+      "watt_hours": 18.7582,
+      "electricity_usd": 0.0046896
+    },
+    "seven_together": {
+      "seconds": 43.0,
+      "watt_hours": 6.7315,
+      "electricity_usd": 0.0016829
+    }
+  }
+}
