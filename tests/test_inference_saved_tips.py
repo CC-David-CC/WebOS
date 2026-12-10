@@ -1,8 +1,10 @@
+import asyncio
 import unittest
+from contextlib import AsyncExitStack
 from copy import deepcopy
 from uuid import uuid4
 
-from webos_inference.tips import saved_tip
+from webos_inference.tips import queues, saved_tip
 
 
 class SavedTipTest(unittest.TestCase):
@@ -39,3 +41,35 @@ class SavedTipTest(unittest.TestCase):
         for message in ["hello", f"quoted: QCodex saved tip v1 {self.tip}\n", "QCodex saved tip v1 broken\n"]:
             self.seed["messages"][-1]["content"] = message
             self.assertIsNone(saved_tip(self.seed, self.user))
+
+
+class WorkerGroupQueues(unittest.IsolatedAsyncioTestCase):
+    async def test_independent_groups_and_waiter_cancellation(self):
+        cpu, gpu, single = "qwen4-r730-cpu", "qwen4-r730-gpu", "qwen4-llm-49-gpu"
+        groups = {cpu: {"tier": "qwen4-xslow", "deployments": list("abcd")},
+                  gpu: {"tier": "qwen4-xslow", "deployments": list("efg")},
+                  single: {"tier": "qwen4-fast", "deployments": ["h"]}}
+        slots = queues(["qwen4-xslow", "qwen4-fast"], groups)
+        self.assertIs(slots[single], slots["qwen4-fast"])
+        seed = {"model": "qwen4-xslow", "messages": [
+            {"role": "user", "content": f"QCodex saved tip v1 {uuid4()}\nInventory"}]}
+        self.assertIsNotNone(saved_tip(seed, str(uuid4()), slots))
+        order = []
+        async def wait(label):
+            async with slots[gpu]:
+                order.append(label)
+        async with AsyncExitStack() as held:
+            for _ in range(3):
+                await held.enter_async_context(slots[gpu])
+            self.assertTrue(slots[gpu].locked())
+            for _ in range(4):
+                self.assertFalse(slots[cpu].locked())
+                await held.enter_async_context(slots[cpu])
+            self.assertTrue(slots[cpu].locked())
+            waiters = [asyncio.create_task(wait(i)) for i in range(3)]
+            await asyncio.sleep(0)
+            waiters[1].cancel()
+            with self.assertRaises(asyncio.CancelledError):
+                await waiters[1]
+        await asyncio.wait_for(asyncio.gather(waiters[0], waiters[2]), timeout=1)
+        self.assertEqual(order, [0, 2])

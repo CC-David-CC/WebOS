@@ -1,4 +1,5 @@
 """Bind an explicitly saved QCodex turn to the account and tier that supplied it."""
+import asyncio
 import hashlib
 import json
 import re
@@ -7,6 +8,23 @@ import uuid
 PREFIX = "pcc-tip-v1."
 MARKER = re.compile(r"QCodex saved tip v1 ([0-9a-f-]{36})\n")
 TIERS = {"qwen4-fast", "qwen4-xfast"}
+
+
+def queues(speeds, groups):
+    result = {}
+    for speed in speeds:
+        members = {name: len(group["deployments"]) for name, group in groups.items()
+                   if group["tier"] == speed and speed.startswith("qwen4-")}
+        if not members and speed not in TIERS:
+            continue
+        for name, capacity in members.items():
+            result[name] = asyncio.Semaphore(capacity)
+        if len(members) == 1:
+            # A speed with one physical group has the same waiters under either name.
+            result[speed] = result[next(iter(members))]
+        else:
+            result[speed] = asyncio.Semaphore(sum(members.values()) or 1)
+    return result
 
 
 def is_side_conversation(messages):
@@ -18,8 +36,8 @@ def is_side_conversation(messages):
                for prev, msg in zip(messages, messages[1:]))
 
 
-def saved_tip(payload, owner):
-    if payload["model"] not in TIERS:
+def saved_tip(payload, owner, enabled_tiers=TIERS):
+    if payload["model"] not in enabled_tiers:
         return None
     messages = payload["messages"]
     for index in reversed(range(len(messages))):

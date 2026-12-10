@@ -209,7 +209,7 @@ class InferenceAPI:
                                      for slot in self.worker_groups[group]["deployments"]):
                     raise ValueError(f"Missing worker meter for {model}")
         self.pending = set()
-        self.tip_locks = {tier: asyncio.Lock() for tier in tips.TIERS}
+        self.tip_locks = tips.queues(self.speeds, self.worker_groups)
         self.tip_waiters = {}
 
     @classmethod
@@ -340,7 +340,7 @@ class InferenceAPI:
             raise invalid("That cache key namespace is reserved.")
         group = self.worker_groups.get(upstream["model"])
         tip_payload = {**upstream, "model": group["tier"]} if group else upstream
-        tip = await asyncio.to_thread(tips.saved_tip, tip_payload, key["owner"])
+        tip = await asyncio.to_thread(tips.saved_tip, tip_payload, key["owner"], self.tip_locks)
         if tip:
             upstream["prompt_cache_key"] = tip[1]
         order = None
@@ -423,11 +423,10 @@ class InferenceAPI:
         waiter = None
         try:
             side = tips.is_side_conversation(payload["messages"])
-            speed = self.worker_groups.get(tier, {}).get("tier", tier)
-            if "tip_id" in row or (side and speed in self.tip_locks):
+            if "tip_id" in row or (side and tier in self.tip_locks):
                 waiter = {"owner": row["owner"], "tip": row.get("tip_id"), "tier": tier, "state": "waiting"}
                 self.tip_waiters[row["id"]] = waiter
-                queue = self.tip_locks[speed]
+                queue = self.tip_locks[tier]
                 await queue.acquire()
                 lock = queue
             reply, served = await self.upstream(payload, pinned=waiter is not None or side)
@@ -537,7 +536,7 @@ class InferenceAPI:
                 continue
             if has_images and upstream_model not in VISION_MODELS:
                 continue
-            if not pinned and upstream_model in self.tip_locks and self.tip_locks[upstream_model].locked():
+            if not pinned and alias in self.tip_locks and self.tip_locks[alias].locked():
                 continue
             body = {**payload, "model": upstream_model}
             if group:
