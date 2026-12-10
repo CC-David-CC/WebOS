@@ -1,13 +1,26 @@
 -- A read-only aggregate of the running flat-rate public inference product.
 -- A reversal after posting does not erase the original operation.
 BEGIN TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY;
-WITH requests AS (
+WITH postings AS (
+    SELECT o.*,
+           (SELECT count(*) = 1 AND count(*) FILTER (
+                       WHERE w.subject = o.subject AND m.destination = 'treasury' AND m.amount = 1) = 1
+              FROM webos_ledger.movements m LEFT JOIN webos_ledger.wallet w ON w.id = m.source
+             WHERE m.operation = o.seq) AS money_moved
+      FROM webos_ledger.operations o WHERE o.status = 'posted' AND o.reference LIKE 'gpu:%'
+), requests AS (
     SELECT r.started_at, r.status, r.cc, r.owner,
-           count(o.seq) FILTER (WHERE o.status = 'posted') AS posted,
-           count(o.seq) FILTER (WHERE o.status = 'posted' AND o.subject = r.owner
-                                  AND o.amount = 1 AND o.transfer_fee = 0) AS matching
+           count(o.seq) AS posted,
+           count(o.seq) FILTER (WHERE NOT o.money_moved) AS bad_movement,
+           count(o.seq) FILTER (WHERE o.money_moved AND o.subject = r.owner
+                                  AND o.amount = 1 AND o.transfer_fee = 0) AS current_owner,
+           count(o.seq) FILTER (WHERE o.money_moved AND r.owner IS NULL AND r.messages IS NULL
+                                  AND r.response IS NULL AND r.key_id IS NULL
+                                  AND o.amount = 1 AND o.transfer_fee = 0
+                                  AND EXISTS (SELECT FROM webos_management.retirement_complete c
+                                              WHERE c.subject = o.subject)) AS retired_owner
     FROM webos_inference.request r
-    LEFT JOIN webos_ledger.operations o ON o.reference = 'gpu:' || r.id::text
+    LEFT JOIN postings o ON o.reference = 'gpu:' || r.id::text
     GROUP BY r.id
 ), windows(label, earliest) AS (
     VALUES ('all', '-infinity'::timestamptz), ('last_24h', now() - interval '24 hours')
@@ -16,7 +29,12 @@ SELECT json_build_object(
     'window', w.label, 'checked_at', now(),
     'completed', count(*) FILTER (WHERE status = 'completed'),
     'completed_with_one_matching_charge', count(*) FILTER (WHERE status = 'completed'
-                                      AND cc = 1 AND posted = 1 AND matching = 1),
+                                      AND cc = 1 AND posted = 1 AND current_owner + retired_owner = 1),
+    'matched_current_owner', count(*) FILTER (WHERE status = 'completed'
+                                      AND cc = 1 AND posted = 1 AND current_owner = 1),
+    'matched_retired_by_reference', count(*) FILTER (WHERE status = 'completed'
+                                      AND cc = 1 AND posted = 1 AND retired_owner = 1),
+    'requests_with_incorrect_movement', count(*) FILTER (WHERE bad_movement > 0),
     'duplicate_postings', count(*) FILTER (WHERE posted > 1),
     'cancelled', count(*) FILTER (WHERE status = 'cancelled'),
     'tier_busy', count(*) FILTER (WHERE status = 'tier_busy'),

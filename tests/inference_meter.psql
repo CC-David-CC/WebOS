@@ -13,7 +13,10 @@ DECLARE
     req uuid; h bytea := decode(repeat('ab',32),'hex'); rec record; price integer; hold integer;
     boundary integer; budget_ref text; denied uuid;
 BEGIN
-    IF baseline < 8000 THEN RAISE EXCEPTION 'Test actor needs 5000 available CC'; END IF;
+    IF baseline < 8000 THEN RAISE EXCEPTION 'Test actor needs 8000 available CC'; END IF;
+    IF EXISTS (SELECT FROM webos_ledger.wallets WHERE subject=a AND held>0) THEN
+        RAISE EXCEPTION 'Use a synthetic actor with no existing holds';
+    END IF;
     FOR rec IN SELECT * FROM (VALUES
        ('cancelled', NULL::text, 0,0,0,0,0, 0),
        ('cancelled', fast, 0,0,0,123,62, 495),
@@ -33,6 +36,19 @@ BEGIN
         IF hold <> webos_inference.reserve_meter(req,ver,cases,rec.resident+rec.ram+rec.disk+rec.fresh+2,
                                               greatest(1,rec.generated+2))
            OR webos_ledger.compute_available(a)::bigint <> baseline-hold THEN RAISE EXCEPTION 'hold mismatch'; END IF;
+        -- A queued request already owns its wallet reservation.
+        IF rec.outcome='cancelled' AND rec.worker IS NULL THEN
+            BEGIN
+                PERFORM webos_ledger.close_unfunded_account(a);
+                RAISE EXCEPTION 'Retired a wallet with active inference work' USING ERRCODE='ZX001';
+            EXCEPTION WHEN SQLSTATE 'P4805' THEN NULL;
+            END;
+            IF EXISTS (SELECT FROM webos_ledger.operations WHERE reference='retire:'||a)
+               OR EXISTS (SELECT FROM webos_ledger.retired WHERE subject=a)
+               OR webos_ledger.compute_available(a)::bigint <> baseline-hold THEN
+                RAISE EXCEPTION 'Retirement changed the held wallet';
+            END IF;
+        END IF;
         IF rec.outcome='completed' THEN UPDATE webos_inference.request SET status='generated' WHERE id=req; END IF;
         price := webos_inference.settle_meter(req,rec.outcome,rec.worker,
           CASE WHEN rec.worker IS NOT NULL THEN h END,rec.resident,rec.ram,rec.disk,rec.fresh,rec.generated);
