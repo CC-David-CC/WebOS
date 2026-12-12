@@ -185,6 +185,8 @@ class InferenceAPI:
         self.worker_groups = worker_groups
         members = set()
         for name, group in self.worker_groups.items():
+            if type(group.get("maintenance", False)) is not bool:
+                raise ValueError(f"Invalid maintenance flag for {name}")
             ids = group["deployments"]
             if (not GROUP_ID.fullmatch(name) or len(name) > 80
                     or not isinstance(ids, list) or not ids or any(not isinstance(i, str) or not i for i in ids)
@@ -255,13 +257,19 @@ class InferenceAPI:
         token = headers[0][7:] if len(headers) == 1 and headers[0][:7].lower() == "bearer " else ""
         return await asyncio.to_thread(self.store.authenticate, token)
 
+    def require_enabled(self, name):
+        if self.worker_groups[name].get("maintenance"):
+            raise InferenceError(503, "worker_maintenance", "This worker group is offline for maintenance.")
+
     @api_error
     async def models(self, request):
         await self.key(request)
         entries = []
         for name, group in self.worker_groups.items():
+            paused = group.get("maintenance", False)
             entries.append({"id": name, "object": "model", "created": 0, "owned_by": "webos",
-                            "webos": {"kind": "worker_group", "slots": len(group["deployments"])}})
+                            "webos": {"kind": "worker_group", "slots": 0 if paused else len(group["deployments"]),
+                                      "maintenance": paused}})
         return web.json_response({"object": "list", "data": entries}, headers={"Cache-Control": "no-store"})
 
     @api_error
@@ -275,7 +283,8 @@ class InferenceAPI:
         host = row["worker_group"].rsplit("-", 1)[0]
         for processor in ("cpu", "gpu"):
             target = f"{host}-{processor}"
-            row[processor] = target if target in self.worker_groups else None
+            group = self.worker_groups.get(target)
+            row[processor] = target if group and not group.get("maintenance") else None
         return web.json_response(row, headers={"Cache-Control": "no-store"})
 
     @api_error
@@ -310,6 +319,7 @@ class InferenceAPI:
             body = json.loads(raw.decode("utf-8"))
             del raw
             upstream, include_usage = await asyncio.to_thread(normalize, body, self.worker_groups)
+            self.require_enabled(upstream["model"])
             fingerprint = hashlib.sha256(json.dumps(body, sort_keys=True, ensure_ascii=False, allow_nan=False).encode()).digest()
             del body
         except (ValueError, RecursionError):
@@ -516,6 +526,7 @@ class InferenceAPI:
         group = self.worker_groups.get(requested)
         if not group:
             raise InferenceError(404, "model_not_found", "Unknown model. Use GET /v1/models.")
+        self.require_enabled(requested)
         if not pinned and self.tip_locks[requested].locked():
             raise InferenceError(429, "tier_busy", "The selected host and processor group is busy.")
         body = {**payload, "metadata": {"tags": ["&" + requested]}}
