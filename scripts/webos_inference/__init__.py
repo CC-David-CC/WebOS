@@ -13,7 +13,7 @@ from aiohttp import ClientError, ClientSession, ClientTimeout, DummyCookieJar, w
 
 from .chat_tools import collect_calls, invalid, message_length, normalize_messages, tool_call_ids, tool_options
 from .store import InferenceError, Store, unavailable
-from . import cache, meter_listener, metering, placement, tips
+from . import cache, continuations, meter_listener, metering, placement, tips
 
 
 BODY_BYTES = 128 * 1024 * 1024
@@ -207,14 +207,17 @@ class InferenceAPI:
                     raise ValueError(f"Missing worker meter for {model}")
         self.cache_ports = {}
         for group in worker_groups.values():
-            if "cache_port" in group:
-                port = group["cache_port"]
-                if type(port) is not int or not 1 <= port <= 65535 or len(group["deployments"]) != 1:
-                    raise ValueError("Invalid cache control port")
-                slot = group["deployments"][0]
-                if not meter or slot not in meter.slots:
-                    raise ValueError("A cache worker requires metering")
-                self.cache_ports[slot] = port
+            if "cache_port" in group or "cache_ports" in group:
+                ports = [group["cache_port"]] if "cache_port" in group else group["cache_ports"]
+                if not isinstance(ports, list) or len(ports) != len(group["deployments"]):
+                    raise ValueError("Invalid cache control ports")
+                for slot, port in zip(group["deployments"], ports):
+                    if type(port) is not int or not 1 <= port <= 65535 or port in self.cache_ports.values():
+                        raise ValueError("Invalid cache control port")
+                    if not meter or slot not in meter.slots:
+                        raise ValueError("A cache worker requires metering")
+                    self.cache_ports[slot] = port
+        continuations.configure(self)
         if meter:
             meter.cache_slots = frozenset(self.cache_ports)
         self.pending = set()
@@ -282,6 +285,9 @@ class InferenceAPI:
             entries.append({"id": name, "object": "model", "created": 0, "owned_by": "webos",
                             "webos": {"kind": "worker_group", "slots": 0 if paused else len(group["deployments"]),
                                       "maintenance": paused}})
+            if "cpu_ports" in group:
+                entries[-1]["webos"].update(continuation_only=True, max_output_tokens=128,
+                                            source=name[:-3] + "gpu", decoding="greedy", thinking=False)
         return web.json_response({"object": "list", "data": entries}, headers={"Cache-Control": "no-store"})
 
     @api_error
@@ -368,10 +374,12 @@ class InferenceAPI:
         if fork_parent and (not thread or not turn or fork_parent == thread):
             raise invalid("A QCodex fork requires its parent, a distinct child thread and the child's turn.")
         messages = upstream["messages"]
-        if str(upstream.get("prompt_cache_key", "")).startswith((tips.PREFIX,"pcc-meter-v1.",metering.PREFIX)):
+        if str(upstream.get("prompt_cache_key", "")).startswith((tips.PREFIX,"pcc-meter-v1.",metering.PREFIX,"pcc-read-v1.")):
             raise invalid("That cache key namespace is reserved.")
         tip = await asyncio.to_thread(tips.saved_tip, upstream, key["owner"], self.tip_locks, fork_parent=fork_parent, thread=thread)
-        if tip:
+        if "cpu_ports" in self.worker_groups[upstream["model"]]:
+            await continuations.prepare(self, key["owner"], thread, fork_parent, tip, upstream)
+        elif tip:
             upstream["prompt_cache_key"] = tip[1]
         order = None
         if upstream["model"] in self.metered_models:
@@ -463,7 +471,8 @@ class InferenceAPI:
             if waiter is not None:
                 waiter["state"] = "generating"
             async with reply:
-                worker = reply.headers.get("x-litellm-model-id")
+                header = "x-pcc-slot" if "cpu_ports" in self.worker_groups[tier] else "x-litellm-model-id"
+                worker = reply.headers.get(header)
                 group = self.group_by_deployment.get(worker)
                 if group:
                     await asyncio.to_thread(placement.record, self.store, row, group, worker,
@@ -567,6 +576,9 @@ class InferenceAPI:
             timeout = {}
             if requested.endswith("-cpu") or requested == "qwen4-r730-gpu":
                 timeout["timeout"] = ClientTimeout(total=900, connect=5, sock_read=895)
+            if "cpu_ports" in group:
+                response = await continuations.dispatch(self, group, payload, timeout)
+                break
             response = await self.client.post(
                 self.url, json=body,
                 headers={"Authorization": "Bearer " + self.credential}, allow_redirects=False, **timeout,
@@ -576,7 +588,8 @@ class InferenceAPI:
             response.close()
             await asyncio.sleep(1)
         if response.status == 200:
-            if response.headers.get("x-litellm-model-id") not in group["deployments"]:
+            header = "x-pcc-slot" if "cpu_ports" in group else "x-litellm-model-id"
+            if response.headers.get(header) not in group["deployments"]:
                 response.close()
                 raise backend_error()
             return response, requested
