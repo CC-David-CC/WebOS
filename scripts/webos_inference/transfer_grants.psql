@@ -1,0 +1,8 @@
+-- The same dedicated API role used by meter_grants.psql.
+\set ON_ERROR_STOP on
+BEGIN;
+GRANT EXECUTE ON FUNCTION webos_inference.hold_move(uuid,uuid,text,text,text,bytea,bigint,bigint),
+  webos_inference.finish_move(uuid,text,text,bytea,bigint,boolean) TO :"role";
+GRANT SELECT ON webos_inference.checkpoint_move TO :"role";
+GRANT SELECT, INSERT, UPDATE(version,retired) ON webos_inference.checkpoint_route TO :"role";
+COMMIT;

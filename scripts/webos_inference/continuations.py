@@ -7,7 +7,7 @@ import re
 
 from aiohttp import ClientError, ClientTimeout
 
-from . import cache, metering
+from . import cache, metering, transfers
 from .store import InferenceError
 from .placement import uuid_value
 
@@ -38,7 +38,7 @@ BRANCH_LIMIT = 1280 - 128 - 1  # Leave space for a question and its output budge
 PREPARE = re.compile(r"prepare ([0-9a-f]{64}) ([1-9][0-9]{0,6})")
 
 
-def branch_source(store, owner, parent, turn, model):
+def branch_source(store, owner, parent, turn, model, allow_copies=False):
     """For an explicit CPU follow-up, find one unambiguous GPU root for this account."""
     with store.transaction() as db:
         prior = db.execute("""
@@ -53,6 +53,13 @@ def branch_source(store, owner, parent, turn, model):
             WHERE owner=%s AND codex_turn=%s AND worker_group=%s AND status='completed'
               AND codex_thread IS NOT NULL LIMIT 2
         """, (owner, turn, model[:-3] + "gpu")).fetchall()
+        if allow_copies and not roots:
+            roots = db.execute("""
+                SELECT DISTINCT r.thread AS codex_thread FROM checkpoint_route r
+                  JOIN checkpoint_move m USING(job)
+                WHERE m.owner=%s AND r.turn=%s AND m.target_host=%s
+                  AND m.status='posted' AND NOT r.retired LIMIT 2
+            """, (owner,turn,model)).fetchall()
         if len(roots) != 1:
             raise InferenceError(409, "branch_parent", "No unique GPU source for this CPU branch.")
         return roots[0]["codex_thread"]
@@ -82,8 +89,9 @@ async def terminal_branch(api, owner, parent, payload, tip):
                     or any(m["role"] == "assistant" for m in messages[i+1:])):
                 raise InferenceError(400, "invalid_preparation", "Expected a quoted branch preparation.")
         else:
-            parent = await asyncio.to_thread(branch_source, api.store, owner, parent, uuid_value(turn), payload["model"])
-        current, slot, version = await quote(api, owner, parent)
+            parent = await asyncio.to_thread(branch_source, api.store, owner, parent, uuid_value(turn),
+                                             payload["model"], payload["model"] in api.transfer_profiles)
+        current, slot, version = await quote(api, owner, parent, target=payload["model"])
         if turn != current["turn"] or payload["model"] != current["model"]:
             raise InferenceError(409, "stale_branch", "The selected GPU turn or CPU group changed.")
         plan = dict(tokens=current["saved_tokens"], version=version, side=i-1)
@@ -125,6 +133,11 @@ async def prepare(api, owner, thread, fork_parent, tip, payload):
         parent, kind = tip[0], "named"
     if tip and tip[1].startswith("pcc-tip-v1.save."):
         raise InferenceError(409, "gpu_save_required", "Use the GPU to save a named tip.")
+    if kind == "automatic" and payload["model"] in getattr(api, "transfer_profiles", {}):
+        root = await asyncio.to_thread(latest, api.store, owner, parent, api.meter.tariff)
+        if root and root["worker_group"].endswith("-gpu") and root["cpu"] != payload["model"]:
+            replica = await transfers.remote(api, owner, parent, payload["model"], root)
+            return bind_payload(api, owner, parent, transfers.identity(replica), kind, payload)
     slots = source["deployments"]
     rows = await asyncio.gather(*(cache.contact(api, owner, parent, slot) for slot in slots))
     candidates = [(row[kind]["tokens"], slot) for slot, row in zip(slots, rows)
@@ -132,6 +145,10 @@ async def prepare(api, owner, thread, fork_parent, tip, payload):
     if not candidates:
         raise InferenceError(409, "checkpoint_missing", "No matching local GPU save. Continue on the GPU first.")
     _, slot = max(candidates)
+    bind_payload(api, owner, parent, slot, kind, payload)
+
+
+def bind_payload(api, owner, parent, slot, kind, payload):
     scope = api.meter.cache_scope(owner, parent, slot)
     payload.pop("prompt_cache_key", None)
     payload["max_tokens"] = min(128, payload.get("max_tokens", 128))
@@ -173,12 +190,15 @@ async def ram_status(api, owner, thread, copies):
     group = api.worker_groups.get(row["cpu"], {})
     if "cpu_ports" not in group or group.get("maintenance"):
         return None
-    slots = group["deployments"]
-    scope = api.meter.cache_scope(owner, thread, row["slot"])
-    copy = copies[row["slot"]]
+    return await reader_status(api, owner, thread, row["slot"], row["cpu"], row["turn_id"], copies[row["slot"]])
+
+
+async def reader_status(api, owner, thread, slot, cpu, turn, copy):
+    slots = api.worker_groups[cpu]["deployments"]
+    scope = api.meter.cache_scope(owner, thread, slot)
     replies = await asyncio.gather(*(inspect_reader(api, s, scope, copy["version"]) for s in slots))
     checked = [r for r in replies if r and r["parent"] in (0, copy["tokens"])]
-    return dict(worker=row["cpu"], turn=row["turn_id"], checked=len(checked), total=len(slots),
+    return dict(worker=cpu, turn=turn, checked=len(checked), total=len(slots),
                 **{k:max((r[k] for r in checked), default=0) for k in ("parent", "btw", "branch")})
 
 
@@ -255,17 +275,25 @@ def preparation_cost(row, tokens, new=790):
                 hold_cc=cost(row["fresh"], row["accepted"] + row["output_premium"]))
 
 
-async def quote(api, owner, parent):
+async def quote(api, owner, parent, target=None):
     row = await asyncio.to_thread(latest, api.store, owner, parent, api.meter.tariff)
     if (not row or not row["turn_id"] or row["slot"] not in api.cache_ports
             or not row["worker_group"].endswith("-gpu") or not row["cpu"]
             or "cpu_ports" not in api.worker_groups.get(row["cpu"], {})):
         raise InferenceError(409, "no_cpu_parent", "Select a completed GPU turn with a local CPU reader.")
-    api.require_enabled(row["cpu"])
-    data = await cache.contact(api, owner, parent, row["slot"])
-    if not data or not data.get("automatic"):
-        raise InferenceError(409, "checkpoint_missing", "No current automatic GPU save is available.")
-    copy = data["automatic"]
+    if target and target != row["cpu"]:
+        replica = await transfers.remote(api, owner, parent, target, row)
+        rates = await asyncio.to_thread(transfers.prices, api.store, api.meter.tariff, target)
+        if not rates:
+            raise transfers.conflict()
+        row = dict(row, **rates, slot=transfers.identity(replica))
+        copy = dict(tokens=replica["tokens"], version=replica["version"])
+    else:
+        api.require_enabled(row["cpu"])
+        data = await cache.contact(api, owner, parent, row["slot"])
+        if not data or not data.get("automatic"):
+            raise InferenceError(409, "checkpoint_missing", "No current automatic GPU save is available.")
+        copy = data["automatic"]
     prices = preparation_cost(row, copy["tokens"])
     fields = [owner, str(parent), row["turn_id"], row["slot"], copy["version"], api.meter.tariff, prices]
     public = dict(thread=str(parent), action="quote-cpu", model=row["cpu"], turn=row["turn_id"],
@@ -287,7 +315,7 @@ async def prepare_terminal(api, owner, parent, payload, order):
             or payload.get("max_tokens") != 1 or payload.get("prompt_cache_key")
             or payload["messages"] != [{"role":"user", "content":"Prepare Qcodex CPU side instructions."}]):
         raise InferenceError(400, "invalid_preparation", "Expected a quoted, bounded CPU preparation.")
-    current, slot, version = await quote(api, owner, parent)
+    current, slot, version = await quote(api, owner, parent, target=payload["model"])
     if (order["quote"] != current["quote"] or payload["model"] != current["model"]
             or order["turn"] != current["turn"]):
         raise InferenceError(409, "stale_preparation", "The GPU save or quote changed. Check again.")

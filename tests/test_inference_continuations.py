@@ -185,7 +185,7 @@ class ContinuationTest(unittest.IsolatedAsyncioTestCase):
                 with patch.dict(q, {field:value}), self.assertRaises(InferenceError):
                     await self.prepare(self.thread)
             await self.prepare(self.thread)
-            lookup.assert_awaited_with(self.api, "owner", self.parent)
+            lookup.assert_awaited_with(self.api, "owner", self.parent, target=CPU)
         key = self.body.pop("prompt_cache_key")
         scope = self.api.meter.cache_scope("owner", self.parent, "g1")
         self.assertEqual(key, f"pcc-read-v1.{scope}.automatic.{hashlib.sha256(metering.encode(self.body)).hexdigest()}")

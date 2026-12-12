@@ -13,7 +13,7 @@ from aiohttp import ClientError, ClientSession, ClientTimeout, DummyCookieJar, w
 
 from .chat_tools import collect_calls, invalid, message_length, normalize_messages, tool_call_ids, tool_options
 from .store import InferenceError, Store, unavailable
-from . import cache, continuations, meter_listener, metering, placement, tips
+from . import cache, continuations, meter_listener, metering, placement, tips, transfers
 
 
 BODY_BYTES = 128 * 1024 * 1024
@@ -218,6 +218,7 @@ class InferenceAPI:
                         raise ValueError("A cache worker requires metering")
                     self.cache_ports[slot] = port
         continuations.configure(self)
+        transfers.configure(self)
         if meter:
             meter.cache_slots = frozenset(self.cache_ports)
         self.pending = set()
@@ -264,6 +265,7 @@ class InferenceAPI:
             await asyncio.sleep(15)
             try:
                 await asyncio.to_thread(self.store.recover)
+                await transfers.recover(self)
             except InferenceError:
                 continue
 
@@ -315,14 +317,24 @@ class InferenceAPI:
             data = await request.json()
         except (ValueError, UnicodeError, RecursionError):
             raise invalid("Invalid cache request.") from None
-        if not isinstance(data, dict) or data.keys() - {"thread", "action", "confirm"}:
+        if isinstance(data, dict) and data.get("action") in ("copy", "quote-copy", "copy-status"):
+            thread = placement.uuid_value(data.get("thread"))
+            if not thread:
+                raise invalid("Provide the source thread.")
+            row = await transfers.command(self, key, thread, data)
+            return web.json_response(row, headers={"Cache-Control": "no-store"})
+        if not isinstance(data, dict) or data.keys() - {"thread", "action", "confirm", "target"}:
             raise invalid("Unknown cache request field.")
         thread = placement.uuid_value(data.get("thread"))
         if not thread or not isinstance(data.get("confirm", ""), str):
             raise invalid("Provide the thread ID and a valid cache operation.")
         if data.get("action") == "quote-cpu":
-            row, _, _ = await continuations.quote(self, key["owner"], thread)
+            if "target" in data:
+                transfers.group(self, data["target"])
+            row, _, _ = await continuations.quote(self, key["owner"], thread, target=data.get("target"))
             return web.json_response(row, headers={"Cache-Control": "no-store"})
+        if "target" in data:
+            raise invalid("A destination requires a CPU quote.")
         row = await cache.manage(self, key["owner"], thread, data.get("action"), data.get("confirm", ""))
         return web.json_response(row, headers={"Cache-Control": "no-store"})
 

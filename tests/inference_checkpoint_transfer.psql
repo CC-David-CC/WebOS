@@ -1,0 +1,61 @@
+-- Run only against the disposable fixture database.
+\set ON_ERROR_STOP on
+BEGIN;
+DO $$
+DECLARE
+    k uuid := gen_random_uuid();
+    job uuid := gen_random_uuid();
+    h bytea := decode(repeat('ab',32),'hex');
+    x text;
+BEGIN
+    ASSERT current_database()='checkpoint_fixture';
+    INSERT INTO webos_identity.account(subject,disabled) VALUES ('tester',false);
+    INSERT INTO webos_inference.api_key(id,owner,label,verifier) VALUES(k,'tester','test',h);
+    INSERT INTO webos_ledger.wallet VALUES ('move-wallet','tester','regular');
+    INSERT INTO webos_ledger.movements VALUES (NULL,NULL,'move-wallet',6000);
+    ASSERT webos_inference.lan_cc_v1(0)=0;
+    ASSERT webos_inference.lan_cc_v1(1048576)=1;
+    ASSERT webos_inference.lan_cc_v1(1048577)=2;
+    ASSERT webos_inference.lan_cc_v1(5829874588)=5560;
+    ASSERT webos_inference.lan_cc_v1(93552660)=90;
+    ASSERT webos_inference.lan_cc_v1(-1) IS NULL;
+    BEGIN
+        PERFORM webos_inference.hold_move(job,k,'tester','A','A',h,100,1);
+        RAISE EXCEPTION 'local movement billed';
+    EXCEPTION WHEN check_violation THEN NULL; END;
+    BEGIN
+        PERFORM webos_inference.hold_move(job,k,'tester','A','B',h,100,2);
+        ASSERT false;
+    EXCEPTION WHEN raise_exception THEN ASSERT SQLERRM='Invalid or changed transfer price'; END;
+    BEGIN
+        PERFORM webos_inference.hold_move(job,k,'other','A','B',h,100,1);
+        ASSERT false;
+    EXCEPTION WHEN raise_exception THEN ASSERT SQLERRM='Invalid transfer owner'; END;
+    BEGIN
+        PERFORM webos_inference.hold_move(job,k,'tester','A','B',h,7340032000,7000);
+        ASSERT false;
+    EXCEPTION WHEN SQLSTATE 'P4803' THEN NULL; END;
+    ASSERT NOT EXISTS(SELECT FROM webos_inference.checkpoint_move);
+    x:=webos_inference.hold_move(job,k,'tester','A','D',h,5829874588,5560);
+    ASSERT x='start';
+    ASSERT webos_inference.hold_move(job,k,'tester','A','D',h,5829874588,5560)='held';
+    BEGIN
+        PERFORM webos_inference.hold_move(job,k,'tester','A','B',h,5829874588,5560);
+        ASSERT false;
+    EXCEPTION WHEN raise_exception THEN ASSERT SQLERRM='Conflicting transfer retry'; END;
+    BEGIN
+        PERFORM webos_inference.finish_move(job,'tester','D',h,8,true);
+        ASSERT false;
+    EXCEPTION WHEN raise_exception THEN ASSERT SQLERRM='Transfer proof mismatch'; END;
+    ASSERT NOT EXISTS(SELECT FROM webos_ledger.movements WHERE operation IS NOT NULL);
+    ASSERT webos_inference.finish_move(job,'tester','D',h,5829874588,true)='posted';
+    ASSERT webos_inference.finish_move(job,'tester','D',h,5829874588,true)='posted';
+    ASSERT webos_inference.hold_move(job,k,'tester','A','D',h,5829874588,5560)='posted';
+    job:=gen_random_uuid();
+    ASSERT webos_inference.hold_move(job,k,'tester','A','B',h,93552660,90)='start';
+    ASSERT webos_inference.finish_move(job,'tester','B',NULL,12,false)='released';
+    ASSERT webos_inference.finish_move(job,'tester','B',NULL,12,false)='released';
+    ASSERT (SELECT count(*)=1 AND sum(amount)=5560 FROM webos_ledger.movements WHERE operation IS NOT NULL);
+    ASSERT NOT EXISTS(SELECT FROM webos_ledger.operations WHERE status='held');
+END $$;
+ROLLBACK;

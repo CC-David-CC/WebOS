@@ -74,6 +74,9 @@ async def manage(api, owner, thread, action, confirm):
                                cold_input_cc=(tokens * row["rate"] + 999) // 1000 if tokens else None))
             if kind == "automatic":
                 targets[slot] = entry["version"]
+    from . import continuations, transfers
+    imported, copying = await transfers.inventory(api, owner, thread, copies, missing, targets)
+    busy = busy or copying
     answer = dict(thread=str(thread), action=action, copies=copies, unsupported=unsupported,
                   unavailable=missing, busy=busy, storage_cc_per_day=0, charged_cc=0,
                   checked=[r["worker_group"] for slot, r in managed.items() if r["worker_group"] not in missing])
@@ -83,6 +86,12 @@ async def manage(api, owner, thread, action, confirm):
         ram = await ram_status(api, owner, thread, automatic)
         if ram is not None:
             answer["cpu_ram"] = ram
+    if action == "status" and imported and not busy:
+        answer["replica_ram"] = []
+        for slot, row in imported.items():
+            data = await continuations.reader_status(api, owner, thread, slot, row["target_host"],
+                str(row["turn"]), dict(tokens=row["tokens"], version=row["version"]))
+            answer["replica_ram"].append(data)
     minute = int(time.time()) // 60
 
     def code(when):
@@ -94,8 +103,15 @@ async def manage(api, owner, thread, action, confirm):
     if action == "clear":
         if not ready or not any(hmac.compare_digest(confirm, code(m)) for m in (minute, minute - 1)):
             raise InferenceError(409, "cache_changed", "Run /cache clear again to refresh the preview.")
-        removed = await asyncio.gather(*(contact(api, owner, thread, slot, version)
-                                         for slot, version in targets.items()))
+        async def remove(slot, version):
+            if slot not in imported:
+                return await contact(api, owner, thread, slot, version)
+            try:
+                result = await transfers.present(api, imported[slot], remove=True)
+                return result if result.get("removed") else None
+            except InferenceError:
+                return None
+        removed = await asyncio.gather(*(remove(slot, version) for slot, version in targets.items()))
         answer["removed_bytes"] = sum(item["removed"] for item in removed if item)
         answer["incomplete"] = any(item is None for item in removed)
         answer["copies"] = [c for c in copies if c["kind"] == "named"]
