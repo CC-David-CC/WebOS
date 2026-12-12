@@ -13,7 +13,7 @@ from aiohttp import ClientError, ClientSession, ClientTimeout, DummyCookieJar, w
 
 from .chat_tools import collect_calls, invalid, message_length, normalize_messages, tool_call_ids, tool_options
 from .store import InferenceError, Store, unavailable
-from . import meter_listener, metering, placement, tips
+from . import checkpoints, meter_listener, metering, placement, tips
 
 
 BODY_BYTES = 128 * 1024 * 1024
@@ -187,6 +187,8 @@ class InferenceAPI:
         for name, group in self.worker_groups.items():
             if type(group.get("maintenance", False)) is not bool:
                 raise ValueError(f"Invalid maintenance flag for {name}")
+            if type(group.get("checkpoints", False)) is not bool:
+                raise ValueError(f"Invalid checkpoint flag for {name}")
             ids = group["deployments"]
             if (not GROUP_ID.fullmatch(name) or len(name) > 80
                     or not isinstance(ids, list) or not ids or any(not isinstance(i, str) or not i for i in ids)
@@ -198,6 +200,8 @@ class InferenceAPI:
         self.meter = meter
         self.metered_models = frozenset(metered_models)
         self.meter_port = meter_port
+        if any(g.get("checkpoints") and name not in self.metered_models for name, g in worker_groups.items()):
+            raise ValueError("Checkpoint groups require signed metering")
         if self.metered_models:
             if not meter or not self.metered_models.issubset(self.worker_groups):
                 raise ValueError("Unknown metered model")
@@ -310,6 +314,7 @@ class InferenceAPI:
         too_large = InferenceError(413, "request_too_large", f"The JSON body exceeds {BODY_BYTES // (1024 * 1024)} MiB.")
         if request.content_length is not None and request.content_length > BODY_BYTES:
             raise too_large
+        action = checkpoints.action_for(request.headers)
         raw = bytearray()
         async for part in request.content.iter_chunked(65536):
             if len(raw) + len(part) > BODY_BYTES:
@@ -320,6 +325,10 @@ class InferenceAPI:
             del raw
             upstream, include_usage = await asyncio.to_thread(normalize, body, self.worker_groups)
             self.require_enabled(upstream["model"])
+            if action:
+                if not self.worker_groups[upstream["model"]].get("checkpoints"):
+                    raise invalid("Checkpoint operations are unavailable on this group.")
+                body = ["pcc-session-v1", action, body]
             fingerprint = hashlib.sha256(json.dumps(body, sort_keys=True, ensure_ascii=False, allow_nan=False).encode()).digest()
             del body
         except (ValueError, RecursionError):
@@ -338,14 +347,19 @@ class InferenceAPI:
         if fork_parent and (not thread or not turn or fork_parent == thread):
             raise invalid("A QCodex fork requires its parent, a distinct child thread and the child's turn.")
         messages = upstream["messages"]
-        if str(upstream.get("prompt_cache_key", "")).startswith((tips.PREFIX,"pcc-meter-v1.",metering.PREFIX)):
+        if str(upstream.get("prompt_cache_key", "")).startswith((tips.PREFIX,"pcc-meter-v1.",metering.PREFIX,"pcc-fork-v1.",checkpoints.PREFIX)):
             raise invalid("That cache key namespace is reserved.")
         tip = await asyncio.to_thread(tips.saved_tip, upstream, key["owner"], self.tip_locks, fork_parent=fork_parent)
+        if action and tip:
+            raise invalid("Use either a named tip or a checkpoint operation.")
         if tip:
             upstream["prompt_cache_key"] = tip[1]
         order = None
         if upstream["model"] in self.metered_models:
             outputs = upstream.setdefault("max_tokens", MAX_OUTPUT)
+            if action:
+                upstream["prompt_cache_key"] = await asyncio.to_thread(
+                    checkpoints.scope, self.meter.dispatch_key, key["owner"], action, upstream)
             eligible = [upstream["model"]]
             order = (self.meter.tariff,eligible,outputs,thread,turn,goal)
         row = await asyncio.to_thread(self.store.admit, key, upstream["model"], messages,
@@ -556,6 +570,8 @@ class InferenceAPI:
             raise InferenceError(429, "tier_busy", "The selected host and processor group is busy.")
         if status == 402 and requested in self.metered_models:
             raise InferenceError(402,"insufficient_cc","Available credit does not cover the requested token limit.")
+        if status == 409 and checkpoints.PREFIX in str(payload.get("prompt_cache_key", "")):
+            raise InferenceError(409, "checkpoint_unavailable", "Matching checkpoint unavailable on this worker.")
         if status in (400, 413, 422):
             raise invalid("The model rejected the input or output limits.")
         raise backend_error()
