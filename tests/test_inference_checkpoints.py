@@ -39,3 +39,14 @@ class CheckpointTest(unittest.TestCase):
             checkpoints.action_for(h)
         with self.assertRaises(ValueError):
             InferenceAPI(None, "http://unused", "private", {self.gpu:dict(deployments=["x"],checkpoints=True)})
+
+    def test_preparation_budget(self):
+        name = "X-WebOS-Prepare-Max-CC"
+        self.assertEqual(checkpoints.budget(CIMultiDict({name:"2034"}), "prepare"), 2034)
+        for value in ("0", "01", "2400001", "3.5", "-1", "x", "١"):
+            with self.assertRaises(InferenceError):
+                checkpoints.budget(CIMultiDict({name:value}), "prepare")
+        for headers, action in [([], "prepare"), ([(name,"23"),(name,"23")], "prepare"),
+                                ([(name,"23")],"record"), ([(name,"23")],None)]:
+            with self.assertRaises(InferenceError):
+                checkpoints.budget(CIMultiDict(headers), action)

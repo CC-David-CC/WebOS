@@ -107,9 +107,11 @@ class Metering:
         return group
 
     @staticmethod
-    def order(db, request_id, tariff, groups, outputs, thread=None, turn=None, goal=None):
+    def order(db, request_id, tariff, groups, outputs, thread=None, turn=None, goal=None, prepare_cc=None):
         db.execute("INSERT INTO meter_order(request_id,tariff,max_output,codex_goal) VALUES (%s,%s,%s,%s)",
                    (request_id, tariff, outputs, goal))
+        if prepare_cc is not None:
+            db.execute("UPDATE meter_order SET prepare_cc=%s WHERE request_id=%s", (prepare_cc, request_id))
         if thread is not None:
             db.execute("UPDATE request SET codex_thread=%s,codex_turn=%s WHERE id=%s",(thread,turn,request_id))
         db.execute("INSERT INTO meter_eligible(request_id,tariff,worker_group) SELECT %s,%s,unnest(%s::text[])",

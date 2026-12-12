@@ -16,3 +16,19 @@ Only the trusted transfer coordinator may call the database functions. The migra
 2. Verify the authenticated destination receipt against the job, host, bytes and digest. Call `finish_move` with verified true to post once. A duplicate successful receipt returns the closed status.
 3. Release failed and cancelled moves with verified false. Recover held operations by reconciling the destination before retrying. A fresh operation after failure needs a new UUID.
 4. The preview and isolated SQL tests do not authorize a production rollout. A live coordinator still needs durable recovery and authenticated peer receipts.
+
+## Same-host preparation in the isolated API
+
+A worker group needs both signed metering and the explicit `checkpoints` manifest flag. Maintenance takes precedence. No live group was enrolled. Migration 009 follows 008. The ordinary reservation rule stays in effect when the order has no preparation limit.
+
+For the qualified text profile, use the existing authenticated chat completions route and a distinct stable idempotency key per operation. The lab uses non-streaming greedy requests with thinking off. The account comes from API authentication. The cache namespace is an HMAC of the owner and host. The dispatch also binds the action, normalized input, requested model and output limit. Clients cannot select an internal cache namespace. An account with a different key can reuse its own prior work. Changing hosts requires a separate transfer decision.
+
+| X-WebOS-Checkpoint | Work performed |
+|---|---|
+| `record` | GPU generates the original answer and saves its state. The isolated worker starts cold. |
+| `prepare` | GPU restores the parent and saves the instructions common to independent side questions. Use a one-token authorization limit. No answer token is generated. |
+| `continue` | CPU or GPU requires a compatible checkpoint on the chosen host. A miss returns HTTP 409. |
+
+Preparation requires a separate opt-in and the `X-WebOS-Prepare-Max-CC` header in whole CC. This cap applies to one preparation. The wallet hold cannot exceed it. WebOS signs the cap and the active tariff's conservative restore and fresh input rates. The worker uses these to require enough prefix reuse before loading the GPU. An insufficient prefix releases the hold. A cap change requires a fresh idempotency key. The meter independently enforces the spending ceiling at settlement. The original answer, preparation and each continuation have separate signed receipts and the existing per-worker tariff. There is no LAN fee.
+
+The current lab relay runs through SSH to separate GPU and CPU processes. No public router enrollment, image-state support or general sampling support is implied. The production router must preserve the signed fields, handle disconnects, keep the worker outbox across restarts and enforce compatible host-local cache access. A cold restart of the isolated GPU is required before another unrelated parent.

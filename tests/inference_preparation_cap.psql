@@ -1,0 +1,39 @@
+-- Run with the full schema and a disposable funded fixture.
+\set ON_ERROR_STOP on
+BEGIN;
+DO $$
+DECLARE
+    req uuid;
+    tariff constant text := 'qwen-groups-20261210-v1';
+    worker constant text := 'qwen4-llm-60-gpu';
+    requested integer;
+    reserved integer;
+    proof bytea := decode(repeat('cd',32),'hex');
+BEGIN
+    ASSERT current_database()='checkpoint_fixture';
+    FOREACH requested IN ARRAY ARRAY[NULL,1,2033,2034,2500]::integer[] LOOP
+        req := gen_random_uuid();
+        INSERT INTO webos_inference.request(id,owner,model,status,input_messages,input_chars)
+            VALUES(req,'synthetic',worker,'running',1,1);
+        INSERT INTO webos_inference.meter_order(request_id,tariff,max_output,prepare_cc)
+            VALUES(req,tariff,1,requested);
+        reserved := webos_inference.reserve_meter(req,tariff,ARRAY[worker],8309,1);
+        ASSERT reserved=coalesce(requested,16626);
+        ASSERT (SELECT held=reserved FROM webos_ledger.wallets WHERE subject='synthetic');
+        ASSERT reserved=webos_inference.reserve_meter(req,tariff,ARRAY[worker],8309,1);
+        UPDATE webos_inference.request SET status='generated' WHERE id=req;
+        IF requested<2034 THEN
+            BEGIN
+                PERFORM webos_inference.settle_meter(req,'completed',worker,proof,0,0,7518,791,0);
+                ASSERT false;
+            EXCEPTION WHEN raise_exception THEN ASSERT SQLERRM='Invalid metered price'; END;
+            UPDATE webos_inference.request SET status='running' WHERE id=req;
+            ASSERT webos_inference.settle_meter(req,'failed',NULL,NULL,0,0,0,0,0)=0;
+        ELSE
+            ASSERT webos_inference.settle_meter(req,'completed',worker,proof,0,0,7518,791,0)=2034;
+        END IF;
+        ASSERT (SELECT held=0 FROM webos_ledger.wallets WHERE subject='synthetic');
+    END LOOP;
+    ASSERT (SELECT count(*)=3 AND sum(amount)=6102 FROM webos_ledger.movements WHERE source IS NOT NULL);
+END $$;
+ROLLBACK;

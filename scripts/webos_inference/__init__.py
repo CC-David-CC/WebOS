@@ -315,6 +315,7 @@ class InferenceAPI:
         if request.content_length is not None and request.content_length > BODY_BYTES:
             raise too_large
         action = checkpoints.action_for(request.headers)
+        cap = checkpoints.budget(request.headers, action)
         raw = bytearray()
         async for part in request.content.iter_chunked(65536):
             if len(raw) + len(part) > BODY_BYTES:
@@ -328,7 +329,7 @@ class InferenceAPI:
             if action:
                 if not self.worker_groups[upstream["model"]].get("checkpoints"):
                     raise invalid("Checkpoint operations are unavailable on this group.")
-                body = ["pcc-session-v1", action, body]
+                body = ["pcc-session-v1", action, cap, body]
             fingerprint = hashlib.sha256(json.dumps(body, sort_keys=True, ensure_ascii=False, allow_nan=False).encode()).digest()
             del body
         except (ValueError, RecursionError):
@@ -360,8 +361,13 @@ class InferenceAPI:
             if action:
                 upstream["prompt_cache_key"] = await asyncio.to_thread(
                     checkpoints.scope, self.meter.dispatch_key, key["owner"], action, upstream)
+                if cap is not None:
+                    upstream["prompt_cache_key"] += await asyncio.to_thread(
+                        checkpoints.bound, self.store, self.meter.tariff, upstream["model"], cap)
             eligible = [upstream["model"]]
             order = (self.meter.tariff,eligible,outputs,thread,turn,goal)
+            if cap is not None:
+                order += (cap,)
         row = await asyncio.to_thread(self.store.admit, key, upstream["model"], messages,
                                       sum(message_length(m) for m in messages),
                                       retries[0] if retries else None,

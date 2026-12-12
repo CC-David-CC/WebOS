@@ -11,7 +11,8 @@ BEGIN
     ASSERT current_database()='checkpoint_fixture';
     INSERT INTO webos_identity.account(subject,disabled) VALUES ('tester',false);
     INSERT INTO webos_inference.api_key(id,owner,label,verifier) VALUES(k,'tester','test',decode(repeat('cd',32),'hex'));
-    INSERT INTO webos_ledger.wallets VALUES ('test','tester','regular',6000,0);
+    INSERT INTO webos_ledger.wallet VALUES ('move-test','tester','regular');
+    INSERT INTO webos_ledger.movements VALUES (NULL,NULL,'move-test',6000);
     ASSERT webos_inference.lan_cc_v1(0)=0;
     ASSERT webos_inference.lan_cc_v1(1048576)=1;
     ASSERT webos_inference.lan_cc_v1(1048577)=2;
@@ -46,7 +47,7 @@ BEGIN
         PERFORM webos_inference.finish_move(job,'tester','D',h,8,true);
         ASSERT false;
     EXCEPTION WHEN raise_exception THEN ASSERT SQLERRM='Transfer proof mismatch'; END;
-    ASSERT NOT EXISTS(SELECT FROM webos_ledger.movements);
+    ASSERT NOT EXISTS(SELECT FROM webos_ledger.movements WHERE source IS NOT NULL);
     ASSERT webos_inference.finish_move(job,'tester','D',h,5829874588,true)='posted';
     ASSERT webos_inference.finish_move(job,'tester','D',h,5829874588,true)='posted';
     ASSERT webos_inference.hold_move(job,k,'tester','A','D',h,5829874588,5560)='posted';
@@ -54,7 +55,7 @@ BEGIN
     ASSERT webos_inference.hold_move(job,k,'tester','A','B',h,93552660,90)='start';
     ASSERT webos_inference.finish_move(job,'tester','B',NULL,12,false)='released';
     ASSERT webos_inference.finish_move(job,'tester','B',NULL,12,false)='released';
-    ASSERT (SELECT count(*)=1 AND sum(amount)=5560 FROM webos_ledger.movements);
+    ASSERT (SELECT count(*)=1 AND sum(amount)=5560 FROM webos_ledger.movements WHERE source IS NOT NULL);
     ASSERT NOT EXISTS(SELECT FROM webos_ledger.operations WHERE status='held');
 END $$;
 ROLLBACK;

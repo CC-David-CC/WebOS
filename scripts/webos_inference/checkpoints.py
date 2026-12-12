@@ -1,5 +1,6 @@
 """Opt-in same-host PCC requests. Workers also verify the signed payload before restoring."""
 import hashlib
+import re
 from .chat_tools import invalid
 from .metering import encode, sign
 from .tips import is_side_conversation
@@ -15,6 +16,28 @@ def action_for(headers):
     if len(values) != 1 or values[0] not in {"record", "prepare", "continue"}:
         raise invalid("Choose one checkpoint operation.")
     return values[0]
+
+
+def budget(headers, action):
+    values = headers.getall("X-WebOS-Prepare-Max-CC", [])
+    if action != "prepare":
+        if values:
+            raise invalid("A preparation limit applies only to preparation.")
+        return None
+    if len(values) != 1 or not re.fullmatch("[1-9][0-9]{0,6}", values[0]) or int(values[0]) > 2400000:
+        raise invalid("Set one positive X-WebOS-Prepare-Max-CC limit.")
+    return int(values[0])
+
+
+def bound(store, tariff, group, cap):
+    with store.transaction() as db:
+        rate = db.execute("""
+            SELECT greatest(disk, ram) AS restore, fresh + input_premium AS evaluate
+            FROM token_rate WHERE tariff=%s AND worker_group=%s
+            """, (tariff, group)).fetchone()
+    if not rate or rate["restore"] >= rate["evaluate"]:
+        raise invalid("Preparation requires a compatible rate card.")
+    return f".{cap}.{rate['restore']}.{rate['evaluate']}"
 
 
 def scope(dispatch_key, owner, action, payload):
