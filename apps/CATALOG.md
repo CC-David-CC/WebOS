@@ -6,7 +6,7 @@
 
 Linux X11 (ARM64) is the active graphical Linux launcher under Programming. The slower [Linux X11](https://github.com/CC-David-CC/linux-x11) launcher is deprecated and disabled on ksu.codes. Both Terminal launchers remain available.
 
-The [application assembly](https://github.com/CC-David-CC/WebOS/tree/d972cbd6b46b04c0a1ea5331cfa435776b6b63b6) selects 231 components across 188 app repositories, nine platform components and 34 other sources. Git submodules select 221 revisions and the source lock selects ten. A launcher can depend on several components.
+The [application assembly](https://github.com/CC-David-CC/WebOS/tree/4050952055ce7438dec0b055c2fc4cbc9bb98748) selects 231 components across 188 app repositories, nine platform components and 34 other sources. Git submodules select 221 revisions and the source lock selects ten. A launcher can depend on several components.
 
 [Release manifest](https://ksu.codes/viewer-release.json) · [Build](https://ksu.codes/viewer-build.json) · [Desktop profile](https://ksu.codes/viewer-profile.json) · [Bundle registry](https://ksu.codes/assets/desktop/apps.json) · [Machine-readable menu snapshot](launchers.json)
 
@@ -191,8 +191,8 @@ The tables below record visibility in two sessions. A guest may see a launcher a
 | Menu item | Launcher ID | Guest menu | App source | Manifest component |
 | --- | --- | --- | --- | --- |
 | Assets & Inventory → Asset Register | `asset-register` | Hidden | [apps/asset-register](https://github.com/CC-David-CC/asset-register/tree/4def0687e4096285a1673081cb1e8f76ec89fbc0) | Matches |
-| Assets & Inventory → Fleet | `fleet` | Hidden | [apps/fleet](https://github.com/CC-David-CC/fleet/tree/313d6da68b96347c9661b10af3852c6e7be94ba1) | Matches |
-| Assets & Inventory → Inventory | `inventory` | Hidden | [apps/inventory](https://github.com/CC-David-CC/inventory/tree/b0ede4612fde65d51964cf770d3060404347dea8) | Matches |
+| Assets & Inventory → Fleet | `fleet` | Hidden | [apps/fleet](https://github.com/CC-David-CC/fleet/tree/8ad5fac0132d2b089e97e334082c3f632196b088) | Matches |
+| Assets & Inventory → Inventory | `inventory` | Hidden | [apps/inventory](https://github.com/CC-David-CC/inventory/tree/f23bb3f2f34915424344689ea5e0c46e1d498b5d) | Matches |
 | Client Services → Childcare | `childcare` | Hidden | [apps/childcare](https://github.com/CC-David-CC/childcare/tree/d1ce3a7962b090473e94091ff43c3de671b67883) | Matches |
 | Client Services → Contracts | `contracts` | Hidden | [apps/contracts](https://github.com/CC-David-CC/contracts/tree/24abd1951613096395a01a82d14596b67944ba95) | Matches |
 | Client Services → CRM | `crm` | Hidden | [apps/crm](https://github.com/CC-David-CC/crm/tree/dbe37bee63d30d5587da1543db3a61c797248160) | Matches |
@@ -275,10 +275,10 @@ The tables below record visibility in two sessions. A guest may see a launcher a
 
 | Menu item | Launcher ID | Guest menu | App source | Manifest component |
 | --- | --- | --- | --- | --- |
-| Account Management | `account-management` | Hidden | [apps/account-management](https://github.com/CC-David-CC/account-management/tree/61f88ebf13e82305a149265e567107e1f0baf10e) | Matches |
+| Account Management | `account-management` | Hidden | [apps/account-management](https://github.com/CC-David-CC/account-management/tree/47685cebb47652e5e6c8ab07720566b822bd8056) | Matches |
 | Calculator | `calculator` | Shown | [apps/calculator](https://github.com/CC-David-CC/calculator/tree/4d52d280d2ad3692b9512a2ac9f25194abeb07b2) | Matches |
 | Files | `files` | Shown | [apps/files](https://github.com/CC-David-CC/files/tree/eebf1be240bac9d28096be45d60eed63745c1bc0) | Matches |
-| GPU Monitor | `gpu-monitor` | Shown | [apps/gpu-monitor](https://github.com/CC-David-CC/gpu-monitor/tree/7359c89f50079ab85bd8867791a383d0be6fd3cb) | Matches |
+| GPU Monitor | `gpu-monitor` | Shown | [apps/gpu-monitor](https://github.com/CC-David-CC/gpu-monitor/tree/7a3fabfeeec515a41a28cc2c1614672c11e662c7) | Matches |
 | GPU Text | `gpu-text` | Shown | [apps/gpu-text](https://github.com/CC-David-CC/gpu-text/tree/86cfe019336abf9ee8e6642f24244e5762544583) | Matches |
 | Ledger | `ledger` | Shown | [apps/ledger](https://github.com/CC-David-CC/ledger/tree/1a7bd18d04f7d175e4ef75aa6ae2c735b4fd91ac) | Matches |
 | Remote Desktop | `remote-desktop` | Hidden | [apps/remote-desktop](https://github.com/CC-David-CC/noVNC/tree/7f330ed45ea189da7bf4452e50e6fbfc5d5eccb1) | Matches |
@@ -290,7 +290,7 @@ The tables below record visibility in two sessions. A guest may see a launcher a
 | Menu item | Launcher ID | Guest menu | App source | Manifest component |
 | --- | --- | --- | --- | --- |
 | EarthCraft | `earthcraft` | Shown | [apps/earthcraft](https://github.com/CC-David-CC/EarthCraft/tree/25a7add69726ff0cc3a3bfa8df376c5910236c71) | Matches |
-| Weather | `weather` | Shown | [apps/pohoda](https://github.com/CC-David-CC/pohoda/tree/6e32b1ea4e73d4516d17c4e14583ce585af98132) | Matches |
+| Weather | `weather` | Shown | [apps/pohoda](https://github.com/CC-David-CC/pohoda/tree/124ea50d8e88c170a535654e20203a6d5a8ebe5f) | Matches |
 | Weather Maps | `weather-maps` | Shown | [apps/isobar](https://github.com/CC-David-CC/isobar/tree/f9732308cf1e43df3b5966dc0ea0f8379d4ee4d5) | Matches |
 
 ## Reconciled sources
@@ -301,12 +301,15 @@ The thirteen earlier differences were reconciled in the [readiness release](http
 
 | App | A practical first task | Checks and limits |
 | --- | --- | --- |
-| Weather | Open Manage places, add a city, choose Default and save. Visit another city. | A fresh login restores the saved default. Guest edits last until close. |
+| GPU Monitor | Run Check again and inspect Renderer details. | A guest can draw a WebGL test pixel. Server readings need sign-in. The browser and server can use different GPUs. |
+| Inventory | Choose stock, select two branches and review the proposed transfer. | Cancellation, invalid quantity and saved movement history used isolated data. |
+| Fleet | Find an Inventory dispatch for an assigned driver and review the reference and destination. | Rehearsals covered duplicate routes, lost access, failed delivery, retry and reopening. Stock, signing and delivery receipts were simulated. |
+| Weather | Open Manage places, add a city, choose Default and save. Visit another city. | A fresh login restored the default. The current city stays visible on narrow screens. Guest edits last until close. |
 | Weather Maps | Choose Saved places, show a hidden city and choose Set as Home. | Weather opens at that city on the next launch. External layers can fail independently. |
-| Account Management | Open My account and check which sections the account can use. | Administrator controls and role revocation exercised with isolated accounts. Business controls used simulated data. |
+| Account Management | Open My account and check which sections the account can use. | An interrupted profile load can be retried. Isolated accounts exercised role revocation. Sponsorship and API key checks used simulated data. |
 | Ledger | Look up an organization by name or reference, review a payment and cancel. | Treasury and personal tests used isolated wallets. Organization tests used simulated roles. Confirmations remain interactive. |
 | Help | Search for Files, follow Open Files and return to the guide. | Tested guest navigation without sending feedback. |
-| Stitch Converter | Preview the heart, save the artwork and reopen a PES file. | The sample stitch coordinates matched after rounding. Physical equipment was outside this review. |
+| Stitch Converter | Preview the heart, export PES and reopen the editable artwork. | The sample stitch coordinates matched after rounding. Physical equipment was outside this review. |
 
 These checks used Chromium 141 on Intel UHD 620 and SwiftShader, including emulated touch. They cover individual tasks, with hardware, permissions and test scope documented in the component repositories.
 
