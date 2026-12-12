@@ -1,0 +1,2 @@
+\set ON_ERROR_STOP on
+GRANT SELECT,INSERT,UPDATE(request_id,cancelled,snapshot) ON webos_inference.fleet_job TO :"role";

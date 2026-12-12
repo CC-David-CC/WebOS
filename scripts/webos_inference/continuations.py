@@ -65,7 +65,7 @@ def branch_source(store, owner, parent, turn, model, allow_copies=False):
         return roots[0]["codex_thread"]
 
 
-async def terminal_branch(api, owner, parent, payload, tip):
+async def terminal_branch(api, owner, parent, payload, tip, job=None):
     messages = payload["messages"]
     for i in range(len(messages) - 2, 0, -1):
         before, after = messages[i - 1:i + 1]
@@ -88,10 +88,12 @@ async def terminal_branch(api, owner, parent, payload, tip):
                     or messages[-1].get("content") != "Prepare the saved CPU branch."
                     or any(m["role"] == "assistant" for m in messages[i+1:])):
                 raise InferenceError(400, "invalid_preparation", "Expected a quoted branch preparation.")
-        else:
+        elif not job:
             parent = await asyncio.to_thread(branch_source, api.store, owner, parent, uuid_value(turn),
                                              payload["model"], payload["model"] in api.transfer_profiles)
-        current, slot, version = await quote(api, owner, parent, target=payload["model"])
+        if job and bool(sep) != (job["kind"] == "warm"):
+            raise transfers.conflict()
+        current, slot, version = await selected(api, owner, parent, payload, job)
         if turn != current["turn"] or payload["model"] != current["model"]:
             raise InferenceError(409, "stale_branch", "The selected GPU turn or CPU group changed.")
         plan = dict(tokens=current["saved_tokens"], version=version, side=i-1)
@@ -118,13 +120,13 @@ async def terminal_branch(api, owner, parent, payload, tip):
     return False
 
 
-async def prepare(api, owner, thread, fork_parent, tip, payload):
+async def prepare(api, owner, thread, fork_parent, tip, payload, job=None):
     if not thread:
         raise InferenceError(409, "checkpoint_required", "Start a GPU conversation on this machine first.")
     if (payload.get("stop") is not None or payload.get("chat_template_kwargs", {}).get("enable_thinking")
             or any(not isinstance(m.get("content", ""), (str, type(None))) for m in payload["messages"])):
         raise InferenceError(400, "checkpoint_profile", "CPU continuations support short text with thinking off.")
-    if await terminal_branch(api, owner, fork_parent, payload, tip):
+    if await terminal_branch(api, owner, fork_parent, payload, tip, job=None):
         return
     source = api.worker_groups[payload["model"][:-3] + "gpu"]
     parent = fork_parent or thread
@@ -308,14 +310,14 @@ async def quote(api, owner, parent, target=None):
     return public, row["slot"], copy["version"]
 
 
-async def prepare_terminal(api, owner, parent, payload, order):
+async def prepare_terminal(api, owner, parent, payload, order, job=None):
     if (not parent or not isinstance(order, dict) or set(order) != {"quote", "max_cc", "thread", "turn"}
             or order["thread"] != str(parent) or type(order["max_cc"]) is not int
             or not 1 <= order["max_cc"] <= 2400000 or payload.get("stream") or payload.get("tools")
             or payload.get("max_tokens") != 1 or payload.get("prompt_cache_key")
             or payload["messages"] != [{"role":"user", "content":"Prepare Qcodex CPU side instructions."}]):
         raise InferenceError(400, "invalid_preparation", "Expected a quoted, bounded CPU preparation.")
-    current, slot, version = await quote(api, owner, parent, target=payload["model"])
+    current, slot, version = await selected(api, owner, parent, payload, job)
     if (order["quote"] != current["quote"] or payload["model"] != current["model"]
             or order["turn"] != current["turn"]):
         raise InferenceError(409, "stale_preparation", "The GPU save or quote changed. Check again.")
@@ -325,3 +327,9 @@ async def prepare_terminal(api, owner, parent, payload, order):
     payload["pcc_prefill"] = dict(tokens=current["saved_tokens"], version=version)
     digest = hashlib.sha256(metering.encode(payload)).hexdigest()
     payload["prompt_cache_key"] = f"pcc-read-v1.{scope}.automatic.{digest}"
+
+async def selected(api, owner, parent, payload, job):
+    if not job:
+        return await quote(api, owner, parent, target=payload["model"])
+    saved = job["snapshot"]
+    return saved["quote"], saved["slot"], saved["version"]

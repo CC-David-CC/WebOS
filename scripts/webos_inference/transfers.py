@@ -75,9 +75,12 @@ def checked(slot, reply):
 
 async def control(api, slot, action, plan, expected="", body=None):
     signed = headers(api, slot, action, plan, expected)
-    timeout = {"describe": 150, "receive": 720}.get(action, 4)
+    timeout = {"describe": 150, "receive": 720, "pin":150, "unpin":150}.get(action, 4)
     try:
-        async with api.client.post(url(api, slot), headers=signed, data=body,
+        endpoint = url(api,slot)
+        if action in ("pin","unpin"):
+            endpoint = endpoint.replace("/pcc-transfer","/pcc-pin")
+        async with api.client.post(endpoint, headers=signed, data=body,
                                    timeout=ClientTimeout(total=timeout, connect=4, sock_read=180),
                                    allow_redirects=False) as reply:
             checked(slot, reply)

@@ -13,7 +13,7 @@ from aiohttp import ClientError, ClientSession, ClientTimeout, DummyCookieJar, w
 
 from .chat_tools import collect_calls, invalid, message_length, normalize_messages, tool_call_ids, tool_options
 from .store import InferenceError, Store, unavailable
-from . import cache, continuations, meter_listener, metering, placement, tips, transfers
+from . import cache, catalog, continuations, fleet_jobs, meter_listener, metering, placement, tips, transfers
 
 
 BODY_BYTES = 128 * 1024 * 1024
@@ -219,6 +219,8 @@ class InferenceAPI:
                     self.cache_ports[slot] = port
         continuations.configure(self)
         transfers.configure(self)
+        self.fleet_enabled = os.getenv("WEBOS_INFERENCE_FLEET_JOBS") == "1"
+        self.fleet_tasks = {}
         if meter:
             meter.cache_slots = frozenset(self.cache_ports)
         self.pending = set()
@@ -280,16 +282,10 @@ class InferenceAPI:
 
     @api_error
     async def models(self, request):
-        await self.key(request)
-        entries = []
-        for name, group in self.worker_groups.items():
-            paused = group.get("maintenance", False)
-            entries.append({"id": name, "object": "model", "created": 0, "owned_by": "webos",
-                            "webos": {"kind": "worker_group", "slots": 0 if paused else len(group["deployments"]),
-                                      "maintenance": paused}})
-            if "cpu_ports" in group:
-                entries[-1]["webos"].update(continuation_only=True, max_output_tokens=128,
-                                            source=name[:-3] + "gpu", decoding="greedy", thinking=False)
+        key = await self.key(request)
+        rates = await asyncio.to_thread(catalog.prices, self.store, self.meter.tariff) if self.meter else {}
+        entries = [catalog.describe(self, key, name, group, rates)
+                   for name, group in self.worker_groups.items()]
         return web.json_response({"object": "list", "data": entries}, headers={"Cache-Control": "no-store"})
 
     @api_error
@@ -317,6 +313,11 @@ class InferenceAPI:
             data = await request.json()
         except (ValueError, UnicodeError, RecursionError):
             raise invalid("Invalid cache request.") from None
+        if isinstance(data, dict) and data.get("action") in ("begin-job","cancel-job","jobs","job-status"):
+            if not self.fleet_enabled:
+                raise invalid("Worker jobs are disabled.")
+            result = await fleet_jobs.command(self, key, data)
+            return web.json_response(result, headers={"Cache-Control":"no-store"})
         if isinstance(data, dict) and data.get("action") in ("copy", "quote-copy", "copy-status"):
             thread = placement.uuid_value(data.get("thread"))
             if not thread:
@@ -335,7 +336,12 @@ class InferenceAPI:
             return web.json_response(row, headers={"Cache-Control": "no-store"})
         if "target" in data:
             raise invalid("A destination requires a CPU quote.")
+        busy = self.fleet_enabled and await asyncio.to_thread(fleet_jobs.busy,self.store,key["owner"],thread)
+        if busy and data.get("action") != "status":
+            raise transfers.conflict("A job still needs this turn. Check /jobs.")
         row = await cache.manage(self, key["owner"], thread, data.get("action"), data.get("confirm", ""))
+        if busy:
+            row["busy"] = True
         return web.json_response(row, headers={"Cache-Control": "no-store"})
 
     @api_error
@@ -395,13 +401,14 @@ class InferenceAPI:
         messages = upstream["messages"]
         if str(upstream.get("prompt_cache_key", "")).startswith((tips.PREFIX,"pcc-meter-v1.",metering.PREFIX,"pcc-read-v1.")):
             raise invalid("That cache key namespace is reserved.")
+        job = await fleet_jobs.binding(self,key,thread,fork_parent,upstream,prepare)
         tip = await asyncio.to_thread(tips.saved_tip, upstream, key["owner"], self.tip_locks, fork_parent=fork_parent, thread=thread)
         if prepare:
             if "cpu_ports" not in self.worker_groups[upstream["model"]] or not fork_parent or tip:
                 raise invalid("CPU preparation requires a separate metered child of a GPU conversation.")
-            await continuations.prepare_terminal(self, key["owner"], fork_parent, upstream, preparation)
+            await continuations.prepare_terminal(self, key["owner"], fork_parent, upstream, preparation,job)
         elif "cpu_ports" in self.worker_groups[upstream["model"]]:
-            await continuations.prepare(self, key["owner"], thread, fork_parent, tip, upstream)
+            await continuations.prepare(self, key["owner"], thread, fork_parent, tip, upstream,job)
         elif tip:
             upstream["prompt_cache_key"] = tip[1]
         order = None
@@ -411,8 +418,9 @@ class InferenceAPI:
             order = (self.meter.tariff,eligible,outputs,thread,turn,goal)
         row = await asyncio.to_thread(self.store.admit, key, upstream["model"], messages,
                                       sum(message_length(m) for m in messages),
-                                      retries[0] if retries else None,
-                                      fingerprint, public_client_ip(request), **({"meter_order":order} if order else {}))
+                                      "fleet-"+str(thread) if job else retries[0] if retries else None,
+                                      fingerprint, public_client_ip(request), **({"meter_order":order} if order else {}),
+                                      **({"fleet_job":thread} if job else {}))
         if row["status"] == "insufficient_cc":
             if order:
                 raise InferenceError(402,"insufficient_cc","Available credit does not cover the requested token limit.")
@@ -424,7 +432,9 @@ class InferenceAPI:
         row["codex_thread"], row["codex_turn"] = thread, turn
         if tip:
             row["tip_id"] = tip[0]
-        task = asyncio.create_task(self.watch_client(request, row, upstream, include_usage))
+        task = asyncio.create_task(
+            fleet_jobs.run(self,request,key,job,row,upstream,include_usage) if job else
+            self.watch_client(request, row, upstream, include_usage))
         self.pending.add(task)
         task.add_done_callback(self.pending.discard)
         return await asyncio.shield(task)
@@ -511,7 +521,7 @@ class InferenceAPI:
                 else:
                     raw = bytearray()
                     async for part in reply.content.iter_chunked(65536):
-                        if request.transport is None or request.transport.is_closing():
+                        if not row.get("_fleet") and (request.transport is None or request.transport.is_closing()):
                             raise ConnectionResetError()
                         raw.extend(part)
                         if len(raw) > REPLY_BYTES:

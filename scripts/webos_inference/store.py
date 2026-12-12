@@ -87,7 +87,7 @@ class Store:
                     return row
         raise InferenceError(401, "invalid_api_key", "Invalid or revoked API key.")
 
-    def admit(self, key, model, messages, chars, retry_key, fingerprint, client_ip=None, meter_order=None):
+    def admit(self, key, model, messages, chars, retry_key, fingerprint, client_ip=None, meter_order=None, fleet_job=None):
         row = dict(id=uuid.uuid4(), owner=key["owner"])
         with self.transaction() as db:
             self.lock_account(db, row["owner"])
@@ -126,6 +126,11 @@ class Store:
                 VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
                 """, (row["id"], row["owner"], key["id"], key["label"], model, retry_key,
                       fingerprint, status, Jsonb(messages), len(messages), chars, client_ip))
+            if fleet_job and not db.execute("""
+                UPDATE fleet_job SET request_id=%s WHERE key_id=%s AND owner=%s AND job=%s
+                  AND request_id IS NULL AND NOT cancelled AND expires>now() RETURNING job
+            """, (row["id"],key["id"],row["owner"],fleet_job)).fetchone():
+                raise InferenceError(409, "job_changed", "Check the existing job receipt.")
             if meter_order is not None:
                 from .metering import Metering
                 Metering.order(db, row["id"], *meter_order)
