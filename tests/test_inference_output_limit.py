@@ -6,7 +6,7 @@ from webos_inference.store import InferenceError
 
 class OutputLimitTest(unittest.TestCase):
     def normalize(self, **fields):
-        alias = "qwen4-fast"
+        alias = "qwen4-llm-49-gpu"
         body = {"model": alias, "messages": [{"role": "user", "content": "hi"}], **fields}
         return normalize(body, (alias,))[0]
 

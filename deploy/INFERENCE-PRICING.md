@@ -1,6 +1,6 @@
 # Live Qwen4 worker speeds and prices
 
-On December 10, 2026, `api.ksu.codes` began charging by measured token work on the selected worker. The nine host-and-processor groups share fourteen physical slots on five machines. The four speed aliases use those same slots. AI Chat and GPU Text retain their own app prices. [Public API and queue commands](public-inference/README.md)
+On December 10, 2026, `api.ksu.codes` began charging by measured token work on the selected worker. The nine host-and-processor groups share fourteen physical slots on five machines. Select workers by host and processor. Speed shortcuts were retired on December 12. AI Chat and GPU Text retain their own app prices. [Public API and queue commands](public-inference/README.md)
 
 ![Measured fresh input and output throughput and CC per token for nine worker groups](public-inference/worker-rates.svg)
 
@@ -79,7 +79,7 @@ The tariff uses $0.05 of modeled electricity per million CC as a calculation sca
 
 Already resident tokens are free. A verified copy from host RAM costs 10% of the group's base fresh price and a verified local disk restore costs 20%. Freshly evaluated or replayed tokens and accepted outputs incur the posted rates. Charge speculation only for accepted output and charge input exactly once. Use integer thousandths of a CC throughout and round up once per request. Aggregate verified settled requests by unique request ID for each goal.
 
-Before admitting work, cover the maximum permitted input and output under a versioned quote. Release the unused balance at the end. For multi-worker speed shortcuts, the ceiling must cover every eligible group and the receipt must identify the actual group. For a cancellation before work the charge is zero. After work starts, charge the verified partial counts. A signed worker retirement without a final receipt closes at zero CC and releases the hold. If a final receipt was saved, its outbox can deliver it later. The [machine-readable tariff](../scripts/webos_inference/group-prices-20261210.json) contains the base and premium components in thousandths of a CC.
+Before admitting work, cover the maximum permitted input and output under a versioned quote. Release the unused balance at the end. The ceiling and receipt both use the selected worker group. For a cancellation before work the charge is zero. After work starts, charge the verified partial counts. A signed worker retirement without a final receipt closes at zero CC and releases the hold. If a final receipt was saved, its outbox can deliver it later. The [machine-readable tariff](../scripts/webos_inference/group-prices-20261210.json) contains the base and premium components in thousandths of a CC.
 
 ## December 10 billing rehearsals before public rollout
 

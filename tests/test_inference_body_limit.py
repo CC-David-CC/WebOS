@@ -13,7 +13,7 @@ class RequestSizeTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(BODY_BYTES, 128 * 1024 * 1024)
         limit = 1024 * 1024
         store = Mock()
-        api = InferenceAPI(store, "http://router/v1", "test", ("qwen4-fast",))
+        api = InferenceAPI(store, "http://router/v1", "test", {"qwen4-llm-49-gpu": {"deployments": ["worker"]}})
         app = web.Application()
         app.router.add_post("/v1/chat/completions", api.chat)
         body = b"{}".ljust(limit)

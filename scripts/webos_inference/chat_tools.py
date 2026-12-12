@@ -12,7 +12,7 @@ from .store import InferenceError
 
 NAME = re.compile(r"[A-Za-z0-9_-]{1,64}")
 CALL_LIMIT = 128
-VISION_MODELS = ("qwen4-slow", "qwen4-fast", "qwen4-xfast")
+VISION_MODELS = ("qwen4-llm-49-gpu", "qwen4-llm-60-gpu", "qwen4-llm-79-gpu", "qwen4-monitor-middle-gpu")
 IMAGE_FORMATS = {"data:image/png;base64": "PNG", "data:image/jpeg;base64": "JPEG",
                  "data:image/webp;base64": "WEBP", "data:image/gif;base64": "GIF"}
 MAX_IMAGES = 64

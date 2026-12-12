@@ -4,7 +4,7 @@ from webos_inference import normalize
 from webos_inference.store import InferenceError
 
 
-MODEL = "qwen4-xfast"
+MODEL = "qwen4-llm-60-gpu"
 
 
 class ReasoningHistoryTest(unittest.TestCase):

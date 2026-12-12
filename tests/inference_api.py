@@ -54,8 +54,9 @@ async def test(store=None, accounts=None):
         assert request.headers["Authorization"] == nonce
         calls += 1
         payload = await request.json()
+        proof = {"x-litellm-model-id": payload["model"]}
         command = payload["messages"][0]["content"]
-        if command == "busy" or (command == "upgrade" and payload["model"] == "example-a"):
+        if command == "busy" or (command == "upgrade" and payload["model"] == "qwen4-example-cpu"):
             raise web.HTTPTooManyRequests()
         if command == "down":
             raise web.HTTPServiceUnavailable()
@@ -65,9 +66,9 @@ async def test(store=None, accounts=None):
             message["reasoning_content"] = "test reasoning"
         stats = {"prompt_tokens": 2, "completion_tokens": 3, "total_tokens": 5}
         if not payload.get("stream"):
-            return web.json_response({**base, "choices": [{"message": message, "finish_reason": "stop"}]})
+            return web.json_response(headers=proof, data={**base, "choices": [{"message": message, "finish_reason": "stop"}]})
         assert payload["stream_options"]["include_usage"]
-        response = web.StreamResponse(headers={"Content-Type": "text/event-stream"})
+        response = web.StreamResponse(headers={**proof, "Content-Type": "text/event-stream"})
         await response.prepare(request)
         await response.write(sse({**base, "choices": [{"delta": message}]}))
         if command == "function test":
@@ -94,7 +95,7 @@ async def test(store=None, accounts=None):
     router = web.Application()
     router.router.add_post("/v1/chat/completions", backend)
     async with TestClient(TestServer(router)) as upstream:
-        api = InferenceAPI(store, str(upstream.make_url("/v1")), nonce.split()[1], ("example-a", "example-b"))
+        api = InferenceAPI(store, str(upstream.make_url("/v1")), nonce.split()[1], {name: {"deployments": [name]} for name in ("qwen4-example-cpu", "qwen4-example-gpu")})
         app = web.Application()
         api.register(app)
         async with TestClient(TestServer(app)) as client:
@@ -103,15 +104,15 @@ async def test(store=None, accounts=None):
                 if retry:
                     request_headers["Idempotency-Key"] = retry
                 return await client.post("/v1/chat/completions", headers=request_headers,
-                                         json={"model": "example-a", "messages": [
+                                         json={"model": "qwen4-example-cpu", "messages": [
                                              {"role": "user", "content": message}], **extra})
 
             result = await client.get("/v1/models")
             assert result.status == 401
             result = await client.get("/v1/models", headers=headers)
-            assert [m["id"] for m in (await result.json())["data"]] == ["example-a", "example-b"]
+            assert [m["id"] for m in (await result.json())["data"]] == ["qwen4-example-cpu", "qwen4-example-gpu"]
             result = await client.post("/v1/chat/completions", headers={"Authorization": "Bearer " + poor_token},
-                                       json={"model": "example-b", "messages": [{"role": "user", "content": "test"}]})
+                                       json={"model": "qwen4-example-gpu", "messages": [{"role": "user", "content": "test"}]})
             assert result.status == 402 and calls == 0
 
             result = await send("prompt", "json")
@@ -133,7 +134,9 @@ async def test(store=None, accounts=None):
             assert (await send("different", "wait")).status == 409
 
             upgrade = await send("upgrade", "upgrade")
-            assert upgrade.status == 200 and (await upgrade.json())["model"] == "example-b"
+            assert upgrade.status == 429
+            upgrade = await send("upgrade", "explicit", model="qwen4-example-gpu")
+            assert upgrade.status == 200 and (await upgrade.json())["model"] == "qwen4-example-gpu"
             result = await send("stream", "stream", stream=True, stream_options={"include_usage": True})
             stream_id = result.headers["X-Request-ID"]
             wire = await result.text()
@@ -195,9 +198,9 @@ async def test(store=None, accounts=None):
 
         key = store.authenticate(token)
         messages = [{"role": "user", "content": "restart"}]
-        generated = store.admit(key, "example-a", messages, 7, None, None)
-        store.save_reply(generated, {"choices": [], "model": "example-a"}, 5, (4, 5))
-        abandoned = store.admit(key, "example-b", messages, 7, None, None)
+        generated = store.admit(key, "qwen4-example-cpu", messages, 7, None, None)
+        store.save_reply(generated, {"choices": [], "model": "qwen4-example-cpu"}, 5, (4, 5))
+        abandoned = store.admit(key, "qwen4-example-gpu", messages, 7, None, None)
         assert store.recover(startup=True) == 2
         assert store.recover(startup=True) == 0
         with store.transaction() as db:

@@ -30,7 +30,7 @@ class SavedTipTest(unittest.TestCase):
     def setUp(self):
         self.user = str(uuid4())
         self.tip = str(uuid4())
-        self.seed = {"model": "qwen4-fast", "messages": [
+        self.seed = {"model": "qwen4-llm-49-gpu", "messages": [
             {"role": "developer", "content": "Project instructions."},
             {"role": "user", "content": f"QCodex saved tip v1 {self.tip}\nEvidence"}]}
         self.side = deepcopy(self.seed)
@@ -47,7 +47,7 @@ class SavedTipTest(unittest.TestCase):
         self.side["messages"][-1]["content"] = "A different question"
         self.assertEqual(saved_tip(self.side, self.user)[1], use)
         self.assertNotEqual(saved_tip(self.side, str(uuid4()))[1], use)
-        self.assertNotEqual(saved_tip(dict(self.side, model="qwen4-xfast"), self.user)[1], use)
+        self.assertNotEqual(saved_tip(dict(self.side, model="qwen4-llm-60-gpu"), self.user)[1], use)
         self.assertNotEqual(saved_tip(dict(self.side, tools=[{"type": "function"}]), self.user)[1], use)
         self.side["messages"][0]["content"] = "Revised instructions."
         self.assertNotEqual(saved_tip(self.side, self.user)[1], use)
@@ -56,7 +56,7 @@ class SavedTipTest(unittest.TestCase):
         ordinary = deepcopy(self.side)
         del ordinary["messages"][3:5]
         self.assertIsNone(saved_tip(ordinary, self.user))
-        self.assertIsNone(saved_tip(dict(self.seed, model="qwen4-slow"), self.user))
+        self.assertIsNone(saved_tip(dict(self.seed, model="qwen4-llm-79-gpu"), self.user, {self.seed["model"]}))
         for message in ["hello", f"quoted: QCodex saved tip v1 {self.tip}\n", "QCodex saved tip v1 broken\n"]:
             self.seed["messages"][-1]["content"] = message
             self.assertIsNone(saved_tip(self.seed, self.user))
@@ -87,12 +87,12 @@ class SavedTipTest(unittest.TestCase):
 class WorkerGroupQueues(unittest.IsolatedAsyncioTestCase):
     async def test_independent_groups_and_waiter_cancellation(self):
         cpu, gpu, single = "qwen4-r730-cpu", "qwen4-r730-gpu", "qwen4-llm-49-gpu"
-        groups = {cpu: {"tier": "qwen4-xslow", "deployments": list("abcd")},
-                  gpu: {"tier": "qwen4-xslow", "deployments": list("efg")},
-                  single: {"tier": "qwen4-fast", "deployments": ["h"]}}
-        slots = queues(["qwen4-xslow", "qwen4-fast"], groups)
-        self.assertIs(slots[single], slots["qwen4-fast"])
-        seed = {"model": "qwen4-xslow", "messages": [
+        groups = {cpu: {"deployments": list("abcd")},
+                  gpu: {"deployments": list("efg")},
+                  single: {"deployments": ["h"]}}
+        slots = queues(groups)
+        self.assertEqual(set(slots), set(groups))
+        seed = {"model": cpu, "messages": [
             {"role": "user", "content": f"QCodex saved tip v1 {uuid4()}\nInventory"}]}
         self.assertIsNotNone(saved_tip(seed, str(uuid4()), slots))
         order = []

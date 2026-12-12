@@ -11,7 +11,7 @@ from pathlib import Path
 
 from aiohttp import ClientError, ClientSession, ClientTimeout, DummyCookieJar, web
 
-from .chat_tools import VISION_MODELS, collect_calls, invalid, message_length, normalize_messages, tool_call_ids, tool_options
+from .chat_tools import collect_calls, invalid, message_length, normalize_messages, tool_call_ids, tool_options
 from .store import InferenceError, Store, unavailable
 from . import meter_listener, metering, placement, tips
 
@@ -19,9 +19,8 @@ from . import meter_listener, metering, placement, tips
 BODY_BYTES = 128 * 1024 * 1024
 REPLY_BYTES = 16 * 1024 * 1024
 MAX_OUTPUT = 32768
-MODEL = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,79}")
 RETRY = re.compile(r"[!-~]{1,128}")
-ALIASES = "qwen4-xslow,qwen4-slow,qwen4-fast,qwen4-xfast"
+GROUP_ID = re.compile(r"qwen4-[a-z0-9-]+-(?:cpu|gpu)")
 
 
 def public_client_ip(request):
@@ -87,17 +86,16 @@ def qwen_parameters(body):
     }
 
 
-def normalize(body, aliases, worker_groups=None):
+def normalize(body, worker_groups):
     if not isinstance(body, dict):
         raise invalid("Unsupported chat completion parameters.")
-    if not isinstance(body.get("model"), str) or body["model"] not in aliases:
+    if not isinstance(body.get("model"), str) or body["model"] not in worker_groups:
         raise InferenceError(404, "model_not_found", "Unknown model. Use GET /v1/models.")
-    profile = (worker_groups or {}).get(body["model"], {}).get("tier", body["model"])
-    qwen = profile.rsplit("-", 1)[0] == "qwen4"
+    qwen = body["model"].startswith("qwen4-")
     if body.keys() - REQUEST_FIELDS - (QWEN_FIELDS if qwen else set()):
         raise invalid("Unsupported chat completion parameters.")
     tool_options(body)
-    messages = normalize_messages(body.get("messages"), qwen, profile)
+    messages = normalize_messages(body.get("messages"), qwen, body["model"])
     if type(body.get("n", 1)) is not int or body.get("n", 1) != 1:
         raise invalid("Only one completion per request is supported.")
     stream = body.get("stream", False)
@@ -175,41 +173,38 @@ def api_error(handler):
 
 
 class InferenceAPI:
-    def __init__(self, store, url, credential, aliases, worker_groups=None, *, meter=None,
+    def __init__(self, store, url, credential, worker_groups, *, meter=None,
                  metered_models=(), meter_port=None):
-        if not aliases or any(not MODEL.fullmatch(x) for x in aliases) or len(set(aliases)) != len(aliases):
-            raise ValueError("Invalid public inference model aliases")
+        if not isinstance(worker_groups, dict) or not worker_groups:
+            raise ValueError("A worker group manifest is required")
         if not credential or any(c.isspace() for c in credential):
             raise ValueError("Invalid private inference credential")
         self.store = store
         self.url = url.rstrip("/") + "/chat/completions"
         self.credential = credential
-        self.worker_groups = worker_groups or {}
+        self.worker_groups = worker_groups
         members = set()
         for name, group in self.worker_groups.items():
             ids = group["deployments"]
-            if (not MODEL.fullmatch(name) or name in aliases or group["tier"] not in aliases
+            if (not GROUP_ID.fullmatch(name) or len(name) > 80
                     or not isinstance(ids, list) or not ids or any(not isinstance(i, str) or not i for i in ids)
                     or members.intersection(ids) or len(ids) != len(set(ids))):
                 raise ValueError(f"Invalid worker group {name}")
             members.update(ids)
         self.group_by_deployment = {slot: name for name, group in self.worker_groups.items()
                                     for slot in group["deployments"]}
-        self.speeds = tuple(aliases)
-        self.aliases = (*self.worker_groups, *self.speeds)
         self.meter = meter
         self.metered_models = frozenset(metered_models)
         self.meter_port = meter_port
         if self.metered_models:
-            if not meter or not self.metered_models.issubset(self.aliases):
+            if not meter or not self.metered_models.issubset(self.worker_groups):
                 raise ValueError("Unknown metered model")
             for model in self.metered_models:
-                groups = self.eligible_groups(model, False, False)
-                if not groups or any(meter.slots.get(slot, (None,None))[0] != group for group in groups
-                                     for slot in self.worker_groups[group]["deployments"]):
+                if any(meter.slots.get(slot, (None, None))[0] != model
+                       for slot in self.worker_groups[model]["deployments"]):
                     raise ValueError(f"Missing worker meter for {model}")
         self.pending = set()
-        self.tip_locks = tips.queues(self.speeds, self.worker_groups)
+        self.tip_locks = tips.queues(self.worker_groups)
         self.tip_waiters = {}
 
     @classmethod
@@ -221,22 +216,14 @@ class InferenceAPI:
         meter, models = meter_listener.load(meter_file, directory) if meter_file else (None, ())
         return cls(store, os.environ["WEBOS_INFERENCE_UPSTREAM"],
                    (directory / "inference-router-key").read_text().strip(),
-                   tuple(os.environ.get("WEBOS_INFERENCE_MODELS", ALIASES).split(",")), groups, meter=meter,
+                   groups, meter=meter,
                    metered_models=models, meter_port=int(os.environ["WEBOS_INFERENCE_METER_PORT"]) if meter else None)
-
-    def eligible_groups(self, model, pinned, images):
-        if model in self.worker_groups:
-            return [model]
-        speeds = (model,) if pinned else self.speeds[self.speeds.index(model):]
-        return [group for group, data in self.worker_groups.items() if data["tier"] in speeds
-                and data["tier"].rsplit("-",1)[0] == model.rsplit("-",1)[0]
-                and (not images or data["tier"] in VISION_MODELS)]
 
     async def lifecycle(self, app):
         version = await asyncio.to_thread(self.store.active_tariff)
         if version is not None and (not self.worker_groups or not self.meter or self.meter.tariff != version
-                                    or self.metered_models != set(self.aliases)):
-            raise RuntimeError("The active public tariff requires metering on every named group and speed shortcut")
+                                    or self.metered_models != set(self.worker_groups)):
+            raise RuntimeError("The active public tariff requires metering on every named group")
         while await asyncio.to_thread(self.store.recover, startup=True):
             pass
         async with ClientSession(timeout=ClientTimeout(total=900, connect=5, sock_read=300),
@@ -272,13 +259,9 @@ class InferenceAPI:
     async def models(self, request):
         await self.key(request)
         entries = []
-        for name in self.aliases:
-            item = {"id": name, "object": "model", "created": 0, "owned_by": "webos"}
-            if self.worker_groups:
-                group = self.worker_groups.get(name)
-                item["webos"] = ({"kind": "worker_group", "slots": len(group["deployments"])}
-                                 if group else {"kind": "speed_alias"})
-            entries.append(item)
+        for name, group in self.worker_groups.items():
+            entries.append({"id": name, "object": "model", "created": 0, "owned_by": "webos",
+                            "webos": {"kind": "worker_group", "slots": len(group["deployments"])}})
         return web.json_response({"object": "list", "data": entries}, headers={"Cache-Control": "no-store"})
 
     @api_error
@@ -320,7 +303,7 @@ class InferenceAPI:
         try:
             body = json.loads(raw.decode("utf-8"))
             del raw
-            upstream, include_usage = await asyncio.to_thread(normalize, body, self.aliases, self.worker_groups)
+            upstream, include_usage = await asyncio.to_thread(normalize, body, self.worker_groups)
             fingerprint = hashlib.sha256(json.dumps(body, sort_keys=True, ensure_ascii=False, allow_nan=False).encode()).digest()
             del body
         except (ValueError, RecursionError):
@@ -341,16 +324,13 @@ class InferenceAPI:
         messages = upstream["messages"]
         if str(upstream.get("prompt_cache_key", "")).startswith((tips.PREFIX,"pcc-meter-v1.",metering.PREFIX)):
             raise invalid("That cache key namespace is reserved.")
-        group = self.worker_groups.get(upstream["model"])
-        tip_payload = {**upstream, "model": group["tier"]} if group else upstream
-        tip = await asyncio.to_thread(tips.saved_tip, tip_payload, key["owner"], self.tip_locks, fork_parent=fork_parent)
+        tip = await asyncio.to_thread(tips.saved_tip, upstream, key["owner"], self.tip_locks, fork_parent=fork_parent)
         if tip:
             upstream["prompt_cache_key"] = tip[1]
         order = None
         if upstream["model"] in self.metered_models:
             outputs = upstream.setdefault("max_tokens", MAX_OUTPUT)
-            eligible = self.eligible_groups(upstream["model"],bool(tip) or tips.is_side_conversation(messages),
-                                            any(isinstance(m["content"],list) for m in messages))
+            eligible = [upstream["model"]]
             order = (self.meter.tariff,eligible,outputs,thread,turn,goal)
         row = await asyncio.to_thread(self.store.admit, key, upstream["model"], messages,
                                       sum(message_length(m) for m in messages),
@@ -527,56 +507,41 @@ class InferenceAPI:
 
     async def upstream(self, payload, *, pinned=False):
         requested = payload["model"]
-        # Higher tiers are configured in ascending order. Limit upward routing
-        # to aliases in the same model family when additional families are added.
-        family = requested.rsplit("-", 1)[0]
-        # Normalization preserves content arrays only for messages containing images.
-        has_images = any(isinstance(m.get("content"), list) for m in payload["messages"])
         group = self.worker_groups.get(requested)
-        candidates = (requested,) if pinned or group else self.speeds[self.speeds.index(requested):]
-        for alias in candidates:
-            upstream_model = group["tier"] if group else alias
-            if not group and alias.rsplit("-", 1)[0] != family:
-                continue
-            if has_images and upstream_model not in VISION_MODELS:
-                continue
-            if not pinned and alias in self.tip_locks and self.tip_locks[alias].locked():
-                continue
-            body = {**payload, "model": upstream_model}
-            if group:
-                body["metadata"] = {"tags": ["&" + requested]}
-            while True:
-                # A cold CPU can spend several minutes in prefill before the
-                # router has a first chunk to forward. Keep the request deadline
-                # and client-disconnect watcher in force throughout that wait.
-                timeout = {}
-                if upstream_model == "qwen4-xslow":
-                    timeout["timeout"] = ClientTimeout(total=900, connect=5, sock_read=895)
-                response = await self.client.post(
-                    self.url, json=body,
-                    headers={"Authorization": "Bearer " + self.credential}, allow_redirects=False, **timeout,
-                )
-                if response.status != 429 or not pinned:
-                    break
-                response.close()
-                await asyncio.sleep(1)
-            if response.status == 200:
-                if group and response.headers.get("x-litellm-model-id") not in group["deployments"]:
-                    response.close()
-                    raise backend_error()
-                return response, alias
-            status = response.status
-            response.close()
-            if status == 429:
-                continue
-            if status == 402 and requested in self.metered_models:
-                raise InferenceError(402,"insufficient_cc","Available credit does not cover the requested token limit.")
-            if status in (400, 413, 422):
-                raise invalid("The model rejected the input or output limits.")
-            raise backend_error()
-        if group:
+        if not group:
+            raise InferenceError(404, "model_not_found", "Unknown model. Use GET /v1/models.")
+        if not pinned and self.tip_locks[requested].locked():
             raise InferenceError(429, "tier_busy", "The selected host and processor group is busy.")
-        raise InferenceError(429, "tier_busy", "The requested model tier and all faster tiers are busy.")
+        body = {**payload, "metadata": {"tags": ["&" + requested]}}
+        while True:
+            # A cold CPU can spend several minutes in prefill before the
+            # router has a first chunk to forward. Keep the request deadline
+            # and client-disconnect watcher in force throughout that wait.
+            timeout = {}
+            if requested.endswith("-cpu") or requested == "qwen4-r730-gpu":
+                timeout["timeout"] = ClientTimeout(total=900, connect=5, sock_read=895)
+            response = await self.client.post(
+                self.url, json=body,
+                headers={"Authorization": "Bearer " + self.credential}, allow_redirects=False, **timeout,
+            )
+            if response.status != 429 or not pinned:
+                break
+            response.close()
+            await asyncio.sleep(1)
+        if response.status == 200:
+            if response.headers.get("x-litellm-model-id") not in group["deployments"]:
+                response.close()
+                raise backend_error()
+            return response, requested
+        status = response.status
+        response.close()
+        if status == 429:
+            raise InferenceError(429, "tier_busy", "The selected host and processor group is busy.")
+        if status == 402 and requested in self.metered_models:
+            raise InferenceError(402,"insufficient_cc","Available credit does not cover the requested token limit.")
+        if status in (400, 413, 422):
+            raise invalid("The model rejected the input or output limits.")
+        raise backend_error()
 
     @staticmethod
     async def read_stream(reply, downstream, model, include_usage):

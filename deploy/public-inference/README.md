@@ -2,12 +2,12 @@
 
 Open Account Management and choose **API keys**. Create a named key and copy it
 when it is displayed. Use it as an OpenAI bearer key with the base URL
-`https://api.ksu.codes/v1`. Call `GET /models` to list the nine named worker groups and four speed aliases. Send text messages
+`https://api.ksu.codes/v1`. Call `GET /models` to list the nine named worker groups. Send text messages
 to `POST /chat/completions`. Standard SSE streaming is available with
 `"stream": true`. Pass `"stream_options": {"include_usage": true}` to receive
 the backend's token counts in the stream.
 
-For image input, select `qwen4-slow`, `qwen4-fast` or `qwen4-xfast` and send an array in a user
+For image input, select the GPU group on llm-49, llm-60, llm-79 or monitor-middle and send an array in a user
 message's `content`. For example, replace `BASE64` with the encoded file bytes:
 
 ```json
@@ -17,10 +17,10 @@ message's `content`. For example, replace `BASE64` with the encoded file bytes:
 
 Responses clients can send `POST /v1/responses` with the same bearer key.
 Supply the full conversation as `input` and use `store: false`. The shared
-translator supports JSON, SSE, reasoning, embedded images on vision tiers,
+translator supports JSON, SSE, reasoning, embedded images on vision groups,
 and client-executed function tools. Caddy supplies the ingress IP. Every model
 turn uses the existing Chat Completions admission and billing path, including
-account concurrency, tier overflow, idempotent replay and the request ID.
+account concurrency, worker placement, idempotent replay and the request ID.
 Install the [shared translator](https://github.com/CC-David-CC/litellm/tree/webos/integration/webos)
 on the gateway host before enabling the Caddy route.
 
@@ -31,15 +31,14 @@ includes base64 image data, conversation history, and tool definitions. Image
 parts keep their order and are saved with the transcript.
 The private pool gateways allow 160 MiB on the forwarding hop so that LiteLLM's
 serialization and additional fields fit when a client submits 128 MiB.
-Input character counts measure text. The `qwen4-xslow` tier rejects image input before
-billing or capacity routing. A busy vision tier can overflow to a faster
-image-capable tier in the same family.
+Input character counts measure text. A CPU or R730 group rejects image input before
+billing or capacity routing. A busy group returns HTTP 429 for ordinary requests.
 
 For native function calling, send Chat Completions `tools` entries with
 `type: "function"`. A reply can contain several `message.tool_calls`.
 Run the selected functions in the client, append the assistant message,
 and send one `role: "tool"` message per result with its `tool_call_id`.
-On vision tiers, a matched tool result may contain embedded images using the
+On vision groups, a matched tool result may contain embedded images using the
 same content parts and request-wide image limits as user messages.
 In streams, assemble argument fragments by `delta.tool_calls[].index`.
 Each model turn is metered, including one that requests a tool. Retrying that turn with the same idempotency key replays its call IDs
@@ -61,18 +60,17 @@ min-p 0 and repetition penalty 1. Explicit sampling values take precedence.
 
 The API reserves enough CC for the eligible workers' maximum input and output cost. It settles measured work on the serving worker, releases unused credit and charges zero transfer fees. Account Management shows the amount and request ID in **API keys → Request history**. Each payment has the ledger reference `gpu:<id>`. [Live worker speeds, prices and cache charges](../INFERENCE-PRICING.md)
 
-For exact placement choose a host and processor such as `qwen4-llm-49-gpu`. The four speed aliases use the configured pool. Ordinary alias requests may overflow before the worker has received a spending authorization. A saved-tip request stays on its selected group or speed and waits for capacity. Use `Idempotency-Key` to retry an ambiguous request. A retained completion replays with its original charge and tool call IDs.
+Choose a host and processor such as `qwen4-llm-49-gpu`. The four speed selectors have been retired. A saved-tip request waits for capacity on the selected group. Use `Idempotency-Key` to retry an ambiguous request. A retained completion replays with its original charge and tool call IDs.
 
-Select `qwen4-xslow` to use the shared pool of three Tesla P4 GPU workers
-and seven CPU workers. Public API and LAN fleet clients use the same model
-name. The router chooses an available deployment, and each P4 handles one
-request at a time.
+Use `qwen4-r730-gpu` for the three Tesla P4 slots and `qwen4-r730-cpu` for the four CPU slots. The router balances work within the chosen group.
 
 ## Live worker groups and receipts
 
-The public model listing puts the nine host and processor groups first. Entries with `webos.kind` set to `worker_group` include a slot count. The four speed aliases remain available to existing clients. A named group pins admission to its host and processor. The GPU and CPU groups on one host have separate queues. A normal QCodex side question stays on the original selection.
+Set `WEBOS_INFERENCE_WORKER_GROUPS` to the same deployment manifest used by the router. The meter manifest's `models` array must contain exactly the group keys. Retain the slot IDs, worker credentials and rate card when migrating. Drain inference before switching both services together. Verify the nine IDs in discovery and the deployment IDs on successful calls.
 
-The metered gateway requires database migrations `004_worker_placement.sql` through `007_public_meter_policy.sql`, a loaded versioned tariff and the gateway role grants in `meter_grants.psql`. Its systemd credentials identify the private worker callback listener, the dispatch signer and each authorized slot. Each public group and alias must cover all its eligible slots. Production uses tariff `qwen-groups-20261210-v1`. Once active, an incomplete configuration stops admission before compute. An older gateway can resume the flat tariff only after an explicit database policy change.
+The public model listing returns the nine host and processor groups. Entries with `webos.kind` set to `worker_group` include a slot count. Slot counts describe configured capacity. Check service health separately. A named group pins admission to its host and processor. The GPU and CPU groups on one host have separate queues. A normal QCodex side question stays on the original selection.
+
+The metered gateway requires database migrations `004_worker_placement.sql` through `007_public_meter_policy.sql`, a loaded versioned tariff and the gateway role grants in `meter_grants.psql`. Its systemd credentials identify the private worker callback listener, the dispatch signer and each authorized slot. Each public group must cover all its eligible slots. Production uses tariff `qwen-groups-20261210-v1`. Once active, an incomplete configuration stops admission before compute. An older gateway can resume the flat tariff only after an explicit database policy change.
 
 The owner can retrieve settled totals with `GET /v1/goal-usage?goal=UUID` or with both `thread` and `turn`. Receipts count settled jobs once and include pending jobs separately. Operators can compare a worker's native process and request IDs to the signed meter order. Inspect `meter_diagnostic` alongside open holds when a receipt is delayed or its counters disagree with the response. [Rate card and rehearsal results](../INFERENCE-PRICING.md)
 
@@ -124,7 +122,7 @@ from `pcc_fixed_two_pass_no_thinking` to `pcc_fixed_two_pass: true`.
 Use `reasoning_effort: "none"` and `loop_direct_t1: false` with the loaded
 two-pass adapter. This keeps two passes active at every effort level.
 
-### Qwen4 xfast GPU image reader
+### Qwen4 llm-60 GPU image reader
 
 The RTX PRO 6000 Blackwell worker uses the CUDA build of Strata's image reader.
 From the deployed Strata source tree, build for compute capability 12.0:
@@ -164,8 +162,7 @@ and confirm that `nvidia-smi` lists the `strata-vision` process.
 
 ### Qwen4 slow and fast CPU image readers
 
-The RTX 3070 and RX 7900 XTX serve `qwen4-slow`. The RTX 4090 serves
-`qwen4-fast`. Each host uses four CPU threads and the same BF16 projector
+The RTX 3070, RX 7900 XTX and RTX 4090 serve their respective GPU groups. Each host uses four CPU threads and the same BF16 projector
 to encode images in system RAM. The language model runs on the GPU.
 Build the reader on each host with `STRATA_VISION_CUDA=OFF`,
 `STRATA_VISION_HIP=OFF` and `STRATA_PORTABLE=OFF`. Omit the CUDA compiler

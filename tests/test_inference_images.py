@@ -5,14 +5,13 @@ from unittest.mock import AsyncMock, Mock, patch
 
 from PIL import Image
 
-from webos_inference import ALIASES as PUBLIC_ALIASES
 from webos_inference import InferenceAPI, normalize
 from webos_inference.chat_tools import MAX_IMAGES, message_length
 from webos_inference.store import InferenceError
 
 
-ALIASES = tuple(PUBLIC_ALIASES.split(","))
-TIER = "qwen4-xfast"
+ALIASES = ("qwen4-llm-49-cpu", "qwen4-llm-79-gpu", "qwen4-llm-49-gpu", "qwen4-llm-60-gpu", "qwen4-monitor-middle-gpu", "qwen4-r730-gpu")
+TIER = "qwen4-llm-60-gpu"
 
 
 def picture(fmt="PNG"):
@@ -54,7 +53,7 @@ class ImageInputTest(unittest.TestCase):
 
     def test_alias_before_capacity_and_user_role(self):
         for tier in ALIASES:
-            if tier == "qwen4-xslow":
+            if tier in ("qwen4-llm-49-cpu", "qwen4-r730-gpu"):
                 with self.subTest(tier=tier), self.assertRaisesRegex(InferenceError, "explicitly selecting"):
                     request([picture()], model=tier)
             else:
@@ -68,7 +67,7 @@ class ImageInputTest(unittest.TestCase):
     def test_matched_tool_images_preserve_order_and_accounting(self):
         parts = [picture(), {"type": "text", "text": "caption"}, picture("JPEG")]
         history = tool_history(parts)
-        for model in ("qwen4-fast", "qwen4-xfast"):
+        for model in ("qwen4-llm-49-gpu", "qwen4-llm-60-gpu"):
             for stream in (True, False):
                 with self.subTest(model=model, stream=stream):
                     payload, _ = normalize({"messages": history, "model": model, "stream": stream}, ALIASES)
@@ -96,7 +95,7 @@ class ImageInputTest(unittest.TestCase):
             with self.assertRaisesRegex(InferenceError, "megapixel"):
                 normalize({"messages": history, "model": TIER}, ALIASES)
         with self.assertRaisesRegex(InferenceError, "explicitly selecting"):
-            normalize({"messages": history, "model": "qwen4-xslow"}, ALIASES)
+            normalize({"messages": history, "model": "qwen4-llm-49-cpu"}, ALIASES)
 
     def test_invalid_image(self):
         image = picture()["image_url"]
@@ -124,16 +123,16 @@ class ImageInputTest(unittest.TestCase):
 
 
 class ImageCapacityTest(unittest.IsolatedAsyncioTestCase):
-    async def test_image_overflow_uses_only_faster_vision_tiers(self):
+    async def test_image_requests_stay_on_selected_processor(self):
         api = InferenceAPI(None, "http://router/v1", "test",
-                           ("qwen4-xslow", "qwen4-slow", "qwen4-other", "qwen4-fast", TIER))
+                           {name: {"deployments": [name]} for name in ALIASES})
         busy = Mock(status=429)
         api.client = Mock(post=AsyncMock(return_value=busy))
-        tiers = ["qwen4-slow", "qwen4-fast", TIER]
-        for index, tier in enumerate(tiers):
+        tiers = ["qwen4-llm-79-gpu", "qwen4-llm-49-gpu", TIER]
+        for tier in tiers:
             api.client.post.reset_mock()
             with self.subTest(tier=tier), self.assertRaises(InferenceError) as error:
                 await api.upstream(request([picture()], model=tier))
             self.assertEqual(error.exception.status, 429)
             tried = [call.kwargs["json"]["model"] for call in api.client.post.await_args_list]
-            self.assertEqual(tried, tiers[index:])
+            self.assertEqual(tried, [tier])
