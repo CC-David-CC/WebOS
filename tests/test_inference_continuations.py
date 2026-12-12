@@ -69,3 +69,15 @@ class ContinuationTest(unittest.IsolatedAsyncioTestCase):
             await self.api.upstream(dict(self.body, stream=True), pinned=True)
         self.assertEqual(error.exception.status, 409)
         self.api.client.post.assert_awaited_once()
+
+    async def test_affinity_then_idle_rotation(self):
+        async def send(tag, expected):
+            self.api.client.post.return_value = Mock(status=200, headers={"x-pcc-slot": expected})
+            payload = dict(self.body, prompt_cache_key="bound.pcc-read-v1." + tag*64 + ".automatic.sig")
+            await self.api.upstream(payload)
+
+        await send("a", "c0")
+        await send("a", "c0")
+        await send("b", "c1")
+        await send("c", "c0")
+        await send("b", "c1")

@@ -10,6 +10,7 @@ from .store import InferenceError
 def configure(api):
     api.cpu_ports = {}
     api.cpu_busy = set()
+    api.cpu_parents = {}
     for name, group in api.worker_groups.items():
         ports = group.get("cpu_ports")
         if ports is None:
@@ -23,6 +24,7 @@ def configure(api):
                 or set(ports).intersection([*api.cache_ports.values(), *api.cpu_ports.values()])):
             raise ValueError("Invalid local PCC continuation group")
         api.cpu_ports.update(zip(group["deployments"], ports))
+        api.cpu_parents.update(dict.fromkeys(group["deployments"]))
 
 
 async def prepare(api, owner, thread, fork_parent, tip, payload):
@@ -53,7 +55,11 @@ async def prepare(api, owner, thread, fork_parent, tip, payload):
 
 
 async def dispatch(api, group, payload, timeout):
-    slot = next((s for s in group["deployments"] if s not in api.cpu_busy), None)
+    # Prefer the last successful reader of a parent. Otherwise give the longest
+    # idle slot a turn. This is a scheduling hint only. Readers verify every hit.
+    tag = payload.get("prompt_cache_key", "").rpartition("pcc-read-v1.")[2].split(".")[0]
+    idle = [s for s in api.cpu_parents if s in group["deployments"] and s not in api.cpu_busy]
+    slot = next((s for s in idle if tag and api.cpu_parents[s] == tag), idle[0] if idle else None)
     if slot is None:
         raise InferenceError(429, "tier_busy", "The selected CPU group is busy.")
     api.cpu_busy.add(slot)
@@ -70,6 +76,9 @@ async def dispatch(api, group, payload, timeout):
         if response.status == 409:
             response.close()
             raise InferenceError(409, "checkpoint_mismatch", "The GPU checkpoint does not cover this request.")
+        if response.status == 200:
+            del api.cpu_parents[slot]
+            api.cpu_parents[slot] = tag or None
         return response
     finally:
         api.cpu_busy.discard(slot)
