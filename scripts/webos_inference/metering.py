@@ -304,6 +304,7 @@ def turn_usage(store, owner, thread, turn):
     with store.transaction() as db:
         row = db.execute("""
             SELECT count(*) AS requests,
+                   count(*) FILTER (WHERE o.settled_at IS NOT NULL AND r.status='completed') AS completed,
                    count(*) FILTER (WHERE o.settled_at IS NULL) AS pending,
                    array_agg(DISTINCT coalesce(o.worker_group, r.model)) AS workers,
                    round(1000 * extract(epoch from max(o.settled_at)-min(r.started_at)))::bigint AS elapsed_ms,
