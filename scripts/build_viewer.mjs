@@ -563,7 +563,10 @@ await copySource('apps/pohoda/app/icon.svg','assets/desktop/weather.svg');
 if (!filesPreview) {
 const mapsRoot='apps/isobar';
 const mapFiles=execFileSync('git',['-C',path.join(root,mapsRoot),'ls-files','-z','--','app.mjs','js','css','vendor','favicon.svg','LICENSE'],{encoding:'utf8'}).split('\0').filter(Boolean);
-const mapBundle=[];
+const weatherPlacesPath='assembly/viewer/weather-locations.mjs';
+const weatherPlaces={name:'weather-locations.mjs',bytes:await readFile(path.join(root,weatherPlacesPath))};
+sourceInputs.set(weatherPlacesPath,hash(weatherPlaces.bytes));
+const mapBundle=[weatherPlaces];
 for(const name of mapFiles){
   const relative=mapsRoot+'/'+name, bytes=await readFile(path.join(root,relative));
   sourceInputs.set(relative,hash(bytes));
@@ -581,7 +584,7 @@ try {
     if(hash(await readFile(path.join(root,relative)))!==item.sha256)throw Error('Weather source changed during build');
     sourceInputs.set(relative,item.sha256);
   }
-  const files=[{name:'index.mjs',bytes:await readFile(path.join(root,'apps/pohoda/app.mjs'))},
+  const files=[weatherPlaces,{name:'index.mjs',bytes:await readFile(path.join(root,'apps/pohoda/app.mjs'))},
     {name:'LICENSE',bytes:await readFile(path.join(root,'apps/pohoda/LICENSE'))}];
   for(const name of ['pohoda.mjs','pohoda.mjs.LEGAL.txt','THIRD_PARTY_LICENSES.txt']){
     files.push({name:'dist/'+name,bytes:await readFile(path.join(weatherDist,name))});
