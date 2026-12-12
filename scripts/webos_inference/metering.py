@@ -118,12 +118,15 @@ class Metering:
     @staticmethod
     def lock(db, job):
         # All worker callbacks, cancel, and recovery take the request lock first.
-        request = db.execute("SELECT id,owner,status,cc,input_tokens,output_tokens FROM request "
+        request = db.execute("SELECT id,owner,status,cc,input_tokens,output_tokens,codex_thread FROM request "
                              "WHERE id=%s FOR UPDATE", (job,)).fetchone()
         order = db.execute("SELECT * FROM meter_order WHERE request_id=%s FOR UPDATE", (job,)).fetchone()
         if not request or not order:
             raise InferenceError(404, "usage_unknown", "Unknown metered request.")
         return request, order
+
+    def cache_scope(self, owner, thread, slot):
+        return sign(self.dispatch_key, "auto-chat-v1", [owner, str(thread), slot])
 
     def event(self, store, operation, payload, signature):
         group = self.authenticated(operation, payload, signature)
@@ -132,7 +135,10 @@ class Metering:
         with store.transaction() as db:
             request, order = self.lock(db, job)
             if operation == "authorize":
-                return self.authorize(db, request, order, group, slot, execution, payload)
+                grant = self.authorize(db, request, order, group, slot, execution, payload)
+                if grant["granted"] and request["codex_thread"] and slot in getattr(self, "cache_slots", ()):
+                    grant["cache_scope"] = self.cache_scope(request["owner"], request["codex_thread"], slot)
+                return grant
             if operation != "receipt":
                 raise invalid("Unknown meter operation.")
             if (order["worker_group"], order["worker_slot"], order["execution"]) != (group, slot, execution):

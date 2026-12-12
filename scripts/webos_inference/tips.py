@@ -22,7 +22,7 @@ def is_side_conversation(messages):
                for prev, msg in zip(messages, messages[1:]))
 
 
-def saved_tip(payload, owner, enabled_groups=None, *, fork_parent=None):
+def saved_tip(payload, owner, enabled_groups=None, *, fork_parent=None, thread=None):
     if enabled_groups is not None and payload["model"] not in enabled_groups:
         return None
     messages = payload["messages"]
@@ -50,7 +50,7 @@ def saved_tip(payload, owner, enabled_groups=None, *, fork_parent=None):
               and tail[2]["role"] == "user" and isinstance(tail[2].get("content"), str)
               and tail[2]["content"].startswith("Side conversation boundary.\n")):
             operation = "use"
-        elif (fork_parent is not None and str(fork_parent) == tip_id and len(tail) >= 2
+        elif (tip_id in (str(fork_parent), str(thread)) and len(tail) >= 2
               and tail[0]["role"] == "assistant" and tail[-1]["role"] == "user"
               and all(m["role"] in ("system", "developer", "user") for m in tail[1:-1])):
             operation = "use"

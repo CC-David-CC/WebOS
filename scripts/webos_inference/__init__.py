@@ -13,7 +13,7 @@ from aiohttp import ClientError, ClientSession, ClientTimeout, DummyCookieJar, w
 
 from .chat_tools import collect_calls, invalid, message_length, normalize_messages, tool_call_ids, tool_options
 from .store import InferenceError, Store, unavailable
-from . import meter_listener, metering, placement, tips
+from . import cache, meter_listener, metering, placement, tips
 
 
 BODY_BYTES = 128 * 1024 * 1024
@@ -205,6 +205,18 @@ class InferenceAPI:
                 if any(meter.slots.get(slot, (None, None))[0] != model
                        for slot in self.worker_groups[model]["deployments"]):
                     raise ValueError(f"Missing worker meter for {model}")
+        self.cache_ports = {}
+        for group in worker_groups.values():
+            if "cache_port" in group:
+                port = group["cache_port"]
+                if type(port) is not int or not 1 <= port <= 65535 or len(group["deployments"]) != 1:
+                    raise ValueError("Invalid cache control port")
+                slot = group["deployments"][0]
+                if not meter or slot not in meter.slots:
+                    raise ValueError("A cache worker requires metering")
+                self.cache_ports[slot] = port
+        if meter:
+            meter.cache_slots = frozenset(self.cache_ports)
         self.pending = set()
         self.tip_locks = tips.queues(self.worker_groups)
         self.tip_waiters = {}
@@ -288,6 +300,24 @@ class InferenceAPI:
         return web.json_response(row, headers={"Cache-Control": "no-store"})
 
     @api_error
+    async def chat_cache(self, request):
+        key = await self.key(request)
+        if request.content_type != "application/json" or request.headers.get("Content-Encoding") or not (
+                0 < (request.content_length or 0) <= 1024):
+            raise invalid("Provide a small JSON cache request.")
+        try:
+            data = await request.json()
+        except (ValueError, UnicodeError, RecursionError):
+            raise invalid("Invalid cache request.") from None
+        if not isinstance(data, dict) or data.keys() - {"thread", "action", "confirm"}:
+            raise invalid("Unknown cache request field.")
+        thread = placement.uuid_value(data.get("thread"))
+        if not thread or not isinstance(data.get("confirm", ""), str):
+            raise invalid("Provide the thread ID and a valid cache operation.")
+        row = await cache.manage(self, key["owner"], thread, data.get("action"), data.get("confirm", ""))
+        return web.json_response(row, headers={"Cache-Control": "no-store"})
+
+    @api_error
     async def goal_usage(self, request):
         key = await self.key(request)
         goal, thread, turn = (placement.uuid_value(request.query.get(k)) for k in ("goal","thread","turn"))
@@ -340,7 +370,7 @@ class InferenceAPI:
         messages = upstream["messages"]
         if str(upstream.get("prompt_cache_key", "")).startswith((tips.PREFIX,"pcc-meter-v1.",metering.PREFIX)):
             raise invalid("That cache key namespace is reserved.")
-        tip = await asyncio.to_thread(tips.saved_tip, upstream, key["owner"], self.tip_locks, fork_parent=fork_parent)
+        tip = await asyncio.to_thread(tips.saved_tip, upstream, key["owner"], self.tip_locks, fork_parent=fork_parent, thread=thread)
         if tip:
             upstream["prompt_cache_key"] = tip[1]
         order = None
@@ -644,6 +674,7 @@ class InferenceAPI:
         if self.worker_groups:
             app.router.add_get("/v1/worker-placement", self.worker_placement, allow_head=False)
         if self.meter:
+            app.router.add_post("/v1/chat-cache", self.chat_cache)
             app.router.add_get("/v1/goal-usage",self.goal_usage,allow_head=False)
 
 
