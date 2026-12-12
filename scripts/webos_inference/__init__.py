@@ -11,7 +11,7 @@ from pathlib import Path
 
 from aiohttp import ClientError, ClientSession, ClientTimeout, DummyCookieJar, web
 
-from .chat_tools import collect_calls, invalid, message_length, normalize_messages, tool_call_ids, tool_options
+from .chat_tools import VISION_MODELS, collect_calls, invalid, message_length, normalize_messages, tool_call_ids, tool_options
 from .store import InferenceError, Store, unavailable
 from . import cache, catalog, continuations, fleet_jobs, meter_listener, metering, placement, tips, transfers
 
@@ -95,7 +95,12 @@ def normalize(body, worker_groups):
     if body.keys() - REQUEST_FIELDS - (QWEN_FIELDS if qwen else set()):
         raise invalid("Unsupported chat completion parameters.")
     tool_options(body)
-    messages = normalize_messages(body.get("messages"), qwen, body["model"])
+    vision = VISION_MODELS
+    if isinstance(worker_groups,dict):
+        vision = tuple(name for name,group in worker_groups.items()
+                       if name.endswith("-gpu") and not group.get("maintenance")
+                       and group.get("vision", name in VISION_MODELS))
+    messages = normalize_messages(body.get("messages"), qwen, body["model"], vision)
     if type(body.get("n", 1)) is not int or body.get("n", 1) != 1:
         raise invalid("Only one completion per request is supported.")
     stream = body.get("stream", False)

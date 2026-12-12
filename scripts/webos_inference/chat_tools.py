@@ -12,7 +12,7 @@ from .store import InferenceError
 
 NAME = re.compile(r"[A-Za-z0-9_-]{1,64}")
 CALL_LIMIT = 128
-VISION_MODELS = ("qwen4-llm-49-gpu", "qwen4-llm-60-gpu", "qwen4-llm-79-gpu", "qwen4-monitor-middle-gpu")
+VISION_MODELS = ("qwen4-llm-49-gpu", "qwen4-llm-60-gpu", "qwen4-monitor-middle-gpu")
 IMAGE_FORMATS = {"data:image/png;base64": "PNG", "data:image/jpeg;base64": "JPEG",
                  "data:image/webp;base64": "WEBP", "data:image/gif;base64": "GIF"}
 MAX_IMAGES = 64
@@ -106,7 +106,7 @@ def image_pixels(image):
     return pixels
 
 
-def message_content(content, model, role, images):
+def message_content(content, model, role, images, vision=VISION_MODELS):
     if not isinstance(content, list):
         return text(content)
     strings = []
@@ -114,8 +114,8 @@ def message_content(content, model, role, images):
         if isinstance(part, dict) and set(part) == {"type", "text"} and part["type"] == "text":
             strings.append(text(part["text"]))
         elif isinstance(part, dict) and set(part) == {"type", "image_url"} and part["type"] == "image_url":
-            if model not in VISION_MODELS:
-                raise invalid(f"Image input requires explicitly selecting one of {', '.join(VISION_MODELS)}.")
+            if model not in vision:
+                raise invalid(f"Image input requires explicitly selecting one of {', '.join(vision)}.")
             if role not in ("user", "tool"):
                 raise invalid("Image input belongs in user messages or matched tool results.")
             if len(images) >= MAX_IMAGES:
@@ -126,7 +126,7 @@ def message_content(content, model, role, images):
     return "".join(strings) if len(strings) == len(content) else content
 
 
-def normalize_messages(messages, qwen, model):
+def normalize_messages(messages, qwen, model, vision=VISION_MODELS):
     if not isinstance(messages, list) or not 1 <= len(messages) <= 4096:
         raise invalid("Supply 1 to 4096 messages.")
     normalized = []
@@ -165,7 +165,7 @@ def normalize_messages(messages, qwen, model):
         if not (msg.get("tool_calls") and content is None):
             if role == "assistant" and content is None and msg.get("reasoning_content"):
                 content = ""
-            msg["content"] = message_content(content, model, role, images)
+            msg["content"] = message_content(content, model, role, images, vision)
         normalized.append(msg)
     if pending:
         raise invalid("Supply tool results before requesting the next completion.")

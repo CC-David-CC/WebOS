@@ -10,7 +10,7 @@ from webos_inference.chat_tools import MAX_IMAGES, message_length
 from webos_inference.store import InferenceError
 
 
-ALIASES = ("qwen4-llm-49-cpu", "qwen4-llm-79-gpu", "qwen4-llm-49-gpu", "qwen4-llm-60-gpu", "qwen4-monitor-middle-gpu", "qwen4-r730-gpu")
+ALIASES = ("qwen4-llm-49-cpu", "qwen4-llm-49-gpu", "qwen4-llm-60-gpu", "qwen4-monitor-middle-gpu", "qwen4-r730-gpu")
 TIER = "qwen4-llm-60-gpu"
 
 
@@ -128,7 +128,7 @@ class ImageCapacityTest(unittest.IsolatedAsyncioTestCase):
                            {name: {"deployments": [name]} for name in ALIASES})
         busy = Mock(status=429)
         api.client = Mock(post=AsyncMock(return_value=busy))
-        tiers = ["qwen4-llm-79-gpu", "qwen4-llm-49-gpu", TIER]
+        tiers = ["qwen4-monitor-middle-gpu", "qwen4-llm-49-gpu", TIER]
         for tier in tiers:
             api.client.post.reset_mock()
             with self.subTest(tier=tier), self.assertRaises(InferenceError) as error:
