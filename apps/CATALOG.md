@@ -6,7 +6,7 @@
 
 Linux X11 (ARM64) is the active graphical Linux launcher under Programming. The slower [Linux X11](https://github.com/CC-David-CC/linux-x11) launcher is deprecated and disabled on ksu.codes. Both Terminal launchers remain available.
 
-The [application assembly](https://github.com/CC-David-CC/WebOS/tree/290f35ee4f0a2718156deffe8839b946ce501b09) selects 231 components across 188 app repositories, nine platform components and 34 other sources. Git submodules select 221 revisions and the source lock selects ten. A launcher can depend on several components.
+The [application assembly](https://github.com/CC-David-CC/WebOS/tree/d972cbd6b46b04c0a1ea5331cfa435776b6b63b6) selects 231 components across 188 app repositories, nine platform components and 34 other sources. Git submodules select 221 revisions and the source lock selects ten. A launcher can depend on several components.
 
 [Release manifest](https://ksu.codes/viewer-release.json) · [Build](https://ksu.codes/viewer-build.json) · [Desktop profile](https://ksu.codes/viewer-profile.json) · [Bundle registry](https://ksu.codes/assets/desktop/apps.json) · [Machine-readable menu snapshot](launchers.json)
 
@@ -78,7 +78,7 @@ The tables below record visibility in two sessions. A guest may see a launcher a
 | Embroidery Studio (StitchFoundry) | `embroidery-studio` | Shown | [apps/embroidery-studio](https://github.com/CC-David-CC/embroidery-studio/tree/d09260c0c682d6c6997d47d022384d4034548bc9) | Matches |
 | FashionCraft | `fashioncraft` | Shown | [apps/fashioncraft](https://github.com/CC-David-CC/fashioncraft/tree/5c61c75c408f52be8bb2f491f1729dd0e6c77258) | Matches |
 | Sewing Pattern Drafter | `sewing-pattern-drafter` | Shown | [apps/gusset-pattern-drafter](https://github.com/CC-David-CC/gusset-pattern-drafter/tree/c0b0b94abbc2572d181953d08244b406b105dd0e) | Matches |
-| Stitch Converter (tsembroidery) | `stitch-converter` | Shown | [apps/stitch-converter](https://github.com/CC-David-CC/stitch-converter/tree/bdbc3b954c25b94bb5a2f3cfc9840a6c4ecf4679) | Matches |
+| Stitch Converter (tsembroidery) | `stitch-converter` | Shown | [apps/stitch-converter](https://github.com/CC-David-CC/stitch-converter/tree/6deeba9565d59a8cfdce35ff6b00c05550a10594) | Matches |
 
 ### Diagramming (5)
 
@@ -104,7 +104,7 @@ The tables below record visibility in two sessions. A guest may see a launcher a
 | Arduino Simulator (AVR8js) | `arduino-simulator` | Shown | [apps/arduino-simulator](https://github.com/CC-David-CC/arduino-simulator/tree/a8d5f92b46e989e2ae52dac2f7b8902fb5093c3c) | Matches |
 | Circuit Lab | `circuit-lab` | Shown | [apps/circuit-lab](https://github.com/CC-David-CC/circuit-lab/tree/1a1671bc2795bcab627d5420bf5dbbf326501254) | Matches |
 | Circuit Simulator (CircuitJS) | `circuitjs` | Shown | [apps/circuitjs](https://github.com/CC-David-CC/circuitjs/tree/357845ec9db6d1682fc2ca7afe8dbf8482be3ab5) | Matches |
-| Digital Logic Simulator (DigitalJS) | `digital-logic` | Shown | [apps/digital-logic](https://github.com/CC-David-CC/digital-logic/tree/ee5340f81bff7dd4895ed0664273bdf78f17842d) | Differs `89b5f22e5f39` |
+| Digital Logic Simulator (DigitalJS) | `digital-logic` | Shown | [apps/digital-logic](https://github.com/CC-David-CC/digital-logic/tree/ee5340f81bff7dd4895ed0664273bdf78f17842d) | Matches |
 | Electronics Design (designElectronics) | `electronics-design` | Shown | [apps/electronics-design](https://github.com/CC-David-CC/electronics-design/tree/1240d817db549235df279814ba81b5fac94af058) | Matches |
 | ESP32 Firmware Lab | `esp32sim` | Shown | [apps/esp32sim](https://github.com/CC-David-CC/esp32sim/tree/48e5a41b779c8666fd2f47165c7e61053279f4d6) | Matches |
 | HDL Workbench | `hdl-workbench` | Shown | [apps/hdl-workbench](https://github.com/CC-David-CC/verisim/tree/8748c81bfb2f679c8dd08ea8267e42b37f5397f8) | Matches |
@@ -178,7 +178,7 @@ The tables below record visibility in two sessions. A guest may see a launcher a
 
 | Menu item | Launcher ID | Guest menu | App source | Manifest component |
 | --- | --- | --- | --- | --- |
-| Help | `help` | Shown | [apps/help](https://github.com/CC-David-CC/help/tree/0da176cf96ff1a3805fc25b3a879b34e33fbc19b) | Matches |
+| Help | `help` | Shown | [apps/help](https://github.com/CC-David-CC/help/tree/9e2acc53932b71f2b8def6fad3cc18284efed419) | Matches |
 
 ### Learning (1)
 
@@ -192,7 +192,7 @@ The tables below record visibility in two sessions. A guest may see a launcher a
 | --- | --- | --- | --- | --- |
 | Assets & Inventory → Asset Register | `asset-register` | Hidden | [apps/asset-register](https://github.com/CC-David-CC/asset-register/tree/4def0687e4096285a1673081cb1e8f76ec89fbc0) | Matches |
 | Assets & Inventory → Fleet | `fleet` | Hidden | [apps/fleet](https://github.com/CC-David-CC/fleet/tree/313d6da68b96347c9661b10af3852c6e7be94ba1) | Matches |
-| Assets & Inventory → Inventory | `inventory` | Hidden | [apps/inventory](https://github.com/CC-David-CC/inventory/tree/521019838faedd0406113d67918f7606878ee8b7) | Matches |
+| Assets & Inventory → Inventory | `inventory` | Hidden | [apps/inventory](https://github.com/CC-David-CC/inventory/tree/b0ede4612fde65d51964cf770d3060404347dea8) | Matches |
 | Client Services → Childcare | `childcare` | Hidden | [apps/childcare](https://github.com/CC-David-CC/childcare/tree/d1ce3a7962b090473e94091ff43c3de671b67883) | Matches |
 | Client Services → Contracts | `contracts` | Hidden | [apps/contracts](https://github.com/CC-David-CC/contracts/tree/24abd1951613096395a01a82d14596b67944ba95) | Matches |
 | Client Services → CRM | `crm` | Hidden | [apps/crm](https://github.com/CC-David-CC/crm/tree/dbe37bee63d30d5587da1543db3a61c797248160) | Matches |
@@ -209,12 +209,12 @@ The tables below record visibility in two sessions. A guest may see a launcher a
 | People & Projects → Shifts | `shifts` | Hidden | [apps/shifts](https://github.com/CC-David-CC/shifts/tree/2770a21b8f05ab07cb5b46faf0660ef53be01087) | Matches |
 | People & Projects → Time Tracking | `time-tracking` | Hidden | [apps/time-tracking](https://github.com/CC-David-CC/time-tracking/tree/bb560c7e4ac0a80c1a18bd03010ec690cd775934) | Matches |
 | Property Management | `property-management` | Hidden | [apps/property-management](https://github.com/CC-David-CC/property-management/tree/0165ddf112c33fe09db015527c819e22cbe1225a) | Matches |
-| Records & Reporting → Data Explorer (Perspective + DuckDB) | `data-explorer` | Shown | [apps/data-explorer](https://github.com/CC-David-CC/data-explorer/tree/b0eab1a80bf2146bf540a337c39e5c6f28f1d3dd) | Differs `da852845a17e` |
+| Records & Reporting → Data Explorer (Perspective + DuckDB) | `data-explorer` | Shown | [apps/data-explorer](https://github.com/CC-David-CC/data-explorer/tree/b0eab1a80bf2146bf540a337c39e5c6f28f1d3dd) | Matches |
 | Records & Reporting → MetricCraft | `metriccraft` | Shown | [apps/metriccraft](https://github.com/CC-David-CC/metriccraft/tree/0fa962194bd99bdcd44dc6ba29ef290d597bc2f8) | Matches |
 | Records & Reporting → Records | `records` | Hidden | [apps/records](https://github.com/CC-David-CC/records/tree/055369de5f728c9610523b4cd4cf189be855f824) | Matches |
-| Records & Reporting → Surveys | `surveys` | Hidden | [apps/surveys](https://github.com/CC-David-CC/surveys/tree/abfb1e22cf2c98103cb416318c5a3049844b85d1) | Differs `e6e8159c8256` |
+| Records & Reporting → Surveys | `surveys` | Hidden | [apps/surveys](https://github.com/CC-David-CC/surveys/tree/abfb1e22cf2c98103cb416318c5a3049844b85d1) | Matches |
 | Records & Reporting → Town Clerk | `town-clerk` | Shown | [apps/town-clerk](https://github.com/CC-David-CC/Town-Clerk/tree/ba374d91577f48e14d239d3a3d5e53f0e1ef6c60201f74a4ba1b27433e932e6a) | Matches |
-| Records & Reporting → Workspace Wiki | `workspace-wiki` | Hidden | [apps/workspace-wiki](https://github.com/CC-David-CC/workspace-wiki/tree/2da5ceb819408d3a1fa54f0593ce68034e10aeeb) | Differs `0dfd3ada7552` |
+| Records & Reporting → Workspace Wiki | `workspace-wiki` | Hidden | [apps/workspace-wiki](https://github.com/CC-David-CC/workspace-wiki/tree/2da5ceb819408d3a1fa54f0593ce68034e10aeeb) | Matches |
 | Turnover | `turnover` | Hidden | [apps/turnover](https://github.com/CC-David-CC/Turnover/tree/6aac8c628f499ca5eddcfde87d73ddc0ba279a6392cd75345af4435be066bb37) | Matches |
 
 ### Materials & Textures (2)
@@ -231,18 +231,18 @@ The tables below record visibility in two sessions. A guest may see a launcher a
 | AI Chat | `ai-chat` | Hidden | [apps/ai-chat](https://github.com/CC-David-CC/LibreChat/tree/c05c0b62252d4527afcb35c1d0b1a87f5cc61f14) | Matches |
 | DeckCraft | `deckcraft` | Shown | [apps/deckcraft](https://github.com/CC-David-CC/deckcraft/tree/9b74847117b25fb02305ffc474fe6f6352fbc47e) | Matches |
 | DesignCraft | `designcraft` | Shown | [apps/designcraft](https://github.com/CC-David-CC/designcraft/tree/7079c7d98446293f63551db82b052d7dd9e7e3a8) | Matches |
-| Document Editor (Tiptap) | `document-editor` | Shown | [apps/document-editor](https://github.com/CC-David-CC/document-editor/tree/4cff1aa8306263d98aecb16afe6ece351b75a9f4) | Differs `40b3c118654c` |
+| Document Editor (Tiptap) | `document-editor` | Shown | [apps/document-editor](https://github.com/CC-David-CC/document-editor/tree/4cff1aa8306263d98aecb16afe6ece351b75a9f4) | Matches |
 | GridCraft | `gridcraft` | Shown | [apps/gridcraft](https://github.com/CC-David-CC/gridcraft/tree/5c409607c0b4a296dcd52c9f3ab1b7b524abda2e) | Matches |
 | LoveCraft | `lovecraft` | Shown | [apps/lovecraft](https://github.com/CC-David-CC/LoveCraft/tree/be16cea0d94d143b3cccd0651a5dc985f1f8321e) | Matches |
 | MailCraft | `mailcraft` | Hidden | [apps/mailcraft](https://github.com/CC-David-CC/mailcraft/tree/4f4670c18623934a8ea08504d14a951b8ac40739) | Matches |
 | MatCraft | `matcraft` | Shown | [apps/matcraft](https://github.com/CC-David-CC/matcraft/tree/f91d07b74a58b17a02850bbafde6fdaefe9072e6) | Matches |
 | NoteCraft | `notecraft` | Shown | [apps/notecraft](https://github.com/CC-David-CC/notecraft/tree/3c8df29af5c9fac6515dcf874dd796de5b50ea3a) | Matches |
-| PDF Viewer (PDF.js) | `pdf-viewer` | Shown | [apps/pdf-viewer](https://github.com/CC-David-CC/pdf-viewer/tree/1d21e3390907e283ee2772067041a9c16366b0fe) | Differs `67b83043efd4` |
+| PDF Viewer (PDF.js) | `pdf-viewer` | Shown | [apps/pdf-viewer](https://github.com/CC-David-CC/pdf-viewer/tree/1d21e3390907e283ee2772067041a9c16366b0fe) | Matches |
 | PdfCraft | `pdfcraft` | Shown | [apps/pdfcraft](https://github.com/CC-David-CC/pdfcraft/tree/d190e80706c5bf9300dc4f86b7795f028fe20f9e) | Matches |
 | ProseCraft | `prosecraft` | Shown | [apps/prosecraft](https://github.com/CC-David-CC/ProseCraft/tree/9f8faf662ad9db31da110268c9f4a084dbef9ed5) | Matches |
 | Scríobh | `scriobh` | Shown | [apps/scriobh](https://github.com/CC-David-CC/scriobh/tree/afc3feb3038781dc723d9342459d813d44fbf2eb) | Matches |
-| Spreadsheet (Jspreadsheet CE + SheetJS CE) | `spreadsheet` | Shown | [apps/spreadsheet](https://github.com/CC-David-CC/spreadsheet/tree/82c7f28962f990a18d54a87cb0cc606a3abad9c8) | Differs `0d7e6067b4ae` |
-| Text Editor (CodeMirror 6) | `text` | Shown | [apps/text](https://github.com/CC-David-CC/text/tree/5a4b0bbd0a0b02a3a434d754d6ab03c87a36def2) | Differs `2ead172f8972` |
+| Spreadsheet (Jspreadsheet CE + SheetJS CE) | `spreadsheet` | Shown | [apps/spreadsheet](https://github.com/CC-David-CC/spreadsheet/tree/82c7f28962f990a18d54a87cb0cc606a3abad9c8) | Matches |
+| Text Editor (CodeMirror 6) | `text` | Shown | [apps/text](https://github.com/CC-David-CC/text/tree/7408a079f5b374b19657c100d658b629f523fb20) | Matches |
 | TextCraft | `textcraft` | Shown | [apps/textcraft](https://github.com/CC-David-CC/textcraft/tree/5013ab7dfde6ed14f10bfcf55499576b21ad1226) | Matches |
 | WordCraft | `wordcraft` | Shown | [apps/wordcraft](https://github.com/CC-David-CC/wordcraft/tree/ff5edad3f0f57a8109a3efd14587c6cae9f7e85b) | Matches |
 
@@ -257,7 +257,7 @@ The tables below record visibility in two sessions. A guest may see a launcher a
 | MathCraft | `mathcraft` | Shown | [apps/mathcraft](https://github.com/CC-David-CC/mathcraft/tree/35851381ac2f90f812759dc3cb9ac4621aaad5e9) | Matches |
 | MathCraft2 | `mathcraft2` | Shown | [apps/mathcraft2](https://github.com/CC-David-CC/MathCraft-upstream/tree/06ce75d2c9712169cb2a801becb2945eb135b45c) | Matches |
 | Python Notebook (JupyterLite + Pyodide) | `notebook` | Shown | [apps/notebook](https://github.com/CC-David-CC/notebook/tree/ea0c9700bfdddbaab0ddfd538fc5f9037dbd5616) | Matches |
-| RISC-V Machine Lab | `riscv-rust` | Shown | [apps/riscv-rust](https://github.com/CC-David-CC/riscv-rust/tree/7d23dfa90b56f03aa43a479793e9cb83d2707919) | Differs `9a52b700071c` |
+| RISC-V Machine Lab | `riscv-rust` | Shown | [apps/riscv-rust](https://github.com/CC-David-CC/riscv-rust/tree/7d23dfa90b56f03aa43a479793e9cb83d2707919) | Matches |
 | Terminal | `terminal` | Shown | [apps/terminal](https://github.com/CC-David-CC/terminal/tree/4273361c3707a084b3690a38ceddfdc79731f406) | Matches |
 | Terminal (ARM64) | `terminal-arm64` | Shown | [apps/terminal-arm64](https://github.com/CC-David-CC/terminal-arm64/tree/805b2804cd12e0a25643cb5c4327a8361d9473c9) | Matches |
 
@@ -275,43 +275,40 @@ The tables below record visibility in two sessions. A guest may see a launcher a
 
 | Menu item | Launcher ID | Guest menu | App source | Manifest component |
 | --- | --- | --- | --- | --- |
-| Account Management | `account-management` | Hidden | [apps/account-management](https://github.com/CC-David-CC/account-management/tree/4456a4944590281df3247bb3d1771f3268c8c292) | Matches |
-| Calculator | `calculator` | Shown | [apps/calculator](https://github.com/CC-David-CC/calculator/tree/4a73da461e51315c65cb1f3a22d77b4af64010fe) | Differs `e5db16197447` |
-| Files | `files` | Shown | [apps/files](https://github.com/CC-David-CC/files/tree/02c5f8c8979bdfa215e3f797666872c21e0f1013) | Matches |
+| Account Management | `account-management` | Hidden | [apps/account-management](https://github.com/CC-David-CC/account-management/tree/61f88ebf13e82305a149265e567107e1f0baf10e) | Matches |
+| Calculator | `calculator` | Shown | [apps/calculator](https://github.com/CC-David-CC/calculator/tree/4d52d280d2ad3692b9512a2ac9f25194abeb07b2) | Matches |
+| Files | `files` | Shown | [apps/files](https://github.com/CC-David-CC/files/tree/eebf1be240bac9d28096be45d60eed63745c1bc0) | Matches |
 | GPU Monitor | `gpu-monitor` | Shown | [apps/gpu-monitor](https://github.com/CC-David-CC/gpu-monitor/tree/7359c89f50079ab85bd8867791a383d0be6fd3cb) | Matches |
 | GPU Text | `gpu-text` | Shown | [apps/gpu-text](https://github.com/CC-David-CC/gpu-text/tree/86cfe019336abf9ee8e6642f24244e5762544583) | Matches |
-| Ledger | `ledger` | Shown | [apps/ledger](https://github.com/CC-David-CC/ledger/tree/44396fe27918e956547de3b0554740eb7ca4db8f) | Matches |
+| Ledger | `ledger` | Shown | [apps/ledger](https://github.com/CC-David-CC/ledger/tree/1a7bd18d04f7d175e4ef75aa6ae2c735b4fd91ac) | Matches |
 | Remote Desktop | `remote-desktop` | Hidden | [apps/remote-desktop](https://github.com/CC-David-CC/noVNC/tree/7f330ed45ea189da7bf4452e50e6fbfc5d5eccb1) | Matches |
-| RustIRC | `rustirc` | Shown | [apps/rustirc](https://github.com/CC-David-CC/RustIRC/tree/6bd17f67febf9e8e852ed6fd84f90a8952abf74a) | Differs `a19206144753` |
-| WebOS Chat | `webos-chat` | Hidden | [apps/webos-chat](https://github.com/CC-David-CC/webos-chat/tree/85a2c71a2870da42788c577291bc322934139c25) | Differs `d1cad10bada8` |
+| RustIRC | `rustirc` | Shown | [apps/rustirc](https://github.com/CC-David-CC/RustIRC/tree/6bd17f67febf9e8e852ed6fd84f90a8952abf74a) | Matches |
+| WebOS Chat | `webos-chat` | Hidden | [apps/webos-chat](https://github.com/CC-David-CC/webos-chat/tree/85a2c71a2870da42788c577291bc322934139c25) | Matches |
 
 ### Weather & Maps (3)
 
 | Menu item | Launcher ID | Guest menu | App source | Manifest component |
 | --- | --- | --- | --- | --- |
 | EarthCraft | `earthcraft` | Shown | [apps/earthcraft](https://github.com/CC-David-CC/EarthCraft/tree/25a7add69726ff0cc3a3bfa8df376c5910236c71) | Matches |
-| Weather | `weather` | Shown | [apps/pohoda](https://github.com/CC-David-CC/pohoda/tree/aefd8199c641a6f9260691e3e09b0f056444bb4e) | Matches |
-| Weather Maps | `weather-maps` | Shown | [apps/isobar](https://github.com/CC-David-CC/isobar/tree/9944806d8b31fd9f6e6993c7141dadc510ec55de) | Matches |
+| Weather | `weather` | Shown | [apps/pohoda](https://github.com/CC-David-CC/pohoda/tree/6e32b1ea4e73d4516d17c4e14583ce585af98132) | Matches |
+| Weather Maps | `weather-maps` | Shown | [apps/isobar](https://github.com/CC-David-CC/isobar/tree/f9732308cf1e43df3b5966dc0ea0f8379d4ee4d5) | Matches |
 
-## Source differences
+## Reconciled sources
 
-Thirteen app selections, including the deprecated Linux X11 source, differ from the component revisions in the release manifest. The jsketcher launcher uses apps/acad. Its package receipt and archived editor source match the selected ACAD revision. The standalone apps/jsketcher source has no launcher. Recheck the shipped bundle and build inputs before advancing these pins. This inventory update keeps the recorded code revisions intact.
+The thirteen earlier differences were reconciled in the [readiness release](https://github.com/CC-David-CC/WebOS/tree/webos/readiness-20261212). The package revisions in this table follow this branch's release inputs. The public manifest above identifies the version currently served.
 
-| Source | Assembly revision | Release component revision |
+### Human workflow checks
+
+| App | A practical first task | Checks and limits |
 | --- | --- | --- |
-| [apps/calculator](https://github.com/CC-David-CC/calculator/tree/4a73da461e51315c65cb1f3a22d77b4af64010fe) | `4a73da461e51315c65cb1f3a22d77b4af64010fe` | `e5db1619744735eec01999e0a03632888cefe46b` |
-| [apps/data-explorer](https://github.com/CC-David-CC/data-explorer/tree/b0eab1a80bf2146bf540a337c39e5c6f28f1d3dd) | `b0eab1a80bf2146bf540a337c39e5c6f28f1d3dd` | `da852845a17e7bfa999102eb2490dc3fb1a664b6` |
-| [apps/digital-logic](https://github.com/CC-David-CC/digital-logic/tree/ee5340f81bff7dd4895ed0664273bdf78f17842d) | `ee5340f81bff7dd4895ed0664273bdf78f17842d` | `89b5f22e5f39f753d80493fb3c0dfcbe78f7c691` |
-| [apps/document-editor](https://github.com/CC-David-CC/document-editor/tree/4cff1aa8306263d98aecb16afe6ece351b75a9f4) | `4cff1aa8306263d98aecb16afe6ece351b75a9f4` | `40b3c118654c689c5ea7259c4bb32afeb4bfddf7` |
-| [apps/linux-x11](https://github.com/CC-David-CC/linux-x11/tree/f76c5e19c0b53a689ecb9668c25a1e6923ec0c54) | `f76c5e19c0b53a689ecb9668c25a1e6923ec0c54` | `d64d9a87947bf5ee3c4c2abdfe9ad84ae5af4ffc` |
-| [apps/pdf-viewer](https://github.com/CC-David-CC/pdf-viewer/tree/1d21e3390907e283ee2772067041a9c16366b0fe) | `1d21e3390907e283ee2772067041a9c16366b0fe` | `67b83043efd488d0d5305f6a3ec7ea3229e1a286` |
-| [apps/riscv-rust](https://github.com/CC-David-CC/riscv-rust/tree/7d23dfa90b56f03aa43a479793e9cb83d2707919) | `7d23dfa90b56f03aa43a479793e9cb83d2707919` | `9a52b700071c2b0f5bb7db99075dbfab1b79b9a7` |
-| [apps/rustirc](https://github.com/CC-David-CC/RustIRC/tree/6bd17f67febf9e8e852ed6fd84f90a8952abf74a) | `6bd17f67febf9e8e852ed6fd84f90a8952abf74a` | `a192061447538e0bd525d0eee3713dab32673a39` |
-| [apps/spreadsheet](https://github.com/CC-David-CC/spreadsheet/tree/82c7f28962f990a18d54a87cb0cc606a3abad9c8) | `82c7f28962f990a18d54a87cb0cc606a3abad9c8` | `0d7e6067b4aef6a57f5f531d4d55400cb8967138` |
-| [apps/surveys](https://github.com/CC-David-CC/surveys/tree/abfb1e22cf2c98103cb416318c5a3049844b85d1) | `abfb1e22cf2c98103cb416318c5a3049844b85d1` | `e6e8159c825669555affaf268753b5a2c0866496` |
-| [apps/text](https://github.com/CC-David-CC/text/tree/5a4b0bbd0a0b02a3a434d754d6ab03c87a36def2) | `5a4b0bbd0a0b02a3a434d754d6ab03c87a36def2` | `2ead172f89729a5f8b0b441ca40ef2ec8cf2a8c3` |
-| [apps/webos-chat](https://github.com/CC-David-CC/webos-chat/tree/85a2c71a2870da42788c577291bc322934139c25) | `85a2c71a2870da42788c577291bc322934139c25` | `d1cad10bada81b5b4e8df9414d7e850b514c039a` |
-| [apps/workspace-wiki](https://github.com/CC-David-CC/workspace-wiki/tree/2da5ceb819408d3a1fa54f0593ce68034e10aeeb) | `2da5ceb819408d3a1fa54f0593ce68034e10aeeb` | `0dfd3ada7552d2e9dd8808f2c79353c9de7c4d54` |
+| Weather | Open Manage places, add a city, choose Default and save. Visit another city. | A fresh login restores the saved default. Guest edits last until close. |
+| Weather Maps | Choose Saved places, show a hidden city and choose Set as Home. | Weather opens at that city on the next launch. External layers can fail independently. |
+| Account Management | Open My account and check which sections the account can use. | Administrator controls and role revocation exercised with isolated accounts. Business controls used simulated data. |
+| Ledger | Look up an organization by name or reference, review a payment and cancel. | Treasury and personal tests used isolated wallets. Organization tests used simulated roles. Confirmations remain interactive. |
+| Help | Search for Files, follow Open Files and return to the guide. | Tested guest navigation without sending feedback. |
+| Stitch Converter | Preview the heart, save the artwork and reopen a PES file. | The sample stitch coordinates matched after rounding. Physical equipment was outside this review. |
+
+These checks used Chromium 141 on Intel UHD 620 and SwiftShader, including emulated touch. They cover individual tasks, with hardware, permissions and test scope documented in the component repositories.
 
 ## Other selected sources
 
@@ -320,7 +317,7 @@ These components have no separate entry in the menu snapshot. Some supply multip
 | Category | Sources |
 | --- | --- |
 | apps (10) | [apps/linux-x11](https://github.com/CC-David-CC/linux-x11/tree/f76c5e19c0b53a689ecb9668c25a1e6923ec0c54), [apps/jsketcher](https://github.com/CC-David-CC/jsketcher/tree/518a4666cfc5c94acb153f0cd315a2ca1625eb2f), [apps/bimcraft](https://github.com/CC-David-CC/bimcraft/tree/975d0d54a9c89dbb41c30349b7811951f3656764), [apps/browser](https://github.com/CC-David-CC/browser/tree/09a4d57fde2ae5d4ecf9c4d62a7764994546a994), [apps/linux](https://github.com/CC-David-CC/linux/tree/92bf0373616ca018b2adcf2cd5755d9f3e6ca620), [apps/microduck](https://github.com/CC-David-CC/microduck/tree/daabd956b96fe93a1bead77cdf23b1f7c770c417), [apps/opencharts](https://github.com/dylanpersonguy/OpenCharts/tree/399e27538d8150796571dbdecbe920a54b771de4), [apps/pcb-design](https://github.com/CC-David-CC/pcb-design/tree/1dee68bb31ae678c395fce3a4e2dc56fd773dc01), [apps/pcbcraft-app](https://github.com/tangency-labs/pcbcraft-app/tree/35e03184c9e7e9673e0f832980a24b269a42749e), [apps/personal-template](https://github.com/CC-David-CC/personal-template/tree/b7c5259e4f0d34242cace8cc9f1fef23982ea3af) |
-| platform (9) | [platform/accounts](https://github.com/CC-David-CC/accounts/tree/cce8ac4fb21d3a0260529655e7fa824072525329), [platform/desktop](https://github.com/CC-David-CC/desktop/tree/16fde049e900886ab89b6d86fbfe38c7220f086e), [platform/ledger](https://github.com/CC-David-CC/ledger-service/tree/64799888620c0229d7930083f416b968e048ef7e), [platform/login](https://github.com/CC-David-CC/login/tree/444e9e62e0bfa014ab3a3eedd5f339b42acdb312), [platform/publication](https://github.com/CC-David-CC/publication/tree/d16fbb2fb4e7df64ec4813b1491f79bdb86c592d), [platform/rendezvous](https://github.com/CC-David-CC/rendezvous/tree/ffdc50e680d57a637ec32f2d2e3a5a6e86623716), [platform/runtime](https://github.com/CC-David-CC/runtime/tree/ee1f68623ba0be2fa7e1d2a33576496337d3806e), [platform/services](https://github.com/CC-David-CC/webos-services/tree/f20ed485d90034a06c72aff2e1077201316e28dc), [platform/storage](https://github.com/CC-David-CC/storage/tree/c5bf9eeb2e499cbacbe435ce081a6792c79131d2) |
+| platform (9) | [platform/accounts](https://github.com/CC-David-CC/accounts/tree/cce8ac4fb21d3a0260529655e7fa824072525329), [platform/desktop](https://github.com/CC-David-CC/desktop/tree/e9be1ccf8f1f8570f1570a17a09f0ca6111ce1f8), [platform/ledger](https://github.com/CC-David-CC/ledger-service/tree/64799888620c0229d7930083f416b968e048ef7e), [platform/login](https://github.com/CC-David-CC/login/tree/444e9e62e0bfa014ab3a3eedd5f339b42acdb312), [platform/publication](https://github.com/CC-David-CC/publication/tree/d16fbb2fb4e7df64ec4813b1491f79bdb86c592d), [platform/rendezvous](https://github.com/CC-David-CC/rendezvous/tree/ffdc50e680d57a637ec32f2d2e3a5a6e86623716), [platform/runtime](https://github.com/CC-David-CC/runtime/tree/ee1f68623ba0be2fa7e1d2a33576496337d3806e), [platform/services](https://github.com/CC-David-CC/webos-services/tree/f20ed485d90034a06c72aff2e1077201316e28dc), [platform/storage](https://github.com/CC-David-CC/storage/tree/c5bf9eeb2e499cbacbe435ce081a6792c79131d2) |
 | engines (9) | [engines/ffmpeg](https://github.com/CC-David-CC/engine-ffmpeg/tree/f076ef7e2a765721c9e858bf6c737f0d0c5391bb), [engines/manifold](https://github.com/CC-David-CC/engine-manifold/tree/4f7e212191d0756428a44927ef82828243a2f23c), [engines/occt-interpreter](https://github.com/CC-David-CC/engine-opencascade/tree/1a3fe7de54bd1449f99682bdcce7588be91a38a2), [engines/onnx-runtime](https://github.com/CC-David-CC/engine-onnx-runtime/tree/2152e0412e8152bb75cc71a86aaef7d4293045a8), [engines/opencascade-js](https://github.com/CC-David-CC/engine-opencascade-js/tree/3adbbc6691b9ff5a40132e36522d335abe84ecd9), [engines/smlib-wasm](https://github.com/CC-David-CC/engine-smlib-wasm/tree/1ffd5708dd19bc10525dc3c99e6cf0019f41ff77), [engines/speech](https://github.com/CC-David-CC/engine-speech/tree/5e65c9a22b8de9865dedd96a00505e07bc917601), [engines/usd-brep](https://github.com/CC-David-CC/engine-usd-brep/tree/3fd5b9548d19aa8c12c29bc9637a96d42a06f8a5), [engines/v86](https://github.com/CC-David-CC/engine-v86/tree/9019aa65bf60578fb342830b36315e466d39fb51) |
 | libraries (20) | [libraries/codemirror](https://github.com/CC-David-CC/codemirror/tree/04feb7de7695fbed4dfc145e657b7fc288927d97), [libraries/craft-libs](https://github.com/CC-David-CC/craft-libs/tree/94981849457596b032355f74144cdd91c04d5df5), [libraries/echarts](https://github.com/CC-David-CC/echarts/tree/00073db60a098c5b567c2de788e52c71cb481dea), [libraries/egui](https://github.com/CC-David-CC/egui/tree/2d0ae4b4270e76c431fd62d3512237579ed6c26f), [libraries/gltf-transform](https://github.com/CC-David-CC/gltf-transform/tree/eacdc40c223175a275b534d58d59e3de7e356945), [libraries/learning-game-core](https://github.com/CC-David-CC/learning-game-core/tree/a1f3db3987fa0a89aad6eab359d90c9f49f24454), [libraries/maplibre](https://github.com/CC-David-CC/maplibre/tree/66a2fc39deb2fd45d813cfa69f4bf3421c9dae59), [libraries/mermaid](https://github.com/CC-David-CC/mermaid/tree/21d0736b0fe7d266649ef3f951c688602ab37e9b), [libraries/network-policy](https://github.com/CC-David-CC/network-policy/tree/5bba00d90a8aea770e2ffb73299c241a73812519), [libraries/pdfme](https://github.com/CC-David-CC/pdfme/tree/d92b28b8c14477c483c429feff1f55693ccc71b4), [libraries/plotly](https://github.com/CC-David-CC/plotly/tree/ec47dcd4db61d2a3dde87e431ff9c38545cb9965), [libraries/tanstack-virtual](https://github.com/CC-David-CC/tanstack-virtual/tree/2d36b30045bc258da1cb5caced35cfaca40850c5), [libraries/tone](https://github.com/CC-David-CC/tone/tree/db31ef6db34249c0f61d0a592b692340f4da62d8), [libraries/transformers](https://github.com/CC-David-CC/transformers/tree/b122b539a116b63964c95a7fee69914a3ea41067), [libraries/trystero](https://github.com/CC-David-CC/trystero/tree/7bac5673e32a6bf1665d30a9aee494ced8cdea82), [libraries/wavesurfer](https://github.com/CC-David-CC/wavesurfer/tree/1554e70ffebfc9060bf0c73c2a054d24a6d80c71), [libraries/webtorrent](https://github.com/CC-David-CC/webtorrent/tree/a53c2caf06b694ffbd550abf57c9a7a2df86a1dd), [libraries/winit](https://github.com/UCS-Care-Group/winit/tree/758a50e35a928dbf72bf05ae91f12fee7a540a83), [libraries/yjs](https://github.com/CC-David-CC/yjs/tree/8cb9c3b76b539ad5c8489bed4b572dabc63eb23e), [libraries/zip](https://github.com/CC-David-CC/zip/tree/c55e2e4ad840a055c61fb2c5ea328bb7723483f0) |
 | assets (3) | [assets/craft-fonts](https://github.com/CC-David-CC/craft-fonts/tree/9ffb3a717e081a817470c5efe68fe314ca16c987), [assets/craft-i18n](https://github.com/CC-David-CC/craft-i18n/tree/e56d26244bbac099bfd42e23fb12f78a4be418a7), [assets/glbs](https://github.com/CC-David-CC/glbs/tree/2bcce174c88ae716e28f528d82123e9fc166ebaa67f3c443777fdac281a71cbf) |
