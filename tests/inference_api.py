@@ -13,7 +13,7 @@ from webos_inference.store import InferenceError, Store
 
 
 async def test(store=None, accounts=None):
-    alias = "qwen4-slow"
+    alias = "qwen4-llm-79-gpu"
     base_request = {"model": alias, "messages": [{"role": "user", "content": "hi"}]}
     for effort in ("off", "none", "low", "high", "xhigh"):
         for controls in ({"reasoning_effort": effort}, {"chat_template_kwargs": {"reasoning_effort": effort}}):
