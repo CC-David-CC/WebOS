@@ -1,6 +1,6 @@
 import hashlib
 import unittest
-from unittest.mock import AsyncMock, Mock, patch
+from unittest.mock import AsyncMock, MagicMock, Mock, patch
 from uuid import uuid4
 
 from webos_inference import InferenceAPI, InferenceError, continuations, metering, normalize
@@ -119,7 +119,8 @@ class ContinuationTest(unittest.IsolatedAsyncioTestCase):
                     dict(role="developer", content="Read only"), dict(role="user", content="Question")]
         self.body.update(messages=messages, tools=[{"type":"function"}], max_tokens=200)
         q = dict(model=CPU, turn=turn, saved_tokens=12345)
-        with patch.object(continuations, "quote", AsyncMock(return_value=(q,"g1","v1"))) as lookup:
+        with patch.object(continuations, "branch_source", return_value=self.parent), patch.object(
+                continuations, "quote", AsyncMock(return_value=(q,"g1","v1"))) as lookup:
             for parent, tip in ((None, None), (self.parent, ("id", "other"))):
                 with self.assertRaises(InferenceError):
                     await continuations.prepare(self.api, "owner", self.thread, parent, tip, self.body)
@@ -137,3 +138,18 @@ class ContinuationTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.body["max_tokens"], 128)
         self.assertEqual(messages[2]["content"], "Side conversation boundary.\nRules")
         self.assertEqual(messages[3]["content"], "Read only")
+
+    def test_cpu_followup_requires_a_single_same_owner_source(self):
+        store = MagicMock()
+        db = store.transaction.return_value.__enter__.return_value
+        turn, root = uuid4(), uuid4()
+        db.execute.return_value.fetchone.return_value = {"worker_group": GPU}
+        self.assertEqual(continuations.branch_source(store, "owner", self.parent, turn, CPU), self.parent)
+        db.execute.return_value.fetchone.return_value = {"worker_group": CPU}
+        for roots in ([], [{"codex_thread":root}, {"codex_thread":uuid4()}]):
+            db.execute.return_value.fetchall.return_value = roots
+            with self.assertRaises(InferenceError):
+                continuations.branch_source(store, "owner", self.parent, turn, CPU)
+        db.execute.return_value.fetchall.return_value = [{"codex_thread":root}]
+        self.assertEqual(continuations.branch_source(store, "owner", self.parent, turn, CPU), root)
+        self.assertEqual(db.execute.call_args.args[1], ("owner", turn, GPU))

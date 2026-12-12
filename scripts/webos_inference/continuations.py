@@ -5,6 +5,7 @@ import hashlib
 
 from . import cache, metering
 from .store import InferenceError
+from .placement import uuid_value
 
 
 def configure(api):
@@ -31,6 +32,26 @@ def configure(api):
 BRANCH = "\n\nQCodex read-only branch v1 "
 
 
+def branch_source(store, owner, parent, turn, model):
+    """For an explicit CPU follow-up, find one unambiguous GPU root for this account."""
+    with store.transaction() as db:
+        prior = db.execute("""
+            SELECT worker_group FROM request
+            WHERE owner=%s AND codex_thread=%s AND status='completed'
+            ORDER BY started_at DESC, id DESC LIMIT 1
+        """, (owner, parent)).fetchone()
+        if not prior or prior["worker_group"] != model:
+            return parent
+        roots = db.execute("""
+            SELECT DISTINCT codex_thread FROM request
+            WHERE owner=%s AND codex_turn=%s AND worker_group=%s AND status='completed'
+              AND codex_thread IS NOT NULL LIMIT 2
+        """, (owner, turn, model[:-3] + "gpu")).fetchall()
+        if len(roots) != 1:
+            raise InferenceError(409, "branch_parent", "No unique GPU source for this CPU branch.")
+        return roots[0]["codex_thread"]
+
+
 async def terminal_branch(api, owner, parent, payload, tip):
     messages = payload["messages"]
     for i in range(len(messages) - 2, 0, -1):
@@ -46,6 +67,7 @@ async def terminal_branch(api, owner, parent, payload, tip):
         if (not parent or tip or i < 2 or messages[i-2].get("role") != "assistant"
                 or messages[-1].get("role") != "user"):
             raise InferenceError(409, "branch_parent", "Use a separate child of a saved GPU turn.")
+        parent = await asyncio.to_thread(branch_source, api.store, owner, parent, uuid_value(turn), payload["model"])
         current, slot, version = await quote(api, owner, parent)
         if turn != current["turn"] or payload["model"] != current["model"]:
             raise InferenceError(409, "stale_branch", "The selected GPU turn or CPU group changed.")
