@@ -66,3 +66,48 @@ at most four unclaimed registrations per account and a 30-minute lifetime.
 A changed or missing source can fail a quote or registration. Never buy
 a substitute checkpoint on the user's behalf. PostgreSQL holds the job
 metadata, request and settlement records. KV files remain on the workers.
+
+## Optional GPU preparation for one remote CPU group
+
+Apply `012_prefix.sql` before loading the new API. It adds nullable metadata
+to the existing route. Ordinary transfers keep their existing wire format.
+Install the [PCC private endpoint](https://github.com/CC-David-CC/Private_Context_COW/tree/qwen4/checkpoint-sharing/native/qwen4_q4/checkpoint_sharing)
+on the source and matching [CPU readers](https://github.com/CC-David-CC/app-server-play/tree/main/research/cpu)
+on every destination slot. Keep both endpoints behind the existing private
+tunnels. Install a compatible Qcodex team adapter and qtree on project homes.
+
+Enable only tested pairs through `WEBOS_INFERENCE_GPU_PREFIX`, a comma-separated
+list such as `qwen4-source-gpu/qwen4-destination-cpu`. The default is empty.
+The same transfer account restrictions apply. The CPU group advertises
+`prefix_sources` to an eligible account. No client supplies a worker URL,
+file path or token array.
+
+* A GPU `begin-job` with `prepare_for` requires a posted parent copy under
+  this API key, exact thread and turn, compatible source and destination.
+  The client forks the target CPU template to obtain the real permissions.
+  A registered preparation is metered on the source GPU. It can only
+  evaluate shared input before the first question. The signed receipt
+  records the parent job, lengths, destination and digests.
+* `copy-prefix` accepts the parent thread, preparation UUID, job UUID and
+  `max_cc`. Derive the transfer ID with UUIDv5 over the preparation UUID
+  and the string `pcc-side-v1`. The authenticated receiver verifies the
+  exact parent, transferred ranges, reconstructed file and native format.
+  A signed acknowledgement settles the ordinary LAN rate on payload bytes.
+  Replay returns the original receipt. A missing acknowledgement leaves
+  the hold for reconciliation. Disk usage tracks the full file.
+* A CPU `begin-job` with `prepared` set to that move ID pins the exact
+  reconstruction. The reader checks the actual token boundary and the
+  complete inherited transcript after the frozen header. Any mismatch
+  fails closed. Readers report shared and question counts in signed
+  `side_proof` fields. The gateway exposes those only after settlement.
+* The group control page and cache clear include the delivered file.
+  Ordinary CPU selection ignores derived files. Clearing or eviction can
+  require a fresh preview. A parent copy does not guarantee room for a
+  second checkpoint, staging bytes or a protected in-flight copy.
+
+To roll back, omit the flag in qtree. To disable the route fleet-wide,
+drain active orders and held moves, then unset the route variable and
+restart the inference service. Retain the schema and receipts. Keep the
+delta-aware gateway for cache cleanup. Older gateways cannot distinguish
+prepared files from parent copies. Before reverting those binaries, clear
+the prepared copies and retire their routes under operator control.

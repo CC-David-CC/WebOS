@@ -318,7 +318,7 @@ class InferenceAPI:
             data = await request.json()
         except (ValueError, UnicodeError, RecursionError):
             raise invalid("Invalid cache request.") from None
-        if isinstance(data, dict) and data.get("action") in ("begin-job","cancel-job","jobs","job-status"):
+        if isinstance(data, dict) and data.get("action") in ("begin-job","cancel-job","jobs","job-status","copy-prefix"):
             if not self.fleet_enabled:
                 raise invalid("Worker jobs are disabled.")
             result = await fleet_jobs.command(self, key, data)
@@ -414,7 +414,7 @@ class InferenceAPI:
             if "cpu_ports" not in self.worker_groups[upstream["model"]] or not fork_parent or tip:
                 raise invalid("CPU preparation requires a separate metered child of a GPU conversation.")
             await continuations.prepare_terminal(self, key["owner"], fork_parent, upstream, preparation,job)
-        elif "cpu_ports" in self.worker_groups[upstream["model"]]:
+        elif "cpu_ports" in self.worker_groups[upstream["model"]] or (job and (job["snapshot"] or {}).get("gpu")):
             await continuations.prepare(self, key["owner"], thread, fork_parent, tip, upstream,job)
         elif tip:
             upstream["prompt_cache_key"] = tip[1]
@@ -616,6 +616,10 @@ class InferenceAPI:
             timeout = {}
             if requested.endswith("-cpu") or requested == "qwen4-r730-gpu":
                 timeout["timeout"] = ClientTimeout(total=900, connect=5, sock_read=895)
+            if "gpu" in payload.get("pcc_branch", {}):
+                from . import prefix
+                response = await prefix.dispatch(self, payload)
+                break
             if "cpu_ports" in group:
                 response = await continuations.dispatch(self, group, payload, timeout)
                 break

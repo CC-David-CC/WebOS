@@ -97,6 +97,16 @@ async def terminal_branch(api, owner, parent, payload, tip, job=None):
         if turn != current["turn"] or payload["model"] != current["model"]:
             raise InferenceError(409, "stale_branch", "The selected GPU turn or CPU group changed.")
         plan = dict(tokens=current["saved_tokens"], version=version, side=i-1)
+        snapshot = (job or {}).get("snapshot") or {}
+        if "gpu" in snapshot or "prepared" in snapshot:
+            if sep or any(m["role"] == "assistant" for m in messages[i+1:]):
+                raise transfers.conflict()
+            if "gpu" in snapshot:
+                if messages[-1].get("content") != "Prepare the saved CPU branch.":
+                    raise transfers.conflict()
+                plan["gpu"] = snapshot["gpu"]
+            else:
+                plan["prepared"] = snapshot["prepared"]
         if sep:
             _, signature, limit = command.split()
             offer = current.get("branch")
@@ -111,7 +121,7 @@ async def terminal_branch(api, owner, parent, payload, tip, job=None):
             payload.pop(field, None)
         after["content"] = body
         payload["pcc_branch"] = plan
-        payload["max_tokens"] = 1 if sep else min(128, payload.get("max_tokens", 128))
+        payload["max_tokens"] = 1 if sep or "gpu" in plan else min(128, payload.get("max_tokens", 128))
         payload.pop("prompt_cache_key", None)
         scope = api.meter.cache_scope(owner, parent, slot)
         digest = hashlib.sha256(metering.encode(payload)).hexdigest()

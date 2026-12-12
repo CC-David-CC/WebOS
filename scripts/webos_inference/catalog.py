@@ -1,6 +1,9 @@
 """Expose group capabilities from the operator manifest, without disclosing deployments."""
 
 
+import os
+
+
 def prices(store, tariff):
     with store.transaction() as db:
         rows = db.execute(
@@ -49,4 +52,10 @@ def describe(api, key, name, group, rates):
     )
     if cpu:
         info.update(continuation_only=True, source=name[:-3] + "gpu", decoding="greedy", thinking=False)
+        if info["transfer"] and info["jobs"]:
+            routes = os.getenv("WEBOS_INFERENCE_GPU_PREFIX", "").split(",")
+            info["prefix_sources"] = sorted(
+                src for src, cfg in api.worker_groups.items()
+                if src.endswith("-gpu") and not cfg.get("maintenance") and f"{src}/{name}" in routes
+            )
     return dict(id=name, object="model", created=0, owned_by="webos", webos=info)

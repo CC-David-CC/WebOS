@@ -106,7 +106,7 @@ async def manage(api, owner, thread, action, confirm):
 
         sizes = {slot: result["automatic"]["bytes"] for slot, result in zip(managed, results)
                  if slot in targets}
-        sizes.update({slot: row["payload_bytes"] for slot,row in imported.items()})
+        sizes.update({slot: transfers.installed(row) for slot,row in imported.items()})
 
         async def remove(slot, version):
             # A reader can finish the unlink after losing the acknowledgement.

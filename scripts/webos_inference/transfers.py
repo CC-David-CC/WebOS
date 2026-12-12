@@ -10,6 +10,7 @@ import time
 import uuid
 
 from aiohttp import ClientError, ClientTimeout
+from psycopg.types.json import Jsonb
 import psycopg
 
 from . import cache, metering, placement
@@ -20,7 +21,7 @@ STAMP = re.compile(r"[0-9]+-[0-9]+-[0-9]+-[0-9]+")
 HEX = re.compile(r"[a-f0-9]{64}")
 LOOKUP = """
  SELECT m.*,r.thread,r.turn,r.source_slot,r.source_version,r.receiver,r.profile,r.tokens,
-        r.proof,r.version,r.retired
+        r.proof,r.version,r.retired,r.delta
  FROM checkpoint_move m JOIN checkpoint_route r ON r.job=m.job
  """
 
@@ -95,10 +96,15 @@ async def control(api, slot, action, plan, expected="", body=None):
         raise unavailable() from None
 
 
+def installed(row):
+    return row["delta"]["full"] if row.get("delta") else row["payload_bytes"]
+
+
 def receipt_plan(api, row):
     return dict(job=str(row["job"]), bytes=row["payload_bytes"], tokens=row["tokens"],
                 sha=bytes(row["checkpoint_sha"]).hex(), profile=row["profile"],
-                scope=api.meter.cache_scope(row["owner"], row["thread"], identity(row)))
+                scope=api.meter.cache_scope(row["owner"], row["thread"], identity(row)),
+                **({"delta": row["delta"]} if row.get("delta") else {}))
 
 
 def identity(row):
@@ -145,7 +151,7 @@ async def available(api, owner, thread, turn, target):
     if target not in getattr(api, "transfer_profiles", {}):
         return None
     for row in await asyncio.to_thread(entries, api.store, owner, thread):
-        if row["target_host"] == target and str(row["turn"]) == str(turn):
+        if not row.get("delta") and row["target_host"] == target and str(row["turn"]) == str(turn):
             if (await present(api, row))["present"]:
                 return row
     return None
@@ -154,6 +160,8 @@ async def available(api, owner, thread, turn, target):
 def public(row):
     return dict(thread=str(row["thread"]), turn=str(row["turn"]), job=str(row["job"]),
                 source=row["source_host"], target=row["target_host"], tokens=row["tokens"],
+                **(dict(prefix=row["delta"]["prefix"], full_bytes=installed(row),
+                        preparation=row["delta"]["prep"]) if row.get("delta") else {}),
                 payload_bytes=row["payload_bytes"], transfer_cc=row["cc"], status=row["status"],
                 charged_cc=row["cc"] if row["status"] == "posted" else 0)
 
@@ -214,9 +222,9 @@ def reserve(store, key, p, proof):
         if db.execute("""
             SELECT 1 FROM checkpoint_move m JOIN checkpoint_route r USING(job)
             WHERE m.owner=%s AND (m.status='held' OR (
-               m.status='posted' AND NOT r.retired AND r.thread=%s AND r.turn=%s AND m.target_host=%s))
+               m.status='posted' AND NOT r.retired AND r.delta IS NULL AND %s AND r.thread=%s AND r.turn=%s AND m.target_host=%s))
             LIMIT 1
-        """, (key["owner"], p["thread"], p["turn"], p["target"])).fetchone():
+        """, (key["owner"], "delta" not in p, p["thread"], p["turn"], p["target"])).fetchone():
             raise conflict("A transfer is pending or this copy already exists. Check /cache.")
         last = db.execute("""
              SELECT codex_turn::text AS turn,worker_deployment,status
@@ -238,10 +246,10 @@ def reserve(store, key, p, proof):
         if state["state"] != "start":
             raise conflict()
         db.execute("""INSERT INTO checkpoint_route
-            (job,thread,turn,source_slot,source_version,receiver,profile,tokens,proof)
-            VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
+            (job,thread,turn,source_slot,source_version,receiver,profile,tokens,proof,delta)
+            VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
             (p["job"], p["thread"], p["turn"], p["source_slot"], p["descriptor"]["version"],
-             p["receiver"], p["descriptor"]["profile"], p["tokens"], proof))
+             p["receiver"], p["descriptor"]["profile"], p["tokens"], proof, Jsonb(p["delta"]) if "delta" in p else None))
         return db.execute(LOOKUP + "WHERE m.job=%s", (p["job"],)).fetchone(), True
 
 
@@ -249,7 +257,7 @@ def settle(store, row, receipt):
     accepted, version = receipt.get("accepted"), receipt.get("version")
     if (type(accepted) is not bool or (not accepted and version is not None)
             or (accepted and (not STAMP.fullmatch(str(version))
-                              or int(version.split("-")[-1]) != row["payload_bytes"]))):
+                              or int(version.split("-")[-1]) != installed(row)))):
         raise unavailable()
     with store.transaction() as db:
         db.execute("SELECT finish_move(%s,%s,%s,%s,%s,%s)",
@@ -297,8 +305,14 @@ async def execute(api, key, p, proof):
         if not start:
             return public(row)
         try:
-            slot = p["sender"]
-            async with api.client.post(url(api, slot), headers=headers(api, slot, "export", p["descriptor"]),
+            if "delta" in p:
+                from .prefix import export
+                slot = p["source_slot"]
+                endpoint, auth = export(api, p)
+            else:
+                slot = p["sender"]
+                endpoint, auth = url(api, slot), headers(api, slot, "export", p["descriptor"])
+            async with api.client.post(endpoint, headers=auth,
                                        timeout=ClientTimeout(total=700, connect=5, sock_read=60),
                                        auto_decompress=False, allow_redirects=False) as stream:
                 checked(slot, stream)
@@ -398,7 +412,7 @@ async def inventory(api, owner, thread, copies, missing, targets):
                 targets[slot] = row["version"]
                 locations[slot] = row
                 copies.append(dict(worker=row["target_host"], kind="automatic", transferred=True,
-                                   turn=str(row["turn"]), bytes=row["payload_bytes"],
+                                   turn=str(row["turn"]), bytes=installed(row),
                                    tokens=row["tokens"], cold_input_cc=None))
         except InferenceError:
             missing.append(row["target_host"])

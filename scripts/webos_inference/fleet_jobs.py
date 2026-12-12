@@ -7,7 +7,7 @@ import uuid
 
 from psycopg.types.json import Jsonb
 
-from . import continuations, placement, transfers
+from . import continuations, placement, transfers, prefix
 from .store import InferenceError
 
 
@@ -55,7 +55,9 @@ def register(store, key, job, parent, anchor, kind, target, snapshot, expiry):
             (key["owner"],),
         ).fetchone()["n"]
         if count >= 4:
-            raise InferenceError(429, "job_limit", "Finish or cancel a waiting job first.")
+            raise InferenceError(
+                429, "job_limit", "Finish or cancel a waiting job first."
+            )
         if not db.execute(
             """
             INSERT INTO fleet_job(owner,key_id,job,parent,anchor,target,kind,snapshot,expires)
@@ -85,9 +87,13 @@ def receipt(store, key, parent, job):
                         WHEN j.expires<=now() THEN 'expired' ELSE 'waiting' END AS status,
                    r.codex_turn::text AS turn,coalesce(r.cc,0) AS charged_cc,
                    m.resident,m.host_ram,m.local_disk,m.evaluated,m.accepted,
+                   CASE WHEN o.settled_at IS NOT NULL AND o.receipt_signature IS NOT NULL
+                        THEN o.receipt->'side_proof' END AS side_proof,
+                   left(md5(o.worker_slot),8) AS slot,encode(o.receipt_hash,'hex') AS receipt_hash,
+                   o.receipt->>'outcome' AS finish,
                    CASE WHEN %s AND r.status='completed' THEN r.response#>>'{choices,0,message,content}' END AS answer
             FROM fleet_job j LEFT JOIN request r ON r.id=j.request_id
-            LEFT JOIN meter m ON m.request_id=r.id
+            LEFT JOIN meter m ON m.request_id=r.id LEFT JOIN meter_order o ON o.request_id=r.id
             WHERE j.key_id=%s AND j.owner=%s AND j.parent=%s AND (%s::uuid IS NULL OR j.job=%s)
             ORDER BY j.created_at DESC LIMIT 40
         """,
@@ -125,7 +131,7 @@ def close(store, key, job, cancel):
 async def release(api, key, job, snapshot, cancel=False):
     if not await asyncio.to_thread(close, api.store, key, job, cancel):
         return False
-    if snapshot:
+    if snapshot and "pin" in snapshot:
         try:
             await transfers.control(api, snapshot["reader"], "unpin", snapshot["pin"])
         except InferenceError:
@@ -133,7 +139,9 @@ async def release(api, key, job, snapshot, cancel=False):
     return True
 
 
-async def start(api, key, parent, job, anchor, kind, target):
+async def start(
+    api, key, parent, job, anchor, kind, target, *, prepare_for=None, prepared=None
+):
     if (
         not anchor
         or parent == job
@@ -146,33 +154,57 @@ async def start(api, key, parent, job, anchor, kind, target):
     api.require_enabled(target)
     snapshot = None
     expiry = int(time.time()) + 1800
+    if prepare_for is not None:
+        if kind != "gpu" or not isinstance(prepare_for, str) or prepared:
+            raise conflict()
+        snapshot = await prefix.snapshot(api, key, parent, anchor, target, prepare_for)
+    if prepared and kind != "cpu":
+        raise conflict()
     if kind != "gpu":
         reader = transfers.group(api, target)
-        quote, slot, version = await continuations.quote(api, key["owner"], parent, target=target)
+        quote, slot, version = await continuations.quote(
+            api, key["owner"], parent, target=target
+        )
         if quote["turn"] != str(anchor):
             raise conflict()
         profile = api.transfer_profiles[target]
         if slot.startswith("import/"):
             if api.transfer_owners and key["owner"] not in api.transfer_owners:
                 raise conflict()
-            remote = await transfers.available(api, key["owner"], parent, anchor, target)
+            remote = await transfers.available(
+                api, key["owner"], parent, anchor, target
+            )
             if not remote or transfers.identity(remote) != slot:
                 raise conflict()
             profile = remote["profile"]
+        tokens = quote["saved_tokens"]
+        if prepared:
+            if not slot.startswith("import/"):
+                raise conflict()
+            saved, expected = await prefix.use(
+                api, key, parent, anchor, target, prepared, remote
+            )
+            slot, version, tokens = (
+                transfers.identity(saved),
+                saved["version"],
+                saved["tokens"],
+            )
         pin = dict(
             job=str(uuid.uuid4()),
             scope=api.meter.cache_scope(key["owner"], parent, slot),
-            tokens=quote["saved_tokens"],
+            tokens=tokens,
             version=version,
             bytes=int(version.rsplit("-", 1)[1]),
             profile=profile,
             expires=expiry,
         )
         snapshot = dict(reader=reader, pin=pin, quote=quote, slot=slot, version=version)
+        if prepared:
+            snapshot["prepared"] = expected
     await asyncio.to_thread(
         register, api.store, key, job, parent, anchor, kind, target, snapshot, expiry
     )
-    if snapshot:
+    if snapshot and "pin" in snapshot:
         try:
             result = await transfers.control(api, reader, "pin", pin)
             if result.get("protected") is not True:
@@ -188,14 +220,48 @@ async def command(api, key, data):
     fields = {"thread", "action"}
     if action != "jobs":
         fields.add("job")
+    options = {}
+    if action == "copy-prefix":
+        fields.update(("preparation", "max_cc"))
     if action == "begin-job":
+        if "prepare_for" in data:
+            fields.add("prepare_for")
+            if not data["prepare_for"]:
+                raise conflict()
+            options["prepare_for"] = data["prepare_for"]
+        elif "prepared" in data:
+            fields.add("prepared")
+            options["prepared"] = placement.uuid_value(data["prepared"])
+            if not options["prepared"]:
+                raise conflict()
         fields.update(("turn", "kind", "target"))
     job = placement.uuid_value(data.get("job"))
     if not parent or set(data) != fields or (action != "jobs" and not job):
         raise conflict()
+    if action == "copy-prefix":
+        task = asyncio.create_task(
+            prefix.deliver(
+                api,
+                key,
+                parent,
+                placement.uuid_value(data["preparation"]),
+                job,
+                data["max_cc"],
+            )
+        )
+        api.pending.add(task)
+        task.add_done_callback(api.pending.discard)
+        return await asyncio.shield(task)
     if action == "begin-job":
         await start(
-            api, key, parent, job, placement.uuid_value(data["turn"]), data["kind"], data["target"]
+            api,
+            key,
+            parent,
+            job,
+            placement.uuid_value(data["turn"]),
+            data["kind"],
+            data["target"],
+            **options,
         )
     if action == "cancel-job":
         row = await asyncio.to_thread(select, api.store, key, job)
@@ -227,6 +293,13 @@ async def binding(api, key, thread, parent, payload, prepare, turn=None):
         and turn != job["sent_turn"]
     ):
         return None
+    # The app server renders the same terminal CPU fork for preparation and use.
+    # Only an explicit GPU order can route that template to the source engine.
+    gpu = (job.get("snapshot") or {}).get("gpu")
+    if gpu:
+        if payload["model"] != gpu["destination"]:
+            raise conflict()
+        payload["model"] = job["target"]
     if (
         job["parent"] != parent
         or job["target"] != payload["model"]
