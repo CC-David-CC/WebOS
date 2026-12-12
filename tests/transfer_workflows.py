@@ -252,7 +252,7 @@ def inventory(p):
   const hash=new Uint8Array(await crypto.subtle.digest('SHA-256',bytes));
   const sha256=Array.from(hash,x=>x.toString(16).padStart(2,'0')).join('');
   return window.saved={id:args.project,title:args.title,sha256,bytes:bytes.length,data:args.data,
-   acceptedRevision:args.project+'.'+(window.saved?2:1)};
+   acceptedRevision:args.project+'.'+(window.saved?Number(window.saved.acceptedRevision.split('.').at(-1))+1:1)};
  }
  if(op==='project-list' && args.resource==='inventory')return {projects:[window.saved],next:null};
  if(op==='project-open') {
@@ -384,6 +384,56 @@ def inventory(p):
     click("Choose business")
     expect(p.get_by_role("dialog")).to_contain_text("Plan the dispatch")
     click("Close")
+
+    # Move actual stock in the native editor. The browser fixture only fakes Files storage.
+    def activate(item):
+        if width < 750:
+            item.tap()
+        else:
+            item.click()
+
+    def products():
+        activate(native.get_by_text("Products", exact=True).filter(visible=True).first)
+
+    def open_pear():
+        activate(native.locator(
+            'button.card-hit[aria-label^="Summer pear"], a.cell-link:has-text("Summer pear")'
+        ).filter(visible=True).first)
+
+    products()
+    activate(native.get_by_role("button", name="Add product", exact=True).first)
+    native.get_by_placeholder("e.g. Wireless Mouse M310").fill("Summer pear")
+    native.get_by_placeholder("e.g. WM-M310").fill("P1")
+    native.get_by_label("Opening stock").first.fill("12")
+    native.get_by_role("combobox", name="Location", exact=True).select_option(label="Orchard")
+    activate(native.locator("form").filter(has=native.get_by_placeholder(
+        "e.g. Wireless Mouse M310")).locator("button[type=submit]").last)
+    open_pear()
+    activate(native.get_by_role("button", name="Move stock out of Orchard", exact=True))
+    native.get_by_role("combobox", name="To", exact=True).select_option(label="Warehouse")
+    qty = native.locator("#stock-qty")
+    submit = native.locator("form:has(#stock-qty) button[type=submit]")
+    qty.fill("0")
+    expect(submit).to_be_disabled()
+    qty.fill("5")
+    expect(native.get_by_text("Moving 5 units from Orchard to Warehouse.", exact=False)).to_be_visible()
+    p.screenshot(path=dest / "move-preview.png")
+    activate(submit)
+    expect(qty).not_to_be_visible()
+    click("Save")
+    p.wait_for_function("window.saved?.acceptedRevision.endsWith('.3')")
+    expect(status).to_contain_text("Saved Market demo")
+    p.evaluate("async()=>{window.end();await window.mountStockroom()}")
+    click("Open")
+    click("Market demo")
+    expect(status).to_contain_text("Opened Market demo")
+    products()
+    open_pear()
+    for place, count in [("Orchard", 7), ("Warehouse", 5)]:
+        row = native.locator(".item-row.row-stacks").filter(has_text=place)
+        expect(row.locator(".product-qty")).to_have_text(f"{count} units")
+    expect(native.get_by_text("Moved 5 units from Orchard to Warehouse", exact=True)).to_be_visible()
+    p.screenshot(path=dest / "moved.png")
 
 
 if __name__ == "__main__":
