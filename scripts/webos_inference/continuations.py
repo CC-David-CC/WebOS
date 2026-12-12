@@ -73,6 +73,9 @@ async def dispatch(api, group, payload, timeout):
         if response.headers.get("x-pcc-slot") != slot:
             response.close()
             raise InferenceError(502, "wrong_worker", "The CPU worker could not be verified.")
+        if response.status == 412 and "pcc_prefill" in payload:
+            response.close()
+            raise InferenceError(409, "already_prepared", "This CPU already has the prepared instructions.")
         if response.status == 409:
             response.close()
             raise InferenceError(409, "checkpoint_mismatch", "The GPU checkpoint does not cover this request.")
@@ -82,3 +85,66 @@ async def dispatch(api, group, payload, timeout):
         return response
     finally:
         api.cpu_busy.discard(slot)
+
+
+def latest(store, owner, thread, tariff):
+    with store.transaction() as db:
+        return db.execute("""
+            SELECT r.codex_turn::text AS turn_id, r.worker_deployment AS slot,
+                   r.worker_group, t.worker_group AS cpu, t.ram, t.disk, t.fresh,
+                   t.accepted, t.input_premium, t.output_premium
+            FROM request r LEFT JOIN token_rate t ON t.tariff=%s
+                AND t.worker_group=regexp_replace(r.worker_group,'-gpu$','-cpu')
+            WHERE r.owner=%s AND r.codex_thread=%s AND r.status='completed'
+            ORDER BY r.started_at DESC, r.id DESC LIMIT 1
+        """, (tariff, owner, thread)).fetchone()
+
+
+def preparation_cost(row, tokens):
+    """One terminal template, no generation. Keep the normal one-token wallet reserve."""
+    if type(tokens) is not int or not 4 <= tokens <= 321024 - 791:
+        raise InferenceError(409, "invalid_parent", "This checkpoint cannot be prepared on CPU.")
+    new = 790
+    def cost(rate, output=0):
+        return ((tokens * (rate + row["input_premium"]) +
+                 new * (row["fresh"] + row["input_premium"]) + output + 999) // 1000)
+    return dict(saved_tokens=tokens, new_tokens=new, disk_cc=cost(row["disk"]),
+                ram_cc=cost(row["ram"]),
+                hold_cc=cost(row["fresh"], row["accepted"] + row["output_premium"]))
+
+
+async def quote(api, owner, parent):
+    row = await asyncio.to_thread(latest, api.store, owner, parent, api.meter.tariff)
+    if (not row or not row["turn_id"] or row["slot"] not in api.cache_ports
+            or not row["worker_group"].endswith("-gpu") or not row["cpu"]
+            or "cpu_ports" not in api.worker_groups.get(row["cpu"], {})):
+        raise InferenceError(409, "no_cpu_parent", "Select a completed GPU turn with a local CPU reader.")
+    api.require_enabled(row["cpu"])
+    data = await cache.contact(api, owner, parent, row["slot"])
+    if not data or not data.get("automatic"):
+        raise InferenceError(409, "checkpoint_missing", "No current automatic GPU save is available.")
+    copy = data["automatic"]
+    prices = preparation_cost(row, copy["tokens"])
+    fields = [owner, str(parent), row["turn_id"], row["slot"], copy["version"], api.meter.tariff, prices]
+    public = dict(thread=str(parent), action="quote-cpu", model=row["cpu"], turn=row["turn_id"],
+                  quote=metering.sign(api.meter.dispatch_key, "prepare-side-v1", fields), **prices)
+    return public, row["slot"], copy["version"]
+
+
+async def prepare_terminal(api, owner, parent, payload, order):
+    if (not parent or not isinstance(order, dict) or set(order) != {"quote", "max_cc", "thread", "turn"}
+            or order["thread"] != str(parent) or type(order["max_cc"]) is not int
+            or not 1 <= order["max_cc"] <= 2400000 or payload.get("stream") or payload.get("tools")
+            or payload.get("max_tokens") != 1 or payload.get("prompt_cache_key")
+            or payload["messages"] != [{"role":"user", "content":"Prepare Qcodex CPU side instructions."}]):
+        raise InferenceError(400, "invalid_preparation", "Expected a quoted, bounded CPU preparation.")
+    current, slot, version = await quote(api, owner, parent)
+    if (order["quote"] != current["quote"] or payload["model"] != current["model"]
+            or order["turn"] != current["turn"]):
+        raise InferenceError(409, "stale_preparation", "The GPU save or quote changed. Check again.")
+    if current["hold_cc"] > order["max_cc"]:
+        raise InferenceError(409, "preparation_limit", "Preparation would exceed the approved limit.")
+    scope = api.meter.cache_scope(owner, parent, slot)
+    payload["pcc_prefill"] = dict(tokens=current["saved_tokens"], version=version)
+    digest = hashlib.sha256(metering.encode(payload)).hexdigest()
+    payload["prompt_cache_key"] = f"pcc-read-v1.{scope}.automatic.{digest}"

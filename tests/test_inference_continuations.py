@@ -81,3 +81,32 @@ class ContinuationTest(unittest.IsolatedAsyncioTestCase):
         await send("b", "c1")
         await send("c", "c0")
         await send("b", "c1")
+
+    async def test_quote_and_bound_preparation(self):
+        row = dict(slot="g0", cpu=CPU, worker_group=GPU, turn_id=str(uuid4()),
+                   ram=35, disk=70, fresh=350, accepted=700, input_premium=0, output_premium=0)
+        payload, _ = normalize(dict(model=CPU, messages=[dict(role="user",
+            content="Prepare Qcodex CPU side instructions.")], max_tokens=1, temperature=0),
+            self.api.worker_groups)
+        data = dict(automatic=dict(version="1-2-3-4", tokens=8497))
+        with patch.object(continuations, "latest", return_value=row), patch(
+                "webos_inference.cache.contact", AsyncMock(return_value=data)):
+            quote, _, _ = await continuations.quote(self.api, "owner", self.parent)
+            self.assertEqual((quote["disk_cc"], quote["ram_cc"], quote["hold_cc"]), (872, 574, 3252))
+            order = dict(thread=str(self.parent), turn=row["turn_id"], quote=quote["quote"], max_cc=3252)
+            for field, value in (("turn", str(uuid4())), ("thread", str(uuid4())),
+                                 ("max_cc", 3251), ("max_cc", True), ("quote", "")):
+                with self.assertRaises(InferenceError):
+                    await continuations.prepare_terminal(self.api, "owner", self.parent, payload,
+                                                         dict(order, **{field: value}))
+            for user in ("other",):
+                with self.assertRaises(InferenceError):
+                    await continuations.prepare_terminal(self.api, user, self.parent, payload, order)
+            data["automatic"]["version"] = "replacement"
+            with self.assertRaises(InferenceError):
+                await continuations.prepare_terminal(self.api, "owner", self.parent, payload, order)
+            data["automatic"]["version"] = "1-2-3-4"
+            await continuations.prepare_terminal(self.api, "owner", self.parent, payload, order)
+            self.assertEqual(payload["pcc_prefill"], dict(tokens=8497, version="1-2-3-4"))
+            key = payload.pop("prompt_cache_key")
+            self.assertTrue(key.endswith(hashlib.sha256(metering.encode(payload)).hexdigest()))

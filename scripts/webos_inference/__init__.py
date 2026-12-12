@@ -320,6 +320,9 @@ class InferenceAPI:
         thread = placement.uuid_value(data.get("thread"))
         if not thread or not isinstance(data.get("confirm", ""), str):
             raise invalid("Provide the thread ID and a valid cache operation.")
+        if data.get("action") == "quote-cpu":
+            row, _, _ = await continuations.quote(self, key["owner"], thread)
+            return web.json_response(row, headers={"Cache-Control": "no-store"})
         row = await cache.manage(self, key["owner"], thread, data.get("action"), data.get("confirm", ""))
         return web.json_response(row, headers={"Cache-Control": "no-store"})
 
@@ -354,7 +357,11 @@ class InferenceAPI:
         try:
             body = json.loads(raw.decode("utf-8"))
             del raw
-            upstream, include_usage = await asyncio.to_thread(normalize, body, self.worker_groups)
+            prepare = isinstance(body, dict) and "qcodex_prepare" in body
+            upstream, include_usage = await asyncio.to_thread(
+                normalize, {k:v for k,v in body.items() if k != "qcodex_prepare"} if prepare else body,
+                self.worker_groups)
+            preparation = body.get("qcodex_prepare") if prepare else None
             self.require_enabled(upstream["model"])
             fingerprint = hashlib.sha256(json.dumps(body, sort_keys=True, ensure_ascii=False, allow_nan=False).encode()).digest()
             del body
@@ -377,7 +384,11 @@ class InferenceAPI:
         if str(upstream.get("prompt_cache_key", "")).startswith((tips.PREFIX,"pcc-meter-v1.",metering.PREFIX,"pcc-read-v1.")):
             raise invalid("That cache key namespace is reserved.")
         tip = await asyncio.to_thread(tips.saved_tip, upstream, key["owner"], self.tip_locks, fork_parent=fork_parent, thread=thread)
-        if "cpu_ports" in self.worker_groups[upstream["model"]]:
+        if prepare:
+            if "cpu_ports" not in self.worker_groups[upstream["model"]] or not fork_parent or tip:
+                raise invalid("CPU preparation requires a separate metered child of a GPU conversation.")
+            await continuations.prepare_terminal(self, key["owner"], fork_parent, upstream, preparation)
+        elif "cpu_ports" in self.worker_groups[upstream["model"]]:
             await continuations.prepare(self, key["owner"], thread, fork_parent, tip, upstream)
         elif tip:
             upstream["prompt_cache_key"] = tip[1]
