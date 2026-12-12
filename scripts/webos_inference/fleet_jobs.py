@@ -175,11 +175,17 @@ async def binding(api,key,thread,parent,payload,prepare):
     return job
 
 
-async def run(api, request, key, job, row, payload, include_usage):
-    # Always collect a complete reply before streaming it to the original caller.
-    streaming = payload.pop("stream",False)
+def collect_reply(job,payload):
+    # Normalize before signing the CPU request. Changing even the stream
+    # flag afterwards would invalidate the reader's authorization.
+    job["streaming"] = payload.get("stream",False)
     payload.pop("stream_options",None)
     payload["stream"] = False
+
+
+async def run(api, request, key, job, row, payload, include_usage):
+    # Always collect a complete reply before streaming it to the original caller.
+    streaming = job["streaming"]
     row["_fleet"] = True
     ident = (key["id"],job["job"])
     work = asyncio.create_task(api.generate(request,row,payload,include_usage))
