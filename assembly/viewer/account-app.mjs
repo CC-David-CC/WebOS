@@ -182,6 +182,9 @@ export function mountAccountApp(mount, host, kind, officeRecovery = null, appAge
     view = mount({instanceId, sessionId, resource, files: context.files, authority, authorize,
       ...(kind === 'files' ? {
         openChoices, resolveOpenChoices,
+        onDirectoryChange(directory) {
+          if (valid() && context.valid()) host.desktop.updateFilesDirectory?.(host.w, directory);
+        },
         openConflictMirror: !guest && host.storage.mirrorFileContext ? async () => {
           const mirror = await host.storage.mirrorFileContext();
           if (!valid() || !context.valid() || !mirror.valid() || mirror.owner !== context.owner) {

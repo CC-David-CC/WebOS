@@ -161,6 +161,14 @@ test('Files opens the selected diagram revision after upload or reports a stale 
       return {element: createElement(), dispose() {}};
     }, host, 'files');
     await files.ready;
+    const titles = [];
+    host.desktop.updateFilesDirectory = (w, directory) => titles.push([w.id, directory]);
+    view.onDirectoryChange('Work/Assets');
+    assert.deepEqual(titles, [[win.id, 'Work/Assets']]);
+    context.valid = () => false;
+    view.onDirectoryChange('Outdated');
+    context.valid = () => true;
+    assert.equal(titles.length, 1);
     // Files offers activation first and then reads the account. A just-saved
     // diagram must finish synchronizing before that read selects its revision.
     assert.equal(await view.activateFile({path}), false);
@@ -176,6 +184,8 @@ test('Files opens the selected diagram revision after upload or reports a stale 
     }
     assert.equal(syncs, expectedSyncs);
     files.dispose();
+    view.onDirectoryChange('Closed');
+    assert.equal(titles.length, 1);
   }
 });
 
