@@ -77,6 +77,12 @@ async def manage(api, owner, thread, action, confirm):
     answer = dict(thread=str(thread), action=action, copies=copies, unsupported=unsupported,
                   unavailable=missing, busy=busy, storage_cc_per_day=0, charged_cc=0,
                   checked=[r["worker_group"] for slot, r in managed.items() if r["worker_group"] not in missing])
+    if action == "status" and targets and not busy and getattr(api, "cpu_ports", None):
+        from .continuations import ram_status
+        automatic = {slot:result["automatic"] for slot,result in zip(managed,results) if slot in targets}
+        ram = await ram_status(api, owner, thread, automatic)
+        if ram is not None:
+            answer["cpu_ram"] = ram
     minute = int(time.time()) // 60
 
     def code(when):

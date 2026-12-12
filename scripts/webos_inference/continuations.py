@@ -5,6 +5,8 @@ import hashlib
 import hmac
 import re
 
+from aiohttp import ClientError, ClientTimeout
+
 from . import cache, metering
 from .store import InferenceError
 from .placement import uuid_value
@@ -137,12 +139,70 @@ async def prepare(api, owner, thread, fork_parent, tip, payload):
     payload["prompt_cache_key"] = f"pcc-read-v1.{scope}.{kind}.{digest}"
 
 
+async def inspect_reader(api, slot, scope, version):
+    """A free, non-generating probe over the same private link as paid work."""
+    if slot in api.cpu_busy:
+        return None
+    token = metering.sign(api.meter.slots[slot][1], "cpu-http-v1", slot)
+    try:
+        async with api.client.post(
+            f"http://127.0.0.1:{api.cpu_ports[slot]}/internal/pcc-ram",
+            json={"scope":scope, "version":version},
+            headers={"Authorization": "Bearer " + token}, allow_redirects=False,
+            timeout=ClientTimeout(total=1.5),
+        ) as reply:
+            if reply.status != 200 or reply.headers.get("x-pcc-slot") != slot:
+                return None
+            row = await reply.json()
+            if (not isinstance(row, dict) or set(row) != {"parent", "btw", "branch"}
+                    or any(type(x) is not int or x < 0 for x in row.values())
+                    or row["btw"] not in (0, 790) or row["branch"] > BRANCH_LIMIT
+                    or row["parent"] + max(row["btw"],row["branch"]) > 321024
+                    or (not row["parent"] and any(row.values()))):
+                return None
+            return row
+    except (ClientError, TimeoutError, ValueError):
+        return None
+
+
+async def ram_status(api, owner, thread, copies):
+    # Only report the current GPU save. Never disclose slot, path or identity keys.
+    row = await asyncio.to_thread(latest, api.store, owner, thread, api.meter.tariff)
+    if not row or not row["turn_id"] or not row["cpu"] or row["slot"] not in copies:
+        return None
+    group = api.worker_groups.get(row["cpu"], {})
+    if "cpu_ports" not in group or group.get("maintenance"):
+        return None
+    slots = group["deployments"]
+    scope = api.meter.cache_scope(owner, thread, row["slot"])
+    copy = copies[row["slot"]]
+    replies = await asyncio.gather(*(inspect_reader(api, s, scope, copy["version"]) for s in slots))
+    checked = [r for r in replies if r and r["parent"] in (0, copy["tokens"])]
+    return dict(worker=row["cpu"], turn=row["turn_id"], checked=len(checked), total=len(slots),
+                **{k:max((r[k] for r in checked), default=0) for k in ("parent", "btw", "branch")})
+
+
 async def dispatch(api, group, payload, timeout):
-    # Prefer the last successful reader of a parent. Otherwise give the longest
-    # idle slot a turn. This is a scheduling hint only. Readers verify every hit.
-    tag = payload.get("prompt_cache_key", "").rpartition("pcc-read-v1.")[2].split(".")[0]
+    # After a gateway restart, an idle reader may still have the exact side
+    # instructions. Only inspect this already selected CPU group's own slots.
+    inner = payload.get("prompt_cache_key", "").rpartition("pcc-read-v1.")[2]
+    tag, _, rest = inner.partition(".")
+    measured = {}
+    if (len(group["deployments"]) > 1 and re.fullmatch("[a-f0-9]{64}", tag)
+            and rest.startswith("automatic.")):
+        plan = payload.get("pcc_branch", payload.get("pcc_prefill", {}))
+        version = plan.get("prepare", plan).get("version", "")
+        slots = group["deployments"]
+        probes = await asyncio.gather(*(inspect_reader(api, s, tag, version) for s in slots))
+        measured = {s:r for s, r in zip(slots, probes) if r}
+    # Recheck availability after the await. Never reserve a slot during a probe.
     idle = [s for s in api.cpu_parents if s in group["deployments"] and s not in api.cpu_busy]
-    slot = next((s for s in idle if tag and api.cpu_parents[s] == tag), idle[0] if idle else None)
+    profile = "branch" if "pcc_branch" in payload else "btw"
+    def rank(s):
+        cached = measured.get(s, {})
+        return (bool(cached.get(profile)), bool(cached.get("parent")),
+                bool(tag and api.cpu_parents[s] == tag))
+    slot = max(idle, key=rank, default=None)
     if slot is None:
         raise InferenceError(429, "tier_busy", "The selected CPU group is busy.")
     api.cpu_busy.add(slot)

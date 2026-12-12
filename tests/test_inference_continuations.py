@@ -71,6 +71,7 @@ class ContinuationTest(unittest.IsolatedAsyncioTestCase):
         self.api.client.post.assert_awaited_once()
 
     async def test_affinity_then_idle_rotation(self):
+        self.enterContext(patch.object(continuations, "inspect_reader", return_value=None))
         async def send(tag, expected):
             self.api.client.post.return_value = Mock(status=200, headers={"x-pcc-slot": expected})
             payload = dict(self.body, prompt_cache_key="bound.pcc-read-v1." + tag*64 + ".automatic.sig")
@@ -81,6 +82,61 @@ class ContinuationTest(unittest.IsolatedAsyncioTestCase):
         await send("b", "c1")
         await send("c", "c0")
         await send("b", "c1")
+
+    async def test_rediscover_profiles_after_restart_and_recheck_slot_availability(self):
+        slots = self.api.worker_groups[CPU]
+        key = "bound.pcc-read-v1." + "a"*64 + ".automatic.signature"
+        plain = dict(self.body, prompt_cache_key=key)
+        fork = dict(plain, pcc_branch=dict(prepare=dict(version="v2")))
+
+        async def check(api, slot, scope, version):
+            self.assertEqual(scope, "a"*64)
+            self.assertIn(version, ("v2", ""))
+            return dict(parent=8000, btw=790 if slot=="c0" else 0, branch=990 if slot=="c1" else 0)
+
+        with patch.object(continuations, "inspect_reader", side_effect=check):
+            for req, target in [(fork,"c1"), (plain,"c0"), (fork,"c1")]:
+                self.api.client.post.return_value = Mock(status=200, headers={"x-pcc-slot":target})
+                await continuations.dispatch(self.api, slots, req, {})
+        self.assertEqual(self.api.client.post.await_count, 3)
+
+        async def concurrent(*args):
+            self.api.cpu_busy.add("c1")
+            return await check(*args)
+
+        with patch.object(continuations, "inspect_reader", side_effect=concurrent):
+            self.api.client.post.return_value = Mock(status=200, headers={"x-pcc-slot":"c0"})
+            await continuations.dispatch(self.api, slots, fork, {})
+            self.assertEqual(self.api.cpu_busy, {"c1"})
+
+    async def test_inventory_checks_owner_current_file_and_discloses_only_totals(self):
+        turn = str(uuid4())
+        self.api.cpu_busy = {"c1"}
+        reply = AsyncMock(status=200, headers={"x-pcc-slot":"c0"})
+        reply.json.return_value = dict(parent=8500, btw=790, branch=1002)
+        post = MagicMock()
+        post.return_value.__aenter__.return_value = reply
+        self.api.client.post = post
+        copies = {"g1":dict(version="v2",tokens=8500)}
+        with patch.object(continuations, "latest", return_value=dict(slot="g1", turn_id=turn, cpu=CPU)):
+            async def inspect():
+                return await continuations.ram_status(self.api, "owner", self.parent, copies)
+            self.assertIsNone(await continuations.ram_status(self.api, "owner", self.parent, {}))
+            self.assertEqual(await inspect(), dict(worker=CPU, turn=turn, checked=1, total=2,
+                                                   parent=8500, btw=790, branch=1002))
+            post.assert_called_once()
+            args = post.call_args
+            self.assertEqual(args.args[0], "http://127.0.0.1:30103/internal/pcc-ram")
+            scope = self.api.meter.cache_scope("owner", self.parent, "g1")
+            self.assertEqual(args.kwargs["json"],dict(scope=scope, version="v2"))
+            self.assertFalse(args.kwargs["allow_redirects"])
+            for bad in [dict(parent=1), dict(btw=True), dict(branch=1280), dict(secret="other")]:
+                with patch.dict(reply.json.return_value, bad):
+                    self.assertEqual((await inspect())["checked"], 0)
+            reply.headers["x-pcc-slot"] = "c1"
+            self.assertEqual((await inspect())["checked"], 0)
+            post.side_effect = TimeoutError()
+            self.assertEqual((await inspect())["checked"], 0)
 
     async def test_quote_and_bound_preparation(self):
         row = dict(slot="g0", cpu=CPU, worker_group=GPU, turn_id=str(uuid4()),
