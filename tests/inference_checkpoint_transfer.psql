@@ -10,7 +10,7 @@ DECLARE
 BEGIN
     ASSERT current_database()='checkpoint_fixture';
     INSERT INTO webos_identity.account(subject,disabled) VALUES ('tester',false);
-    INSERT INTO webos_inference.api_key(id,owner) VALUES(k,'tester');
+    INSERT INTO webos_inference.api_key(id,owner,label,verifier) VALUES(k,'tester','test',decode(repeat('cd',32),'hex'));
     INSERT INTO webos_ledger.wallets VALUES ('test','tester','regular',6000,0);
     ASSERT webos_inference.lan_cc_v1(0)=0;
     ASSERT webos_inference.lan_cc_v1(1048576)=1;
