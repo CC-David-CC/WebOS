@@ -27,12 +27,51 @@ def configure(api):
         api.cpu_parents.update(dict.fromkeys(group["deployments"]))
 
 
+# Only a side boundary carrying this explicit, versioned request can opt in.
+BRANCH = "\n\nQCodex read-only branch v1 "
+
+
+async def terminal_branch(api, owner, parent, payload, tip):
+    messages = payload["messages"]
+    for i in range(len(messages) - 2, 0, -1):
+        before, after = messages[i - 1:i + 1]
+        text = after.get("content") or ""
+        if (before.get("role") not in ("system", "developer")
+                or not (before.get("content") or "").startswith("<side_conversation>")
+                or after.get("role") != "user" or not text.startswith("Side conversation boundary.\n")):
+            continue
+        body, marker, turn = text.rpartition(BRANCH)
+        if not marker:
+            return False
+        if (not parent or tip or i < 2 or messages[i-2].get("role") != "assistant"
+                or messages[-1].get("role") != "user"):
+            raise InferenceError(409, "branch_parent", "Use a separate child of a saved GPU turn.")
+        current, slot, version = await quote(api, owner, parent)
+        if turn != current["turn"] or payload["model"] != current["model"]:
+            raise InferenceError(409, "stale_branch", "The selected GPU turn or CPU group changed.")
+        # The original header stays frozen in the checkpoint. The child has no
+        # callable tool interface. Keep every new permission and environment item.
+        for field in ("tools", "tool_choice", "parallel_tool_calls"):
+            payload.pop(field, None)
+        after["content"] = body
+        payload["pcc_branch"] = dict(tokens=current["saved_tokens"], version=version, side=i-1)
+        payload["max_tokens"] = min(128, payload.get("max_tokens", 128))
+        payload.pop("prompt_cache_key", None)
+        scope = api.meter.cache_scope(owner, parent, slot)
+        digest = hashlib.sha256(metering.encode(payload)).hexdigest()
+        payload["prompt_cache_key"] = f"pcc-read-v1.{scope}.automatic.{digest}"
+        return True
+    return False
+
+
 async def prepare(api, owner, thread, fork_parent, tip, payload):
     if not thread:
         raise InferenceError(409, "checkpoint_required", "Start a GPU conversation on this machine first.")
     if (payload.get("stop") is not None or payload.get("chat_template_kwargs", {}).get("enable_thinking")
             or any(not isinstance(m.get("content", ""), (str, type(None))) for m in payload["messages"])):
         raise InferenceError(400, "checkpoint_profile", "CPU continuations support short text with thinking off.")
+    if await terminal_branch(api, owner, fork_parent, payload, tip):
+        return
     source = api.worker_groups[payload["model"][:-3] + "gpu"]
     parent = fork_parent or thread
     kind = "automatic"

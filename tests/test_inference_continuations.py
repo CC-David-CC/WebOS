@@ -110,3 +110,30 @@ class ContinuationTest(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(payload["pcc_prefill"], dict(tokens=8497, version="1-2-3-4"))
             key = payload.pop("prompt_cache_key")
             self.assertTrue(key.endswith(hashlib.sha256(metering.encode(payload)).hexdigest()))
+
+    async def test_terminal_branch_is_bound_to_one_automatic_save(self):
+        turn = str(uuid4())
+        messages = [dict(role="assistant", content="READY"),
+                    dict(role="developer", content="<side_conversation>Read-only"),
+                    dict(role="user", content="Side conversation boundary.\nRules" + continuations.BRANCH + turn),
+                    dict(role="developer", content="Read only"), dict(role="user", content="Question")]
+        self.body.update(messages=messages, tools=[{"type":"function"}], max_tokens=200)
+        q = dict(model=CPU, turn=turn, saved_tokens=12345)
+        with patch.object(continuations, "quote", AsyncMock(return_value=(q,"g1","v1"))) as lookup:
+            for parent, tip in ((None, None), (self.parent, ("id", "other"))):
+                with self.assertRaises(InferenceError):
+                    await continuations.prepare(self.api, "owner", self.thread, parent, tip, self.body)
+            lookup.assert_not_awaited()
+            for field, value in [("turn",str(uuid4())), ("model","another-cpu")]:
+                with patch.dict(q, {field:value}), self.assertRaises(InferenceError):
+                    await self.prepare(self.thread)
+            await self.prepare(self.thread)
+            lookup.assert_awaited_with(self.api, "owner", self.parent)
+        key = self.body.pop("prompt_cache_key")
+        scope = self.api.meter.cache_scope("owner", self.parent, "g1")
+        self.assertEqual(key, f"pcc-read-v1.{scope}.automatic.{hashlib.sha256(metering.encode(self.body)).hexdigest()}")
+        self.assertEqual(self.body["pcc_branch"], dict(tokens=12345, version="v1", side=1))
+        self.assertNotIn("tools", self.body)
+        self.assertEqual(self.body["max_tokens"], 128)
+        self.assertEqual(messages[2]["content"], "Side conversation boundary.\nRules")
+        self.assertEqual(messages[3]["content"], "Read only")
