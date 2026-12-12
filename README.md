@@ -1,6 +1,10 @@
 # WebOS source project
 
-The December 5, 2026 release on ksu.codes draws from 181 app repositories and nine platform components. Its release manifest lists 172 launcher IDs. The desktop profile also includes Turnover, bringing its list to 173. [App and server catalog](apps/README.md) · [Component and launcher matrix](apps/CATALOG.md) · [Live release manifest](https://ksu.codes/viewer-release.json) · [Desktop profile](https://ksu.codes/viewer-profile.json)
+**180 launchers on [ksu.codes](https://ksu.codes/)** on December 12, 2026. The signed-in menu showed all 180 and the guest menu showed 152. Turnover is included under Management. The 179 browser packages include one Grid Tools package for both Fabrication Studio and Mesh Editor.
+
+[Launcher and source matrix](apps/CATALOG.md) · [Menu paths and guest visibility](apps/launchers.json) · [Release notes](deploy/ACTIVE-RELEASE.md)
+
+[Release manifest](https://ksu.codes/viewer-release.json) · [Build](https://ksu.codes/viewer-build.json) · [Desktop profile](https://ksu.codes/viewer-profile.json) · [Bundle registry](https://ksu.codes/assets/desktop/apps.json)
 
 The Desktop/Workspace viewer lives in `platform/desktop/active-system/`. Start with the release notes for the 93-workflow rehearsal and the checks run on ksu.codes. The historical source-organization matrix records component priorities, interfaces and build gaps. [Release notes](deploy/ACTIVE-RELEASE.md#december-5-2026-regional-workflows) · [Source guide](START-HERE.md) · [Historical matrix](migration/APP-MATRIX.md)
 

@@ -1,8 +1,8 @@
 # WebOS apps and server components
 
-The December 5, 2026 release pins 223 source components. Git submodules select 219 revisions, and the component source lock selects four more. The ownership tables below describe the apps and services that share responsibility for each feature. [Deployed source](https://github.com/CC-David-CC/WebOS/tree/e459e2b66aa48124efe878058b9c2d8502261af1) · [Component source lock](https://github.com/CC-David-CC/WebOS/blob/e459e2b66aa48124efe878058b9c2d8502261af1/component-sources.json)
+**180 launchers on [ksu.codes](https://ksu.codes/)** on December 12, 2026. The signed-in menu showed all 180 and the guest menu showed 152. Turnover is included under Management. The 179 browser packages include one Grid Tools package for both Fabrication Studio and Mesh Editor.
 
-The release pins 181 app repositories, nine platform components and 33 engines, libraries, assets, tools and legacy components. The matrix maps source repositories to launcher IDs and explains how the manifest, desktop profile and bundle registry count Turnover and Grid Tools. [Component and launcher matrix](CATALOG.md)
+The [application assembly](https://github.com/CC-David-CC/WebOS/tree/290f35ee4f0a2718156deffe8839b946ce501b09) selects 231 components across 188 app repositories, nine platform components and 34 other sources. Git submodules select 221 revisions and the source lock selects ten. A launcher can depend on several components. [Component and launcher matrix](CATALOG.md) · [Menu snapshot](launchers.json)
 
 ## Account, Files, and mail
 

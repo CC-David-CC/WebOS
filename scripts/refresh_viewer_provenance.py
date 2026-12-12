@@ -35,6 +35,8 @@ def main():
     if build_row['sha256'] != digest(build_data) or build_row['bytes'] != len(build_data):
         parser.error('Baseline build metadata differs')
     build = json.loads(build_data)
+    if build['apps'] != release['apps'] or len(set(build['apps'])) != len(build['apps']):
+        parser.error('Resolve launcher differences before refreshing source metadata')
     parent = git(args.root, 'rev-parse', 'HEAD').decode().strip()
     previous = release['parentCommit']
     if build['parentCommit'] != previous:
