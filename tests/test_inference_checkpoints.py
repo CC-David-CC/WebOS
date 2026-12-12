@@ -29,6 +29,14 @@ class CheckpointTest(unittest.TestCase):
             with self.assertRaises(InferenceError):
                 key("sam", op, **change)
 
+    def test_proxy_can_omit_false_stream_only(self):
+        payload = dict(self.data, stream=False)
+        expected = checkpoints.scope(b"z"*32, "sam", "record", payload)
+        del payload["stream"]
+        self.assertEqual(expected, checkpoints.scope(b"z"*32, "sam", "record", payload))
+        with self.assertRaises(InferenceError):
+            checkpoints.scope(b"z"*32, "sam", "record", dict(payload, stream=True))
+
     def test_enrollment(self):
         h = CIMultiDict()
         self.assertIsNone(checkpoints.action_for(h))

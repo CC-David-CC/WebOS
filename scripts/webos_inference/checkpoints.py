@@ -58,5 +58,5 @@ def scope(dispatch_key, owner, action, payload):
     if action == "prepare" and (payload["max_tokens"] != 1 or not is_side_conversation(payload["messages"])):
         raise invalid("Preparation requires a side conversation and a one-token authorization limit.")
     namespace = sign(dispatch_key, "pcc-owner-v1", [owner, host])
-    digest = hashlib.sha256(encode(payload)).hexdigest()
+    digest = hashlib.sha256(encode(dict(payload, stream=False))).hexdigest()
     return f"{PREFIX}{action}.{namespace}.{digest}"
