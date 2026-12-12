@@ -1,6 +1,8 @@
 # WebOS source project
 
-**180 launchers on [ksu.codes](https://ksu.codes/)** on December 12, 2026. The signed-in menu showed all 180 and the guest menu showed 152. Turnover is included under Management. The 179 browser packages include one Grid Tools package for both Fabrication Studio and Mesh Editor.
+**179 launchers on [ksu.codes](https://ksu.codes/)** on December 12, 2026. The signed-in menu showed all 179 and the guest menu showed 151. Turnover is included under Management. The 178 browser packages include one Grid Tools package for both Fabrication Studio and Mesh Editor.
+
+Linux X11 (ARM64) is the active graphical Linux launcher under Programming. The slower [Linux X11](https://github.com/CC-David-CC/linux-x11) launcher is deprecated and disabled on ksu.codes. Both Terminal launchers remain available.
 
 [Launcher and source matrix](apps/CATALOG.md) · [Menu paths and guest visibility](apps/launchers.json) · [Release notes](deploy/ACTIVE-RELEASE.md)
 

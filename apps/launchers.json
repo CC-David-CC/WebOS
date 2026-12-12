@@ -1454,15 +1454,6 @@
       "source": "apps/drakon-python"
     },
     {
-      "id": "linux-x11",
-      "path": [
-        "Programming",
-        "Linux X11"
-      ],
-      "guest": true,
-      "source": "apps/linux-x11"
-    },
-    {
       "id": "linux-x11-arm64",
       "path": [
         "Programming",

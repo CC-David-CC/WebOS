@@ -1,10 +1,14 @@
 # Active ksu.codes release
 
-## December 12, 2026 launcher inventory
+## December 12, 2026 launcher inventory and Linux X11 deprecation
 
-**180 launchers on [ksu.codes](https://ksu.codes/)** on December 12, 2026. The signed-in menu showed all 180 and the guest menu showed 152. Turnover is included under Management. The 179 browser packages include one Grid Tools package for both Fabrication Studio and Mesh Editor.
+**179 launchers on [ksu.codes](https://ksu.codes/)** on December 12, 2026. The signed-in menu showed all 179 and the guest menu showed 151. Turnover is included under Management. The 178 browser packages include one Grid Tools package for both Fabrication Studio and Mesh Editor.
 
-The public manifest omitted Turnover while the profile, build, bundle registry and signed-in menu already included it. The inventory correction changes only the two metadata files. The desktop, apps, backend package and component selections stay the same. The previous 17 editor integrations remain installed. For source history, the top-level parent records the base assembly and the last entry in the overlay history identifies the latest change.
+Linux X11 (ARM64) is the active graphical Linux launcher under Programming. The slower [Linux X11](https://github.com/CC-David-CC/linux-x11) launcher is deprecated and disabled on ksu.codes. Both Terminal launchers remain available.
+
+The current release removes only the legacy launcher ID and its package registration, then refreshes the cache identifier. Keep the optional legacy Linux X11 package inputs out of active deployments. Source pins and previously installed assets remain available for rollback. Removing this launcher does not migrate or delete account files.
+
+Earlier on December 12, the public manifest omitted Turnover while the profile, build, bundle registry and signed-in menu already included it. That inventory correction changed only the two metadata files. The desktop, apps, backend package and component selections stay the same. The previous 17 editor integrations remain installed. For source history, the top-level parent records the base assembly and the last entry in the overlay history identifies the latest change.
 
 The [application assembly](https://github.com/CC-David-CC/WebOS/tree/290f35ee4f0a2718156deffe8839b946ce501b09) selects 231 components across 188 app repositories, nine platform components and 34 other sources. Git submodules select 221 revisions and the source lock selects ten. A launcher can depend on several components. [Launcher matrix and source differences](../apps/CATALOG.md)
 
