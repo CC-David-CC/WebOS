@@ -37,6 +37,8 @@ def check_apps(release, build, profile, registry, catalog=None):
         for item in catalog['apps']:
             if not item['path'] or not all(isinstance(s, str) and s.strip() for s in item['path']):
                 raise ValueError('Missing menu path')
+            if item['id'] == 'jsketcher' and item.get('source') != 'apps/acad':
+                raise ValueError('The jsketcher launcher is assembled from apps/acad')
             if type(item['guest']) is not bool:
                 raise ValueError('Missing guest observation')
     return {'launchers': len(ids), 'bundles': len(packages)}

@@ -39,6 +39,15 @@ class ViewerAppsTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'grid-tools'):
             self.check(self.apps)
 
+    def test_cad_modeler_uses_acad(self):
+        menu = {'apps': ['jsketcher']}
+        packages = {'apps': [{'id': 'jsketcher'}]}
+        record = dict(id='jsketcher', path=['CAD','CAD Modeler'], guest=True, source='apps/jsketcher')
+        with self.assertRaisesRegex(ValueError, 'apps/acad'):
+            check_apps(menu, menu, menu, packages, {'apps': [record]})
+        record['source'] = 'apps/acad'
+        self.assertEqual(check_apps(menu, menu, menu, packages, {'apps': [record]})['launchers'], 1)
+
     def test_stale_catalog(self):
         with self.assertRaisesRegex(ValueError, 'Catalog'):
             self.check(self.apps, catalog={'apps': [{'id': 'turnover'}]})

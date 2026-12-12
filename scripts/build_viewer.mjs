@@ -607,6 +607,9 @@ if (flags['--acad-site']) {
   const {sourceEngine}=await import(pathToFileURL(path.join(checkout,pins)));
   apps.push(await assembleAcad({site:flags['--acad-site'],sourceCommit,sourceEngine,put}));
   sourceInputs.set('apps/acad/'+pins,hash(committed));
+  const mount=execFileSync('git',['-C',checkout,'show',sourceCommit+':webos/index.mjs']);
+  if (!mount.equals(await readFile(path.join(checkout,'webos/index.mjs')))) throw Error('Modified ACAD editor mount');
+  sourceInputs.set('apps/acad/webos/index.mjs',hash(mount));
 }
 // MathCraft has an independent app checkout and a browser-local Octave runtime.
 {

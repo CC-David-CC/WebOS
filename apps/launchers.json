@@ -35,7 +35,7 @@
         "CAD Modeler (JSketcher inspired)"
       ],
       "guest": true,
-      "source": "apps/jsketcher"
+      "source": "apps/acad"
     },
     {
       "id": "kiri-moto",
