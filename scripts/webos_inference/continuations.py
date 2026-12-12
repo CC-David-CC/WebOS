@@ -126,8 +126,10 @@ async def prepare(api, owner, thread, fork_parent, tip, payload, job=None):
     if (payload.get("stop") is not None or payload.get("chat_template_kwargs", {}).get("enable_thinking")
             or any(not isinstance(m.get("content", ""), (str, type(None))) for m in payload["messages"])):
         raise InferenceError(400, "checkpoint_profile", "CPU continuations support short text with thinking off.")
-    if await terminal_branch(api, owner, fork_parent, payload, tip, job=None):
+    if await terminal_branch(api, owner, fork_parent, payload, tip, job):
         return
+    if job:
+        raise transfers.conflict("A protected CPU branch needs a read-only boundary.")
     source = api.worker_groups[payload["model"][:-3] + "gpu"]
     parent = fork_parent or thread
     kind = "automatic"

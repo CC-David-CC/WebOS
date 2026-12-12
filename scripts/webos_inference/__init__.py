@@ -406,7 +406,7 @@ class InferenceAPI:
         messages = upstream["messages"]
         if str(upstream.get("prompt_cache_key", "")).startswith((tips.PREFIX,"pcc-meter-v1.",metering.PREFIX,"pcc-read-v1.")):
             raise invalid("That cache key namespace is reserved.")
-        job = await fleet_jobs.binding(self,key,thread,fork_parent,upstream,prepare)
+        job = await fleet_jobs.binding(self,key,thread,fork_parent,upstream,prepare,turn)
         if job:
             fleet_jobs.collect_reply(job,upstream)
         tip = await asyncio.to_thread(tips.saved_tip, upstream, key["owner"], self.tip_locks, fork_parent=fork_parent, thread=thread)
