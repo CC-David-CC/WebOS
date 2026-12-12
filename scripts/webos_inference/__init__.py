@@ -381,8 +381,9 @@ class InferenceAPI:
             body = json.loads(raw.decode("utf-8"))
             del raw
             prepare = isinstance(body, dict) and "qcodex_prepare" in body
+            client_ceiling = metering.request_ceiling(body, self.metered_models)
             upstream, include_usage = await asyncio.to_thread(
-                normalize, {k:v for k,v in body.items() if k != "qcodex_prepare"} if prepare else body,
+                normalize, {k:v for k,v in body.items() if k not in ("qcodex_prepare","webos_max_cc")} if prepare or client_ceiling is not None else body,
                 self.worker_groups)
             preparation = body.get("qcodex_prepare") if prepare else None
             self.require_enabled(upstream["model"])
@@ -423,6 +424,8 @@ class InferenceAPI:
             outputs = upstream.setdefault("max_tokens", MAX_OUTPUT)
             eligible = [upstream["model"]]
             order = (self.meter.tariff,eligible,outputs,thread,turn,goal)
+            if client_ceiling is not None:
+                order += (client_ceiling,)
         row = await asyncio.to_thread(self.store.admit, key, upstream["model"], messages,
                                       sum(message_length(m) for m in messages),
                                       "fleet-"+str(thread) if job else retries[0] if retries else None,

@@ -82,6 +82,20 @@ def contradicts_worker_checkpoint(db, job, receipt):
     return False
 
 
+class CeilingExceeded(Exception):
+    """Abort the reservation savepoint before authorizing the worker."""
+
+
+def request_ceiling(body, metered_models):
+    if not isinstance(body, dict) or "webos_max_cc" not in body:
+        return None
+    limit = body["webos_max_cc"]
+    if (type(limit) is not int or not 1 <= limit <= 2400000 or
+            not isinstance(body.get("model"), str) or body["model"] not in metered_models):
+        raise invalid("webos_max_cc requires a metered model and an integer from 1 to 2400000.")
+    return limit
+
+
 class Metering:
     def __init__(self, tariff, dispatch_key, slots):
         if not tariff or len(dispatch_key) < 32 or not slots:
@@ -107,9 +121,11 @@ class Metering:
         return group
 
     @staticmethod
-    def order(db, request_id, tariff, groups, outputs, thread=None, turn=None, goal=None):
+    def order(db, request_id, tariff, groups, outputs, thread=None, turn=None, goal=None, client_ceiling=None):
         db.execute("INSERT INTO meter_order(request_id,tariff,max_output,codex_goal) VALUES (%s,%s,%s,%s)",
                    (request_id, tariff, outputs, goal))
+        if client_ceiling is not None:
+            db.execute("UPDATE meter_order SET client_ceiling=%s WHERE request_id=%s", (client_ceiling,request_id))
         if thread is not None:
             db.execute("UPDATE request SET codex_thread=%s,codex_turn=%s WHERE id=%s",(thread,turn,request_id))
         db.execute("INSERT INTO meter_eligible(request_id,tariff,worker_group) SELECT %s,%s,unnest(%s::text[])",
@@ -209,8 +225,10 @@ class Metering:
             with db.transaction():
                 price = db.execute("SELECT reserve_meter(%s,%s,%s,%s,%s) AS ceiling",
                                    (job,order["tariff"],groups,inputs,outputs)).fetchone()["ceiling"]
-        except psycopg.Error as exc:
-            if exc.sqlstate != "P4803":
+                if order.get("client_ceiling") is not None and price > order["client_ceiling"]:
+                    raise CeilingExceeded
+        except (CeilingExceeded, psycopg.Error) as exc:
+            if not isinstance(exc, CeilingExceeded) and exc.sqlstate != "P4803":
                 raise
             db.execute("UPDATE request SET status='insufficient_cc' WHERE id=%s", (job,))
             db.execute("UPDATE meter_order SET settled_at=now() WHERE request_id=%s", (job,))

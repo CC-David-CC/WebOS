@@ -85,3 +85,27 @@ read-only fork fits. Its hold covers up to 1,151 new instruction tokens.
 An authorized preparation checks the quoted turn, file version, tariff
 and CC limit. It generates no model output. A verified duplicate settles
 at zero. Interrupted requests may still incur charges for measured work.
+
+### Optional per-request CC ceiling
+
+Apply `013_request_ceiling.sql` as the migration role before enabling clients
+that send `webos_max_cc`. The API accepts an integer between 1 and 2,400,000
+on a metered chat completion. It binds the limit to the request fingerprint
+and retains it on the meter order. It strips this field before model dispatch.
+The worker still asks for a grant using actual token limits. A grant above
+the client ceiling rolls back the reservation savepoint, records an
+insufficient-credit refusal and never grants execution. A ceiling covers
+one request. Multi-round agents and checkpoint transfers have distinct
+orders. Use turn usage and transfer receipts for reconciliation.
+
+A request without the field follows the existing path. For rollback, drain
+accepted jobs, restore the previous API and leave the nullable column in place.
+An older API rejects capped requests as unknown parameters. Do not strip
+the field and resubmit them.
+
+For changed-region GPU preparation the receiver checks space for the parent
+extension and a protected copy before the GPU job starts. Capacity can change after this
+check. Recheck the installed generation at use.
+A posted changed-region transfer status includes `present` when available.
+Only true authorizes reuse of that exact generation. False means missing
+or retired. Null means the receiver could not confirm availability.

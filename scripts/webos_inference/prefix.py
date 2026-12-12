@@ -38,6 +38,15 @@ async def snapshot(api, key, parent, anchor, gpu, cpu):
         or item.get("tokens") != base["tokens"]
     ):
         raise moves.conflict()
+    # The receiver must have room for the reconstructed slot and a protected
+    # private generation. Keep this exact base during the read-only capacity check.
+    # The v1 qtree producer limits changed regions to 512 MiB.
+    upper = base["payload_bytes"] + 512 * moves.MIB
+    if upper > 6144 * moves.MIB:
+        raise moves.conflict("This parent is too large for GPU preparation.")
+    capacity = dict(moves.receipt_plan(api, base), bytes=upper, delta={"full":upper})
+    if (await moves.control(api, base["receiver"], "capacity", capacity)).get("fits") is not True:
+        raise moves.conflict("No room for a prepared checkpoint and its active reader.")
     return dict(
         slot=slot,
         version=item["version"],

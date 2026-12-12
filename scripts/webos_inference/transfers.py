@@ -347,6 +347,16 @@ async def command(api, key, thread, data):
         if row:
             if action == "copy" and (row["proof"] != data["quote"] or row["target_host"] != data["target"]):
                 raise conflict()
+            if action == "copy-status" and row.get("delta") and row["status"] == "posted":
+                # A settled receipt remains available even if the cache is offline.
+                result = public(row)
+                result["present"] = False
+                if not row["retired"]:
+                    try:
+                        result["present"] = (await present(api, row))["present"]
+                    except InferenceError:
+                        result["present"] = None
+                return result
             return public(row)
         if action == "copy-status":
             raise InferenceError(404,"transfer_missing","No such transfer for this thread and API key.")
