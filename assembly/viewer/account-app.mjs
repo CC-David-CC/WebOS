@@ -200,7 +200,16 @@ export function mountAccountApp(mount, host, kind, officeRecovery = null, appAge
       ...(kind === 'files' && host.refreshPanelPins ? {onRefresh() {
         if (valid() && context.valid()) return host.refreshPanelPins();
       }} : {}),
-      ...(kind === 'text' ? {recovery: guest ? null : textRecovery(host, context, valid)} : {}),
+      ...(kind === 'text' ? {
+        recovery: guest ? null : textRecovery(host, context, valid),
+        commands: guest ? undefined : host.commands,
+        pickFolder: host.storage.pickWorkspaceFile && (async signal => {
+          if (!valid() || !context.valid()) throw new DOMException('Text workspace closed.', 'AbortError');
+          const folder = await host.storage.pickWorkspaceFile({foldersOnly:true, signal});
+          if (!valid() || !context.valid()) throw new DOMException('Text workspace closed.', 'AbortError');
+          return folder;
+        })
+      } : {}),
       ...(kind === 'wordcraft' ? {
         recovery: guest ? null : wordcraftRecovery(host,context,valid), profileId: context.owner,
         imported: host.w.wordcraftImport || null, template: host.w.wordcraftTemplate || 'blank', recoveryAsCopy: !!host.w.wordcraftRecoveryAsCopy,
