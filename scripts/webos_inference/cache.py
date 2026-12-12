@@ -103,16 +103,38 @@ async def manage(api, owner, thread, action, confirm):
     if action == "clear":
         if not ready or not any(hmac.compare_digest(confirm, code(m)) for m in (minute, minute - 1)):
             raise InferenceError(409, "cache_changed", "Run /cache clear again to refresh the preview.")
+
+        sizes = {slot: result["automatic"]["bytes"] for slot, result in zip(managed, results)
+                 if slot in targets}
+        sizes.update({slot: row["payload_bytes"] for slot,row in imported.items()})
+
         async def remove(slot, version):
-            if slot not in imported:
-                return await contact(api, owner, thread, slot, version)
+            # A reader can finish the unlink after losing the acknowledgement.
+            # Verify absence with one read. Never repeat a destructive request.
+            result = None
             try:
-                result = await transfers.present(api, imported[slot], remove=True)
-                return result if result.get("removed") else None
+                if slot in imported:
+                    result = await transfers.present(api, imported[slot], remove=True)
+                else:
+                    result = await contact(api, owner, thread, slot, version)
+            except InferenceError:
+                pass
+            if result and result.get("removed") == sizes[slot]:
+                return result
+            try:
+                if slot in imported:
+                    check = await transfers.present(api, imported[slot])
+                    absent = check.get("present") is False
+                else:
+                    check = await contact(api, owner, thread, slot)
+                    absent = check is not None and "automatic" not in check
             except InferenceError:
                 return None
+            return dict(removed=sizes[slot], rechecked=True) if absent else None
+
         removed = await asyncio.gather(*(remove(slot, version) for slot, version in targets.items()))
         answer["removed_bytes"] = sum(item["removed"] for item in removed if item)
+        answer["rechecked"] = sum(1 for item in removed if item and item.get("rechecked"))
         answer["incomplete"] = any(item is None for item in removed)
         answer["copies"] = [c for c in copies if c["kind"] == "named"]
     return answer

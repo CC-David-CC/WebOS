@@ -35,3 +35,19 @@ class Cache(unittest.IsolatedAsyncioTestCase):
             result = await cache.manage(api, "owner", thread, "clear", row["confirm"])
             self.assertEqual(worker.await_args.args[-1], "v2")
             self.assertEqual(result["removed_bytes"], 90)
+
+    async def test_lost_removal_reply_only_checks_absence_and_never_retries(self):
+        meter = Metering("fixture", b"d"*32, {"slot": ("worker", b"k"*32)})
+        api = SimpleNamespace(store=None, meter=meter, cache_ports={"slot": 1234})
+        thread = uuid4()
+        rows = ([dict(worker_slot="slot", worker_group="worker", rate=1200)], False)
+        entry = dict(automatic=dict(tokens=200, bytes=90, version="v1"))
+        for after, incomplete in [({},False), (entry,True), (None,True)]:
+            worker = AsyncMock(side_effect=[entry,entry,None,after])
+            with patch.object(cache, "inventory", return_value=rows), patch.object(cache, "contact",worker):
+                preview = await cache.manage(api, "owner", thread, "preview", "")
+                result = await cache.manage(api, "owner", thread, "clear", preview["confirm"])
+            self.assertEqual(result["incomplete"],incomplete)
+            self.assertEqual(result["removed_bytes"],0 if incomplete else 90)
+            self.assertEqual(result["rechecked"],0 if incomplete else 1)
+            self.assertEqual([len(c.args) for c in worker.await_args_list], [4,4,5,4])
