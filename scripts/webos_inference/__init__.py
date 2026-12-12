@@ -284,7 +284,13 @@ class InferenceAPI:
         goal, thread, turn = (placement.uuid_value(request.query.get(k)) for k in ("goal","thread","turn"))
         if (goal is not None and (thread or turn)) or (goal is None and not (thread and turn)):
             raise invalid("Provide the goal ID, or the thread and turn IDs.")
-        row = await asyncio.to_thread(metering.goal_usage,self.store,key["owner"],goal,thread,turn)
+        scope = request.query.get("scope", "goal")
+        if scope == "turn" and thread and turn:
+            row = await asyncio.to_thread(metering.turn_usage, self.store, key["owner"], thread, turn)
+        elif scope == "goal":
+            row = await asyncio.to_thread(metering.goal_usage, self.store, key["owner"], goal, thread, turn)
+        else:
+            raise invalid("Use scope=turn with a thread and turn, or scope=goal.")
         return web.json_response(row,headers={"Cache-Control":"no-store"})
 
     @api_error

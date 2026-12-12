@@ -291,3 +291,31 @@ def goal_usage(store, owner, goal, thread=None, turn=None):
         if row is None:
             raise InferenceError(404,"goal_usage_unknown","No usage was recorded for this goal.")
         return row
+
+
+def turn_usage(store, owner, thread, turn):
+    """Sum only this owner's requests for a single turn, including any tool rounds."""
+    with store.transaction() as db:
+        row = db.execute("""
+            SELECT count(*) AS requests,
+                   count(*) FILTER (WHERE o.settled_at IS NULL) AS pending,
+                   array_agg(DISTINCT coalesce(o.worker_group, r.model)) AS workers,
+                   round(1000 * extract(epoch from max(o.settled_at)-min(r.started_at)))::bigint AS elapsed_ms,
+                   coalesce(sum(r.cc) FILTER (WHERE o.settled_at IS NOT NULL),0)::bigint AS cc,
+                   coalesce(sum(coalesce(verified.resident,m.resident)),0)::bigint AS resident,
+                   coalesce(sum(coalesce(verified.host_ram,m.host_ram)),0)::bigint AS host_ram,
+                   coalesce(sum(coalesce(verified.local_disk,m.local_disk)),0)::bigint AS local_disk,
+                   coalesce(sum(coalesce(verified.evaluated,m.evaluated)),0)::bigint AS evaluated,
+                   coalesce(sum(coalesce(verified.accepted,m.accepted)),0)::bigint AS accepted
+            FROM request r JOIN meter_order o ON r.id=o.request_id
+            LEFT JOIN meter m ON m.request_id=r.id AND o.settled_at IS NOT NULL
+            LEFT JOIN LATERAL jsonb_to_record(o.receipt->'counters') AS verified(
+                resident integer, host_ram integer, local_disk integer, evaluated integer, accepted integer
+            ) ON o.settled_at IS NOT NULL AND NOT (o.receipt @> '{"execution_retired":true}')
+            WHERE r.owner=%s AND r.codex_thread=%s AND r.codex_turn=%s
+            """, (owner, thread, turn)).fetchone()
+    if not row["requests"]:
+        raise InferenceError(404, "turn_usage_unknown", "No receipt is available for this turn.")
+    if row["pending"]:
+        row["elapsed_ms"] = None
+    return dict(row, scope="turn", thread=str(thread), turn=str(turn))

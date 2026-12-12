@@ -198,3 +198,7 @@ three clients were waiting. Cancelling the middle waiter cost zero CC. The
 other two ran in arrival order. Each GPU's native inventory recorded three
 executions, including the interrupted generation. Its wallet charged only the
 work measured through cancellation and released the unused reservation.
+
+## Per-turn cache and charge receipts
+
+Use an authenticated GET to `/v1/goal-usage?scope=turn&thread=UUID&turn=UUID` for one conversation turn. The owner filter covers every model call within the turn, including tool follow-ups. The default scope retains the goal lookup. A turn without a goal can have a turn receipt. The duration spans first request admission through last settlement and can include tool waits. While pending, the counters cover only settled requests and the duration is null. Reused input is the sum of resident, host RAM and local disk counters. Total input also includes newly evaluated tokens. The output count is the number of accepted tokens.
