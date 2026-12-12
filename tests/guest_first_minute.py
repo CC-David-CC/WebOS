@@ -37,15 +37,19 @@ def check_guest_desktop(page, touch):
         activate(window.locator(':scope > .window-caption .window-controls [aria-label="Close"]'))
         window.wait_for(state='detached')
 
-    # The first menu launch should reuse the guest’s opening Weather Maps window.
+    def expect_desktop():
+        expect(page.locator('.panel .app-menu-button').first).to_be_visible(timeout=25000)
+        expect(page.locator('.window:visible')).to_have_count(0)
+        assert page.evaluate(r'''() => !performance.getEntriesByType('resource').some(
+          r => /\/assets\/desktop\/apps\/weather(?:-maps)?\//.test(r.name))''')
+
+    expect_desktop()
+    page.reload(wait_until='domcontentloaded')
+    expect_desktop()
+    open_menu('Weather & Maps', 'Weather Maps')
     maps = page.locator('.window:has(.isobar-content[data-state="ready"])')
     maps.wait_for(timeout=25000)
-    original = maps.get_attribute('data-window')
-    if not page.locator('.panel .app-menu-button').first.is_visible():
-        activate(maps.locator('.window-controls [aria-label="Minimize"]'))
-    open_menu('Weather & Maps', 'Weather Maps')
-    expect(maps).to_be_visible()
-    expect(maps).to_have_attribute('data-window', original)
+    expect(maps).to_have_count(1)
     toggle = maps.locator('#view-toggle')
     expect(toggle).to_be_enabled(timeout=15000)
     if toggle.inner_text() == 'Flat map':
