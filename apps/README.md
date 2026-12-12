@@ -4,6 +4,8 @@
 
 Linux X11 (ARM64) is the active graphical Linux launcher under Programming. The slower [Linux X11](https://github.com/CC-David-CC/linux-x11) launcher is deprecated and disabled on ksu.codes. Both Terminal launchers remain available.
 
+[GPU and software results for all 180 tested launchers](RENDERING.md)
+
 The [application assembly](https://github.com/CC-David-CC/WebOS/tree/290f35ee4f0a2718156deffe8839b946ce501b09) selects 231 components across 188 app repositories, nine platform components and 34 other sources. Git submodules select 221 revisions and the source lock selects ten. A launcher can depend on several components. [Component and launcher matrix](CATALOG.md) · [Menu snapshot](launchers.json)
 
 ## Account, Files, and mail

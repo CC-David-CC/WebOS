@@ -6,6 +6,8 @@
 
 Linux X11 (ARM64) is the active graphical Linux launcher under Programming. The slower [Linux X11](https://github.com/CC-David-CC/linux-x11) launcher is deprecated and disabled on ksu.codes. Both Terminal launchers remain available.
 
+[GPU and software results for all 180 tested launchers](../apps/RENDERING.md)
+
 The current release removes only the legacy launcher ID and its package registration, then refreshes the cache identifier. Keep the optional legacy Linux X11 package inputs out of active deployments. Source pins and previously installed assets remain available for rollback. Removing this launcher does not migrate or delete account files.
 
 Earlier on December 12, the public manifest omitted Turnover while the profile, build, bundle registry and signed-in menu already included it. That inventory correction changed only the two metadata files. The desktop, apps, backend package and component selections stay the same. The previous 17 editor integrations remain installed. For source history, the top-level parent records the base assembly and the last entry in the overlay history identifies the latest change.
