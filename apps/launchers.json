@@ -1,0 +1,1682 @@
+{
+  "observed": "2026-12-12",
+  "apps": [
+    {
+      "id": "robot-workbench",
+      "path": [
+        "3D",
+        "Robot Workbench"
+      ],
+      "guest": true,
+      "source": "apps/robot-workbench"
+    },
+    {
+      "id": "scene-viewer",
+      "path": [
+        "3D",
+        "Scene Viewer"
+      ],
+      "guest": true,
+      "source": "apps/scene-viewer"
+    },
+    {
+      "id": "splat-studio",
+      "path": [
+        "3D",
+        "Splat Studio"
+      ],
+      "guest": true,
+      "source": "apps/splat-studio"
+    },
+    {
+      "id": "jsketcher",
+      "path": [
+        "3D Printing",
+        "CAD Modeler (JSketcher inspired)"
+      ],
+      "guest": true,
+      "source": "apps/jsketcher"
+    },
+    {
+      "id": "kiri-moto",
+      "path": [
+        "3D Printing",
+        "Fabrication Studio (Kiri:Moto)"
+      ],
+      "guest": true,
+      "source": "apps/grid-tools"
+    },
+    {
+      "id": "gcode-preview",
+      "path": [
+        "3D Printing",
+        "G-code Viewer (G-code Preview)"
+      ],
+      "guest": true,
+      "source": "apps/gcode-preview"
+    },
+    {
+      "id": "mesh-tool",
+      "path": [
+        "3D Printing",
+        "Mesh Editor (Mesh:Tool)"
+      ],
+      "guest": true,
+      "source": "apps/grid-tools"
+    },
+    {
+      "id": "replicad",
+      "path": [
+        "3D Printing",
+        "Primitive 3D Modeler (Replicad)"
+      ],
+      "guest": true,
+      "source": "apps/replicad"
+    },
+    {
+      "id": "align",
+      "path": [
+        "Animation & Video",
+        "Align"
+      ],
+      "guest": true,
+      "source": "apps/align"
+    },
+    {
+      "id": "anicraft",
+      "path": [
+        "Animation & Video",
+        "AniCraft"
+      ],
+      "guest": true,
+      "source": "apps/anicraft"
+    },
+    {
+      "id": "effectcraft",
+      "path": [
+        "Animation & Video",
+        "EffectCraft"
+      ],
+      "guest": true,
+      "source": "apps/effectcraft"
+    },
+    {
+      "id": "filmcraft",
+      "path": [
+        "Animation & Video",
+        "FilmCraft"
+      ],
+      "guest": true,
+      "source": "apps/filmcraft"
+    },
+    {
+      "id": "picasso-suite",
+      "path": [
+        "Animation & Video",
+        "Picasso Suite"
+      ],
+      "guest": true,
+      "source": "apps/picasso-suite"
+    },
+    {
+      "id": "audio-editor",
+      "path": [
+        "Audio Tools",
+        "Audio Editor (AudioMass)"
+      ],
+      "guest": true,
+      "source": "apps/audio-editor"
+    },
+    {
+      "id": "cuepool",
+      "path": [
+        "Audio Tools",
+        "CuePool"
+      ],
+      "guest": true,
+      "source": "apps/cuepool"
+    },
+    {
+      "id": "freedawm",
+      "path": [
+        "Audio Tools",
+        "FreeDAWm"
+      ],
+      "guest": true,
+      "source": "apps/freedawm"
+    },
+    {
+      "id": "honeydew",
+      "path": [
+        "Audio Tools",
+        "Honeydew"
+      ],
+      "guest": true,
+      "source": "apps/honeydew"
+    },
+    {
+      "id": "lemon-studio",
+      "path": [
+        "Audio Tools",
+        "Lemon Studio"
+      ],
+      "guest": true,
+      "source": "apps/lemon-studio"
+    },
+    {
+      "id": "mixstudio",
+      "path": [
+        "Audio Tools",
+        "MixStudio"
+      ],
+      "guest": true,
+      "source": "apps/mixstudio"
+    },
+    {
+      "id": "narrator",
+      "path": [
+        "Audio Tools",
+        "Narrator"
+      ],
+      "guest": true,
+      "source": "apps/narrator"
+    },
+    {
+      "id": "oxiguitar",
+      "path": [
+        "Audio Tools",
+        "OxiGuitar"
+      ],
+      "guest": true,
+      "source": "apps/oxiguitar"
+    },
+    {
+      "id": "pro-wave",
+      "path": [
+        "Audio Tools",
+        "Pro Wave"
+      ],
+      "guest": true,
+      "source": "apps/pro-wave"
+    },
+    {
+      "id": "retake",
+      "path": [
+        "Audio Tools",
+        "Retake"
+      ],
+      "guest": true,
+      "source": "apps/retake"
+    },
+    {
+      "id": "soundcraft",
+      "path": [
+        "Audio Tools",
+        "SoundCraft"
+      ],
+      "guest": true,
+      "source": "apps/soundcraft"
+    },
+    {
+      "id": "suhina",
+      "path": [
+        "Audio Tools",
+        "Suhina"
+      ],
+      "guest": true,
+      "source": "apps/suhina"
+    },
+    {
+      "id": "transit",
+      "path": [
+        "Audio Tools",
+        "Transit"
+      ],
+      "guest": true,
+      "source": "apps/transit"
+    },
+    {
+      "id": "cadcraft",
+      "path": [
+        "CAD",
+        "CADCraft"
+      ],
+      "guest": true,
+      "source": "apps/cadcraft"
+    },
+    {
+      "id": "chiralcraft",
+      "path": [
+        "CAD",
+        "ChiralCraft"
+      ],
+      "guest": true,
+      "source": "apps/chiralcraft"
+    },
+    {
+      "id": "fieldcraft",
+      "path": [
+        "CAD",
+        "FieldCraft"
+      ],
+      "guest": true,
+      "source": "apps/fieldcraft"
+    },
+    {
+      "id": "opencadstudio",
+      "path": [
+        "CAD",
+        "OpenCADStudio"
+      ],
+      "guest": true,
+      "source": "apps/opencadstudio"
+    },
+    {
+      "id": "sketchcraft",
+      "path": [
+        "CAD",
+        "SketchCraft"
+      ],
+      "guest": true,
+      "source": "apps/sketchcraft"
+    },
+    {
+      "id": "solidcraft",
+      "path": [
+        "CAD",
+        "SolidCraft"
+      ],
+      "guest": true,
+      "source": "apps/solidcraft"
+    },
+    {
+      "id": "embroidery-studio",
+      "path": [
+        "Crafts",
+        "Embroidery Studio (StitchFoundry)"
+      ],
+      "guest": true,
+      "source": "apps/embroidery-studio"
+    },
+    {
+      "id": "fashioncraft",
+      "path": [
+        "Crafts",
+        "FashionCraft"
+      ],
+      "guest": true,
+      "source": "apps/fashioncraft"
+    },
+    {
+      "id": "sewing-pattern-drafter",
+      "path": [
+        "Crafts",
+        "Sewing Pattern Drafter"
+      ],
+      "guest": true,
+      "source": "apps/gusset-pattern-drafter"
+    },
+    {
+      "id": "stitch-converter",
+      "path": [
+        "Crafts",
+        "Stitch Converter (tsembroidery)"
+      ],
+      "guest": true,
+      "source": "apps/stitch-converter"
+    },
+    {
+      "id": "diacraft",
+      "path": [
+        "Diagramming",
+        "DiaCraft"
+      ],
+      "guest": true,
+      "source": "apps/diacraft"
+    },
+    {
+      "id": "diagrams-net",
+      "path": [
+        "Diagramming",
+        "Diagram Editor (diagrams.net)"
+      ],
+      "guest": true,
+      "source": "apps/diagrams-net"
+    },
+    {
+      "id": "image-editor",
+      "path": [
+        "Diagramming",
+        "Image Editor (Filerobot)"
+      ],
+      "guest": true,
+      "source": "apps/image-editor"
+    },
+    {
+      "id": "excalidraw",
+      "path": [
+        "Diagramming",
+        "Sketch Board (Excalidraw)"
+      ],
+      "guest": true,
+      "source": "apps/excalidraw"
+    },
+    {
+      "id": "svg-editor",
+      "path": [
+        "Diagramming",
+        "Vector Editor (SVG-Edit)"
+      ],
+      "guest": true,
+      "source": "apps/svg-editor"
+    },
+    {
+      "id": "moodle",
+      "path": [
+        "Education",
+        "Classes"
+      ],
+      "guest": false,
+      "source": "apps/moodle"
+    },
+    {
+      "id": "analog-workbench",
+      "path": [
+        "Electronics",
+        "Analog Workbench"
+      ],
+      "guest": true,
+      "source": "apps/betterspice"
+    },
+    {
+      "id": "arduino-simulator",
+      "path": [
+        "Electronics",
+        "Arduino Simulator (AVR8js)"
+      ],
+      "guest": true,
+      "source": "apps/arduino-simulator"
+    },
+    {
+      "id": "circuit-lab",
+      "path": [
+        "Electronics",
+        "Circuit Lab"
+      ],
+      "guest": true,
+      "source": "apps/circuit-lab"
+    },
+    {
+      "id": "circuitjs",
+      "path": [
+        "Electronics",
+        "Circuit Simulator (CircuitJS)"
+      ],
+      "guest": true,
+      "source": "apps/circuitjs"
+    },
+    {
+      "id": "digital-logic",
+      "path": [
+        "Electronics",
+        "Digital Logic Simulator (DigitalJS)"
+      ],
+      "guest": true,
+      "source": "apps/digital-logic"
+    },
+    {
+      "id": "electronics-design",
+      "path": [
+        "Electronics",
+        "Electronics Design (designElectronics)"
+      ],
+      "guest": true,
+      "source": "apps/electronics-design"
+    },
+    {
+      "id": "esp32sim",
+      "path": [
+        "Electronics",
+        "ESP32 Firmware Lab"
+      ],
+      "guest": true,
+      "source": "apps/esp32sim"
+    },
+    {
+      "id": "hdl-workbench",
+      "path": [
+        "Electronics",
+        "HDL Workbench"
+      ],
+      "guest": true,
+      "source": "apps/hdl-workbench"
+    },
+    {
+      "id": "pcbcraft",
+      "path": [
+        "Electronics",
+        "PCBCraft"
+      ],
+      "guest": true,
+      "source": "apps/pcbcraft"
+    },
+    {
+      "id": "pico-simulator",
+      "path": [
+        "Electronics",
+        "Pico Simulator (RP2040js)"
+      ],
+      "guest": true,
+      "source": "apps/pico-simulator"
+    },
+    {
+      "id": "softfpga",
+      "path": [
+        "Electronics",
+        "Virtual FPGA Board"
+      ],
+      "guest": true,
+      "source": "apps/softfpga"
+    },
+    {
+      "id": "chess-study",
+      "path": [
+        "Games",
+        "Arcade games",
+        "Chess Study (preview)"
+      ],
+      "guest": true,
+      "source": "apps/chess-study"
+    },
+    {
+      "id": "falling-blocks",
+      "path": [
+        "Games",
+        "Arcade games",
+        "Falling Blocks (preview)"
+      ],
+      "guest": true,
+      "source": "apps/falling-blocks"
+    },
+    {
+      "id": "garden-defense",
+      "path": [
+        "Games",
+        "Arcade games",
+        "Garden Defense (preview)"
+      ],
+      "guest": true,
+      "source": "apps/garden-defense"
+    },
+    {
+      "id": "lantern-leap",
+      "path": [
+        "Games",
+        "Arcade games",
+        "Lantern Leap (preview)"
+      ],
+      "guest": true,
+      "source": "apps/lantern-leap"
+    },
+    {
+      "id": "pocket-rally",
+      "path": [
+        "Games",
+        "Arcade games",
+        "Pocket Rally (preview)"
+      ],
+      "guest": true,
+      "source": "apps/pocket-rally"
+    },
+    {
+      "id": "sky-courier",
+      "path": [
+        "Games",
+        "Arcade games",
+        "Sky Courier (preview)"
+      ],
+      "guest": true,
+      "source": "apps/sky-courier"
+    },
+    {
+      "id": "snake-garden",
+      "path": [
+        "Games",
+        "Arcade games",
+        "Snake Garden (preview)"
+      ],
+      "guest": true,
+      "source": "apps/snake-garden"
+    },
+    {
+      "id": "solitaire",
+      "path": [
+        "Games",
+        "Arcade games",
+        "Solitaire (preview)"
+      ],
+      "guest": true,
+      "source": "apps/solitaire"
+    },
+    {
+      "id": "expression-puppet",
+      "path": [
+        "Games",
+        "Interactive games",
+        "Expression Puppet (preview)"
+      ],
+      "guest": true,
+      "source": "apps/expression-puppet"
+    },
+    {
+      "id": "memory-garden",
+      "path": [
+        "Games",
+        "Interactive games",
+        "Memory Garden (preview)"
+      ],
+      "guest": true,
+      "source": "apps/memory-garden"
+    },
+    {
+      "id": "owl-companion",
+      "path": [
+        "Games",
+        "Interactive games",
+        "Owl Companion (preview)"
+      ],
+      "guest": true,
+      "source": "apps/owl-companion"
+    },
+    {
+      "id": "reactive-control-desk",
+      "path": [
+        "Games",
+        "Interactive games",
+        "Reactive Control Desk (preview)"
+      ],
+      "guest": true,
+      "source": "apps/reactive-control-desk"
+    },
+    {
+      "id": "rhythm-garden",
+      "path": [
+        "Games",
+        "Interactive games",
+        "Rhythm Garden (preview)"
+      ],
+      "guest": true,
+      "source": "apps/rhythm-garden"
+    },
+    {
+      "id": "story-cards",
+      "path": [
+        "Games",
+        "Interactive games",
+        "Story Cards (preview)"
+      ],
+      "guest": true,
+      "source": "apps/story-cards"
+    },
+    {
+      "id": "fraction-farm",
+      "path": [
+        "Games",
+        "Learning & Strategy",
+        "Fraction Farm"
+      ],
+      "guest": true,
+      "source": "apps/fraction-farm"
+    },
+    {
+      "id": "market-math",
+      "path": [
+        "Games",
+        "Learning & Strategy",
+        "Market Math"
+      ],
+      "guest": true,
+      "source": "apps/market-math"
+    },
+    {
+      "id": "math-path",
+      "path": [
+        "Games",
+        "Learning & Strategy",
+        "Math Path"
+      ],
+      "guest": true,
+      "source": "apps/math-path"
+    },
+    {
+      "id": "pocket-conquest",
+      "path": [
+        "Games",
+        "Learning & Strategy",
+        "Pocket Conquest"
+      ],
+      "guest": true,
+      "source": "apps/pocket-conquest"
+    },
+    {
+      "id": "rule-detective",
+      "path": [
+        "Games",
+        "Learning & Strategy",
+        "Rule Detective"
+      ],
+      "guest": true,
+      "source": "apps/rule-detective"
+    },
+    {
+      "id": "tile-islands",
+      "path": [
+        "Games",
+        "Learning & Strategy",
+        "Tile Islands"
+      ],
+      "guest": true,
+      "source": "apps/tile-islands"
+    },
+    {
+      "id": "word-weaver",
+      "path": [
+        "Games",
+        "Learning & Strategy",
+        "Word Weaver"
+      ],
+      "guest": true,
+      "source": "apps/word-weaver"
+    },
+    {
+      "id": "gravity-pinball",
+      "path": [
+        "Games",
+        "Physics games (XR planned)",
+        "Gravity Pinball (preview)"
+      ],
+      "guest": true,
+      "source": "apps/gravity-pinball"
+    },
+    {
+      "id": "kinetic-relay",
+      "path": [
+        "Games",
+        "Physics games (XR planned)",
+        "Kinetic Relay (preview)"
+      ],
+      "guest": true,
+      "source": "apps/kinetic-relay"
+    },
+    {
+      "id": "marble-works",
+      "path": [
+        "Games",
+        "Physics games (XR planned)",
+        "Marble Works (preview)"
+      ],
+      "guest": true,
+      "source": "apps/marble-works"
+    },
+    {
+      "id": "physics-playground",
+      "path": [
+        "Games",
+        "Physics games (XR planned)",
+        "Physics Playground (preview)"
+      ],
+      "guest": true,
+      "source": "apps/physics-playground"
+    },
+    {
+      "id": "sling-targets",
+      "path": [
+        "Games",
+        "Physics games (XR planned)",
+        "Sling Targets (preview)"
+      ],
+      "guest": true,
+      "source": "apps/sling-targets"
+    },
+    {
+      "id": "stack-balance",
+      "path": [
+        "Games",
+        "Physics games (XR planned)",
+        "Stack & Balance (preview)"
+      ],
+      "guest": true,
+      "source": "apps/stack-balance"
+    },
+    {
+      "id": "tabletop-bot-arena",
+      "path": [
+        "Games",
+        "Physics games (XR planned)",
+        "Tabletop Bot Arena (preview)"
+      ],
+      "guest": true,
+      "source": "apps/tabletop-bot-arena"
+    },
+    {
+      "id": "clockwork-quest",
+      "path": [
+        "Games",
+        "World games (XR planned)",
+        "Clockwork Quest (preview)"
+      ],
+      "guest": true,
+      "source": "apps/clockwork-quest"
+    },
+    {
+      "id": "clockwork-room",
+      "path": [
+        "Games",
+        "World games (XR planned)",
+        "Clockwork Room (preview)"
+      ],
+      "guest": true,
+      "source": "apps/clockwork-room"
+    },
+    {
+      "id": "crystal-defense",
+      "path": [
+        "Games",
+        "World games (XR planned)",
+        "Crystal Defense (preview)"
+      ],
+      "guest": true,
+      "source": "apps/crystal-defense"
+    },
+    {
+      "id": "drone-circuit",
+      "path": [
+        "Games",
+        "World games (XR planned)",
+        "Drone Circuit (preview)"
+      ],
+      "guest": true,
+      "source": "apps/drone-circuit"
+    },
+    {
+      "id": "orbital-courier",
+      "path": [
+        "Games",
+        "World games (XR planned)",
+        "Orbital Courier (preview)"
+      ],
+      "guest": true,
+      "source": "apps/orbital-courier"
+    },
+    {
+      "id": "pocket-golf",
+      "path": [
+        "Games",
+        "World games (XR planned)",
+        "Pocket Golf (preview)"
+      ],
+      "guest": true,
+      "source": "apps/pocket-golf"
+    },
+    {
+      "id": "target-garden",
+      "path": [
+        "Games",
+        "World games (XR planned)",
+        "Target Garden (preview)"
+      ],
+      "guest": true,
+      "source": "apps/target-garden"
+    },
+    {
+      "id": "clothcraft",
+      "path": [
+        "Graphics",
+        "ClothCraft"
+      ],
+      "guest": true,
+      "source": "apps/clothcraft"
+    },
+    {
+      "id": "figcraft",
+      "path": [
+        "Graphics",
+        "FigCraft"
+      ],
+      "guest": true,
+      "source": "apps/figcraft"
+    },
+    {
+      "id": "firecraft",
+      "path": [
+        "Graphics",
+        "FireCraft"
+      ],
+      "guest": true,
+      "source": "apps/firecraft"
+    },
+    {
+      "id": "fontcraft",
+      "path": [
+        "Graphics",
+        "FontCraft"
+      ],
+      "guest": true,
+      "source": "apps/fontcraft"
+    },
+    {
+      "id": "humanmotioncraft",
+      "path": [
+        "Graphics",
+        "HumanMotionCraft"
+      ],
+      "guest": true,
+      "source": "apps/humanmotioncraft"
+    },
+    {
+      "id": "image-studio",
+      "path": [
+        "Graphics",
+        "Image Studio"
+      ],
+      "guest": true,
+      "source": "apps/image-studio"
+    },
+    {
+      "id": "lightcraft",
+      "path": [
+        "Graphics",
+        "LightCraft"
+      ],
+      "guest": true,
+      "source": "apps/lightcraft"
+    },
+    {
+      "id": "chromaforge",
+      "path": [
+        "Graphics",
+        "LightCraft Classic"
+      ],
+      "guest": true,
+      "source": "apps/chromaforge"
+    },
+    {
+      "id": "oxybrush",
+      "path": [
+        "Graphics",
+        "OxyBrush"
+      ],
+      "guest": true,
+      "source": "apps/oxybrush"
+    },
+    {
+      "id": "paint-rs",
+      "path": [
+        "Graphics",
+        "Paint.RS"
+      ],
+      "guest": true,
+      "source": "apps/paint-rs"
+    },
+    {
+      "id": "paintcraft",
+      "path": [
+        "Graphics",
+        "PaintCraft"
+      ],
+      "guest": true,
+      "source": "apps/paintcraft"
+    },
+    {
+      "id": "photocraft",
+      "path": [
+        "Graphics",
+        "PhotoCraft"
+      ],
+      "guest": true,
+      "source": "apps/photocraft"
+    },
+    {
+      "id": "pixelcraft",
+      "path": [
+        "Graphics",
+        "PixelCraft"
+      ],
+      "guest": true,
+      "source": "apps/pixelcraft"
+    },
+    {
+      "id": "procraft",
+      "path": [
+        "Graphics",
+        "ProCraft"
+      ],
+      "guest": true,
+      "source": "apps/procraft"
+    },
+    {
+      "id": "subcraft",
+      "path": [
+        "Graphics",
+        "SubCraft"
+      ],
+      "guest": true,
+      "source": "apps/subcraft"
+    },
+    {
+      "id": "tracedraw",
+      "path": [
+        "Graphics",
+        "TraceDraw"
+      ],
+      "guest": true,
+      "source": "apps/tracedraw"
+    },
+    {
+      "id": "vectorcraft",
+      "path": [
+        "Graphics",
+        "VectorCraft"
+      ],
+      "guest": true,
+      "source": "apps/vectorcraft"
+    },
+    {
+      "id": "help",
+      "path": [
+        "Help"
+      ],
+      "guest": true,
+      "source": "apps/help"
+    },
+    {
+      "id": "i-success",
+      "path": [
+        "Learning",
+        "I-SUCCESS"
+      ],
+      "guest": true,
+      "source": "apps/i-success"
+    },
+    {
+      "id": "asset-register",
+      "path": [
+        "Management",
+        "Assets & Inventory",
+        "Asset Register"
+      ],
+      "guest": false,
+      "source": "apps/asset-register"
+    },
+    {
+      "id": "fleet",
+      "path": [
+        "Management",
+        "Assets & Inventory",
+        "Fleet"
+      ],
+      "guest": false,
+      "source": "apps/fleet"
+    },
+    {
+      "id": "inventory",
+      "path": [
+        "Management",
+        "Assets & Inventory",
+        "Inventory"
+      ],
+      "guest": false,
+      "source": "apps/inventory"
+    },
+    {
+      "id": "childcare",
+      "path": [
+        "Management",
+        "Client Services",
+        "Childcare"
+      ],
+      "guest": false,
+      "source": "apps/childcare"
+    },
+    {
+      "id": "contracts",
+      "path": [
+        "Management",
+        "Client Services",
+        "Contracts"
+      ],
+      "guest": false,
+      "source": "apps/contracts"
+    },
+    {
+      "id": "crm",
+      "path": [
+        "Management",
+        "Client Services",
+        "CRM"
+      ],
+      "guest": false,
+      "source": "apps/crm"
+    },
+    {
+      "id": "help-desk",
+      "path": [
+        "Management",
+        "Client Services",
+        "Help Desk"
+      ],
+      "guest": false,
+      "source": "apps/help-desk"
+    },
+    {
+      "id": "legal-case-management",
+      "path": [
+        "Management",
+        "Client Services",
+        "Legal Case Management"
+      ],
+      "guest": false,
+      "source": "apps/legal-case-management"
+    },
+    {
+      "id": "field-service",
+      "path": [
+        "Management",
+        "Field Service"
+      ],
+      "guest": false,
+      "source": "apps/field-service"
+    },
+    {
+      "id": "accounting",
+      "path": [
+        "Management",
+        "Finance & Sales",
+        "Accounting"
+      ],
+      "guest": false,
+      "source": "apps/accounting"
+    },
+    {
+      "id": "cap-table",
+      "path": [
+        "Management",
+        "Finance & Sales",
+        "Cap Table"
+      ],
+      "guest": false,
+      "source": "apps/cap-table"
+    },
+    {
+      "id": "expenses",
+      "path": [
+        "Management",
+        "Finance & Sales",
+        "Expenses"
+      ],
+      "guest": false,
+      "source": "apps/expenses"
+    },
+    {
+      "id": "invoicing",
+      "path": [
+        "Management",
+        "Finance & Sales",
+        "Invoicing"
+      ],
+      "guest": false,
+      "source": "apps/invoicing"
+    },
+    {
+      "id": "point-of-sale",
+      "path": [
+        "Management",
+        "Finance & Sales",
+        "Point of Sale"
+      ],
+      "guest": false,
+      "source": "apps/point-of-sale"
+    },
+    {
+      "id": "hiring",
+      "path": [
+        "Management",
+        "People & Projects",
+        "Hiring"
+      ],
+      "guest": false,
+      "source": "apps/hiring"
+    },
+    {
+      "id": "projectcraft",
+      "path": [
+        "Management",
+        "People & Projects",
+        "ProjectCraft"
+      ],
+      "guest": true,
+      "source": "apps/projectcraft"
+    },
+    {
+      "id": "shifts",
+      "path": [
+        "Management",
+        "People & Projects",
+        "Shifts"
+      ],
+      "guest": false,
+      "source": "apps/shifts"
+    },
+    {
+      "id": "time-tracking",
+      "path": [
+        "Management",
+        "People & Projects",
+        "Time Tracking"
+      ],
+      "guest": false,
+      "source": "apps/time-tracking"
+    },
+    {
+      "id": "property-management",
+      "path": [
+        "Management",
+        "Property Management"
+      ],
+      "guest": false,
+      "source": "apps/property-management"
+    },
+    {
+      "id": "data-explorer",
+      "path": [
+        "Management",
+        "Records & Reporting",
+        "Data Explorer (Perspective + DuckDB)"
+      ],
+      "guest": true,
+      "source": "apps/data-explorer"
+    },
+    {
+      "id": "metriccraft",
+      "path": [
+        "Management",
+        "Records & Reporting",
+        "MetricCraft"
+      ],
+      "guest": true,
+      "source": "apps/metriccraft"
+    },
+    {
+      "id": "records",
+      "path": [
+        "Management",
+        "Records & Reporting",
+        "Records"
+      ],
+      "guest": false,
+      "source": "apps/records"
+    },
+    {
+      "id": "surveys",
+      "path": [
+        "Management",
+        "Records & Reporting",
+        "Surveys"
+      ],
+      "guest": false,
+      "source": "apps/surveys"
+    },
+    {
+      "id": "town-clerk",
+      "path": [
+        "Management",
+        "Records & Reporting",
+        "Town Clerk"
+      ],
+      "guest": true,
+      "source": "apps/town-clerk"
+    },
+    {
+      "id": "workspace-wiki",
+      "path": [
+        "Management",
+        "Records & Reporting",
+        "Workspace Wiki"
+      ],
+      "guest": false,
+      "source": "apps/workspace-wiki"
+    },
+    {
+      "id": "turnover",
+      "path": [
+        "Management",
+        "Turnover"
+      ],
+      "guest": false,
+      "source": "apps/turnover"
+    },
+    {
+      "id": "materialcraft",
+      "path": [
+        "Materials & Textures",
+        "MaterialCraft"
+      ],
+      "guest": true,
+      "source": "apps/materialcraft"
+    },
+    {
+      "id": "texturecraft",
+      "path": [
+        "Materials & Textures",
+        "TextureCraft"
+      ],
+      "guest": true,
+      "source": "apps/texturecraft"
+    },
+    {
+      "id": "ai-chat",
+      "path": [
+        "Office",
+        "AI Chat"
+      ],
+      "guest": false,
+      "source": "apps/ai-chat"
+    },
+    {
+      "id": "deckcraft",
+      "path": [
+        "Office",
+        "DeckCraft"
+      ],
+      "guest": true,
+      "source": "apps/deckcraft"
+    },
+    {
+      "id": "designcraft",
+      "path": [
+        "Office",
+        "DesignCraft"
+      ],
+      "guest": true,
+      "source": "apps/designcraft"
+    },
+    {
+      "id": "document-editor",
+      "path": [
+        "Office",
+        "Document Editor (Tiptap)"
+      ],
+      "guest": true,
+      "source": "apps/document-editor"
+    },
+    {
+      "id": "gridcraft",
+      "path": [
+        "Office",
+        "GridCraft"
+      ],
+      "guest": true,
+      "source": "apps/gridcraft"
+    },
+    {
+      "id": "lovecraft",
+      "path": [
+        "Office",
+        "LoveCraft"
+      ],
+      "guest": true,
+      "source": "apps/lovecraft"
+    },
+    {
+      "id": "mailcraft",
+      "path": [
+        "Office",
+        "MailCraft"
+      ],
+      "guest": false,
+      "source": "apps/mailcraft"
+    },
+    {
+      "id": "matcraft",
+      "path": [
+        "Office",
+        "MatCraft"
+      ],
+      "guest": true,
+      "source": "apps/matcraft"
+    },
+    {
+      "id": "notecraft",
+      "path": [
+        "Office",
+        "NoteCraft"
+      ],
+      "guest": true,
+      "source": "apps/notecraft"
+    },
+    {
+      "id": "pdf-viewer",
+      "path": [
+        "Office",
+        "PDF Viewer (PDF.js)"
+      ],
+      "guest": true,
+      "source": "apps/pdf-viewer"
+    },
+    {
+      "id": "pdfcraft",
+      "path": [
+        "Office",
+        "PdfCraft"
+      ],
+      "guest": true,
+      "source": "apps/pdfcraft"
+    },
+    {
+      "id": "prosecraft",
+      "path": [
+        "Office",
+        "ProseCraft"
+      ],
+      "guest": true,
+      "source": "apps/prosecraft"
+    },
+    {
+      "id": "scriobh",
+      "path": [
+        "Office",
+        "Scríobh"
+      ],
+      "guest": true,
+      "source": "apps/scriobh"
+    },
+    {
+      "id": "spreadsheet",
+      "path": [
+        "Office",
+        "Spreadsheet (Jspreadsheet CE + SheetJS CE)"
+      ],
+      "guest": true,
+      "source": "apps/spreadsheet"
+    },
+    {
+      "id": "text",
+      "path": [
+        "Office",
+        "Text Editor (CodeMirror 6)"
+      ],
+      "guest": true,
+      "source": "apps/text"
+    },
+    {
+      "id": "textcraft",
+      "path": [
+        "Office",
+        "TextCraft"
+      ],
+      "guest": true,
+      "source": "apps/textcraft"
+    },
+    {
+      "id": "wordcraft",
+      "path": [
+        "Office",
+        "WordCraft"
+      ],
+      "guest": true,
+      "source": "apps/wordcraft"
+    },
+    {
+      "id": "drakon-bash",
+      "path": [
+        "Programming",
+        "DRAKON Bash"
+      ],
+      "guest": true,
+      "source": "apps/drakon-bash"
+    },
+    {
+      "id": "drakon-javascript",
+      "path": [
+        "Programming",
+        "DRAKON JavaScript"
+      ],
+      "guest": true,
+      "source": "apps/drakon-javascript"
+    },
+    {
+      "id": "drakon-python",
+      "path": [
+        "Programming",
+        "DRAKON Python"
+      ],
+      "guest": true,
+      "source": "apps/drakon-python"
+    },
+    {
+      "id": "linux-x11",
+      "path": [
+        "Programming",
+        "Linux X11"
+      ],
+      "guest": true,
+      "source": "apps/linux-x11"
+    },
+    {
+      "id": "linux-x11-arm64",
+      "path": [
+        "Programming",
+        "Linux X11 (ARM64)"
+      ],
+      "guest": true,
+      "source": "apps/linux-x11-arm64"
+    },
+    {
+      "id": "mathcraft",
+      "path": [
+        "Programming",
+        "MathCraft"
+      ],
+      "guest": true,
+      "source": "apps/mathcraft"
+    },
+    {
+      "id": "mathcraft2",
+      "path": [
+        "Programming",
+        "MathCraft2"
+      ],
+      "guest": true,
+      "source": "apps/mathcraft2"
+    },
+    {
+      "id": "notebook",
+      "path": [
+        "Programming",
+        "Python Notebook (JupyterLite + Pyodide)"
+      ],
+      "guest": true,
+      "source": "apps/notebook"
+    },
+    {
+      "id": "riscv-rust",
+      "path": [
+        "Programming",
+        "RISC-V Machine Lab"
+      ],
+      "guest": true,
+      "source": "apps/riscv-rust"
+    },
+    {
+      "id": "terminal",
+      "path": [
+        "Programming",
+        "Terminal"
+      ],
+      "guest": true,
+      "source": "apps/terminal"
+    },
+    {
+      "id": "terminal-arm64",
+      "path": [
+        "Programming",
+        "Terminal (ARM64)"
+      ],
+      "guest": true,
+      "source": "apps/terminal-arm64"
+    },
+    {
+      "id": "custody-management",
+      "path": [
+        "Public Safety",
+        "Custody Management"
+      ],
+      "guest": true,
+      "source": "apps/custody-management"
+    },
+    {
+      "id": "police-dispatch",
+      "path": [
+        "Public Safety",
+        "Police Dispatch"
+      ],
+      "guest": true,
+      "source": "apps/police-dispatch"
+    },
+    {
+      "id": "police-records",
+      "path": [
+        "Public Safety",
+        "Police Records"
+      ],
+      "guest": true,
+      "source": "apps/police-records"
+    },
+    {
+      "id": "public-safety-portal",
+      "path": [
+        "Public Safety",
+        "Public Safety Portal"
+      ],
+      "guest": true,
+      "source": "apps/public-safety-portal"
+    },
+    {
+      "id": "vehicle-registry",
+      "path": [
+        "Public Safety",
+        "Vehicle Registry"
+      ],
+      "guest": true,
+      "source": "apps/vehicle-registry"
+    },
+    {
+      "id": "account-management",
+      "path": [
+        "System Tools",
+        "Account Management"
+      ],
+      "guest": false,
+      "source": "apps/account-management"
+    },
+    {
+      "id": "calculator",
+      "path": [
+        "System Tools",
+        "Calculator"
+      ],
+      "guest": true,
+      "source": "apps/calculator"
+    },
+    {
+      "id": "files",
+      "path": [
+        "System Tools",
+        "Files"
+      ],
+      "guest": true,
+      "source": "apps/files"
+    },
+    {
+      "id": "gpu-monitor",
+      "path": [
+        "System Tools",
+        "GPU Monitor"
+      ],
+      "guest": true,
+      "source": "apps/gpu-monitor"
+    },
+    {
+      "id": "gpu-text",
+      "path": [
+        "System Tools",
+        "GPU Text"
+      ],
+      "guest": true,
+      "source": "apps/gpu-text"
+    },
+    {
+      "id": "ledger",
+      "path": [
+        "System Tools",
+        "Ledger"
+      ],
+      "guest": true,
+      "source": "apps/ledger"
+    },
+    {
+      "id": "remote-desktop",
+      "path": [
+        "System Tools",
+        "Remote Desktop"
+      ],
+      "guest": false,
+      "source": "apps/remote-desktop"
+    },
+    {
+      "id": "rustirc",
+      "path": [
+        "System Tools",
+        "RustIRC"
+      ],
+      "guest": true,
+      "source": "apps/rustirc"
+    },
+    {
+      "id": "webos-chat",
+      "path": [
+        "System Tools",
+        "WebOS Chat"
+      ],
+      "guest": false,
+      "source": "apps/webos-chat"
+    },
+    {
+      "id": "earthcraft",
+      "path": [
+        "Weather & Maps",
+        "EarthCraft"
+      ],
+      "guest": true,
+      "source": "apps/earthcraft"
+    },
+    {
+      "id": "weather",
+      "path": [
+        "Weather & Maps",
+        "Weather"
+      ],
+      "guest": true,
+      "source": "apps/pohoda"
+    },
+    {
+      "id": "weather-maps",
+      "path": [
+        "Weather & Maps",
+        "Weather Maps"
+      ],
+      "guest": true,
+      "source": "apps/isobar"
+    }
+  ]
+}

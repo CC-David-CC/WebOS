@@ -12,6 +12,7 @@ import re
 import subprocess
 import tarfile
 
+from verify_viewer_apps import check_apps
 from component_sources import read_pins, release_provenance, verify_checkout
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -145,6 +146,8 @@ def main():
                'backend': 'Existing ksu.codes service and account state retained; deployment report records running backend pins and concurrency configuration',
                'npmLockSHA256': digest((ROOT / 'package-lock.json').read_bytes())}
     receipt.update(release_provenance(components, receipt['parentCommit'], pins))
+    check_apps(receipt, build, json.loads((site / 'viewer-profile.json').read_bytes()),
+               json.loads((site / 'assets/desktop/apps.json').read_bytes()))
     data = (json.dumps(receipt, indent=2) + '\n').encode()
     (site / 'viewer-release.json').write_bytes(data)
     archive.parent.mkdir(parents=True, exist_ok=True)

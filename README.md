@@ -1,6 +1,10 @@
 # WebOS source project
 
-The November 24, 2026 source catalog contains 143 app repositories and eight platform services. The ksu.codes release manifest lists 130 launchers. The catalog identifies service owners and distinguishes live applications from planned interfaces. [App and server catalog](apps/README.md) · [Component and launcher matrix](apps/CATALOG.md) · [Live release manifest](https://ksu.codes/viewer-release.json)
+**180 launchers on [ksu.codes](https://ksu.codes/)** on December 12, 2026. The signed-in menu showed all 180 and the guest menu showed 152. Turnover is included under Management. The 179 browser packages include one Grid Tools package for both Fabrication Studio and Mesh Editor.
+
+[Launcher and source matrix](apps/CATALOG.md) · [Menu paths and guest visibility](apps/launchers.json) · [Release notes](deploy/ACTIVE-RELEASE.md)
+
+[Release manifest](https://ksu.codes/viewer-release.json) · [Build](https://ksu.codes/viewer-build.json) · [Desktop profile](https://ksu.codes/viewer-profile.json) · [Bundle registry](https://ksu.codes/assets/desktop/apps.json)
 
 Organized source for future WebOS development. Start with [START-HERE.md](START-HERE.md) and the [historical source-organization matrix](migration/APP-MATRIX.md), sorted by category with functional priorities, source locations, interfaces and build gaps. Applications are independent Git repositories pinned by this parent.
 

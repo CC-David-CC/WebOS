@@ -1,5 +1,20 @@
 # Active ksu.codes release
 
+## December 12, 2026 launcher inventory
+
+**180 launchers on [ksu.codes](https://ksu.codes/)** on December 12, 2026. The signed-in menu showed all 180 and the guest menu showed 152. Turnover is included under Management. The 179 browser packages include one Grid Tools package for both Fabrication Studio and Mesh Editor.
+
+The public manifest omitted Turnover while the profile, build, bundle registry and signed-in menu already included it. The inventory correction changes only the two metadata files. The desktop, apps, backend package and component selections stay the same. The previous 17 editor integrations remain installed. For source history, the top-level parent records the base assembly and the last entry in the overlay history identifies the latest change.
+
+The [application assembly](https://github.com/CC-David-CC/WebOS/tree/290f35ee4f0a2718156deffe8839b946ce501b09) selects 231 components across 188 app repositories, nine platform components and 34 other sources. Git submodules select 221 revisions and the source lock selects ten. A launcher can depend on several components. [Launcher matrix and source differences](../apps/CATALOG.md)
+
+[Release manifest](https://ksu.codes/viewer-release.json) · [Build](https://ksu.codes/viewer-build.json) · [Desktop profile](https://ksu.codes/viewer-profile.json) · [Bundle registry](https://ksu.codes/assets/desktop/apps.json)
+
+To check a release, keep the four files above at their original paths under one folder. Run the verifier from the repository root. It compares IDs, checks the three input digests and accounts for the shared Grid Tools bundle. Capture guest and signed-in menus separately whenever visibility or labels change.
+
+    python3 scripts/verify_viewer_apps.py /path/to/site --catalog apps/launchers.json
+    python3 -m unittest discover -s tests -p test_viewer_apps.py
+
 ## Include supplier prices on Inventory order sheets
 
 Inventory includes agreed unit prices, line totals and the currency in supplier order exports. A quoted line with ten sacks at EUR 12.00 exported as EUR 120.00. The live browser reproduced the same CSV and print sheet as rehearsal. Existing unpriced order lists keep their original columns. All 665 native Inventory tests passed. [Deployed WebOS revision](https://github.com/CC-David-CC/WebOS/commit/658a759a7b8dabe4127c3e6b0780d37692b1ece7) · [Inventory source](https://github.com/CC-David-CC/inventory/commit/fe0628665b81744cf3e662dcb28d751ee46fbbaa)

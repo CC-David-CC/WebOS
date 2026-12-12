@@ -11,6 +11,7 @@ import shutil
 import subprocess
 import tarfile
 
+from verify_viewer_apps import check_apps
 from component_sources import LOCK, read_pins, release_provenance, verify_release
 
 
@@ -210,6 +211,7 @@ def main():
         "files": [{"path": name, **metadata} for name, metadata in sorted(records.items())],
     }
     release.update(release_provenance(release["components"], parent_sha, pins))
+    check_apps(release, build, profile, registry)
     manifest = encode(release)
     write(args.output / "viewer-release.json", manifest)
     assert sha256(base_manifest.read_bytes()).hexdigest() == args.previous

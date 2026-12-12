@@ -1,3 +1,9 @@
+**180 launchers on [ksu.codes](https://ksu.codes/)** on December 12, 2026. The signed-in menu showed all 180 and the guest menu showed 152. Turnover is included under Management. The 179 browser packages include one Grid Tools package for both Fabrication Studio and Mesh Editor.
+
+[Launcher and source matrix](apps/CATALOG.md) · [Menu paths and guest visibility](apps/launchers.json) · [Release notes](deploy/ACTIVE-RELEASE.md)
+
+The [application assembly](https://github.com/CC-David-CC/WebOS/tree/290f35ee4f0a2718156deffe8839b946ce501b09) selects 231 components across 188 app repositories, nine platform components and 34 other sources. Git submodules select 221 revisions and the source lock selects ten. A launcher can depend on several components.
+
 **AI Chat integration.** First-release scope, credit policy, desktop and phone acceptance tests, and the follow-on WordCraft example are in the [AI Chat integration plan](deploy/AI-CHAT.md).
 
 **Personal Ledger, December 4, 2026.** The live desktop now quotes regular-wallet payments with a 10,000 CC fee and records sponsored refills as trial CC. [Deployed revision and payment review](deploy/ACTIVE-RELEASE.md#personal-ledger)
@@ -8,7 +14,6 @@
 
 WebOS accepts SHA-1 and SHA-256 component sources during the transition. [Source formats and future retirement](deploy/GIT-SOURCE-FORMATS.md)
 
-The November 24, 2026 source catalog documented 143 app repositories and eight platform services. It identifies service owners and the entry points behind the launchers. [App and server catalog](apps/README.md) · [Component and launcher matrix](apps/CATALOG.md)
 
 [App-by-app qualification goal](deploy/APP-QUALIFICATION.md)
 

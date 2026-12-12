@@ -1,8 +1,8 @@
 # WebOS apps and server components
 
-The directories in this catalog are Git submodules. Each opens the source revision selected by WebOS. Some are browser launchers, while others provide app packaging, demos, or source under development. A directory in this catalog does not imply a live launcher.
+**180 launchers on [ksu.codes](https://ksu.codes/)** on December 12, 2026. The signed-in menu showed all 180 and the guest menu showed 152. Turnover is included under Management. The 179 browser packages include one Grid Tools package for both Fabrication Studio and Mesh Editor.
 
-The component matrix lists all 143 app sources, eight platform services, and 33 engines, libraries, assets, tooling and legacy components. It identifies the 130 launchers reported by the hosted viewer. [Component and launcher matrix](CATALOG.md)
+The [application assembly](https://github.com/CC-David-CC/WebOS/tree/290f35ee4f0a2718156deffe8839b946ce501b09) selects 231 components across 188 app repositories, nine platform components and 34 other sources. Git submodules select 221 revisions and the source lock selects ten. A launcher can depend on several components. [Component and launcher matrix](CATALOG.md) · [Menu snapshot](launchers.json)
 
 ## Account, Files, and mail
 
