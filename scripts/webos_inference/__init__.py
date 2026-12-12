@@ -702,6 +702,21 @@ class InferenceAPI:
             app.router.add_get("/v1/goal-usage",self.goal_usage,allow_head=False)
 
 
+class AccountManagement:
+    """The desktop still manages account keys and history when inference runs separately."""
+
+    def __init__(self, store):
+        self.store = store
+
+    def register(self, app):
+        # The standalone process owns all /v1 routes, recovery and the meter listener.
+        pass
+
+
 def configured():
     service = os.environ.get("WEBOS_INFERENCE_PGSERVICE")
+    if os.environ.get("WEBOS_INFERENCE_ROLE") == "management":
+        if not service:
+            raise RuntimeError("Account management requires its inference database")
+        return AccountManagement(Store(service))
     return InferenceAPI.configured(Store(service)) if service else None
