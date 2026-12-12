@@ -139,6 +139,48 @@ class ContinuationTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(messages[2]["content"], "Side conversation boundary.\nRules")
         self.assertEqual(messages[3]["content"], "Read only")
 
+    async def test_branch_preparation_checks_the_upper_bound_and_current_quote(self):
+        row = dict(slot="g0", cpu=CPU, worker_group=GPU, turn_id=str(uuid4()),
+                   ram=35, disk=70, fresh=350, accepted=700, input_premium=0, output_premium=0)
+        data = dict(automatic=dict(version="v1", tokens=30279))
+        with patch.object(continuations, "latest", return_value=row), patch(
+                "webos_inference.cache.contact", AsyncMock(return_value=data)):
+            quote, _, _ = await continuations.quote(self.api, "owner", self.parent)
+            branch = quote["branch"]
+            self.assertEqual((branch["max_new_tokens"], branch["hold_cc"]), (1151, 11002))
+            self.assertNotEqual(branch["quote"], quote["quote"])
+
+            async def submit(limit=11002, signature=branch["quote"], owner="owner",
+                             parent=self.parent, question="Prepare the saved CPU branch."):
+                marker = continuations.BRANCH + row["turn_id"] + f" prepare {signature} {limit}"
+                body = dict(model=CPU, stream=True, tools=[{"type":"function"}], messages=[
+                    dict(role="assistant", content="READY"),
+                    dict(role="developer", content="<side_conversation>Read-only"),
+                    dict(role="user", content="Side conversation boundary.\nRules" + marker),
+                    dict(role="developer", content="Permission change"),
+                    dict(role="user", content=question)])
+                await continuations.prepare(self.api, owner, self.thread, parent, None, body)
+                return body
+
+            for change in [dict(limit=11001), dict(limit=2400001), dict(signature=quote["quote"]),
+                           dict(owner="other"), dict(parent=uuid4()), dict(question="A question")]:
+                with self.assertRaises(InferenceError):
+                    await submit(**change)
+            data["automatic"]["version"] = "v2"
+            with self.assertRaises(InferenceError):
+                await submit()
+            data["automatic"]["version"] = "v1"
+            body = await submit()
+            self.assertEqual(body["pcc_branch"], {"prepare":dict(tokens=30279, version="v1", side=1)})
+            self.assertEqual(body["max_tokens"], 1)
+            self.assertNotIn("tools", body)
+            self.assertEqual(body["messages"][2]["content"], "Side conversation boundary.\nRules")
+            key = body.pop("prompt_cache_key")
+            self.assertTrue(key.endswith(hashlib.sha256(metering.encode(body)).hexdigest()))
+            data["automatic"]["tokens"] = 320000
+            quote, _, _ = await continuations.quote(self.api, "owner", self.parent)
+            self.assertNotIn("branch", quote)
+
     def test_cpu_followup_requires_a_single_same_owner_source(self):
         store = MagicMock()
         db = store.transaction.return_value.__enter__.return_value

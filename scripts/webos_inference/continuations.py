@@ -2,6 +2,8 @@
 
 import asyncio
 import hashlib
+import hmac
+import re
 
 from . import cache, metering
 from .store import InferenceError
@@ -30,6 +32,8 @@ def configure(api):
 
 # Only a side boundary carrying this explicit, versioned request can opt in.
 BRANCH = "\n\nQCodex read-only branch v1 "
+BRANCH_LIMIT = 1280 - 128 - 1  # Leave space for a question and its output budget.
+PREPARE = re.compile(r"prepare ([0-9a-f]{64}) ([1-9][0-9]{0,6})")
 
 
 def branch_source(store, owner, parent, turn, model):
@@ -67,17 +71,35 @@ async def terminal_branch(api, owner, parent, payload, tip):
         if (not parent or tip or i < 2 or messages[i-2].get("role") != "assistant"
                 or messages[-1].get("role") != "user"):
             raise InferenceError(409, "branch_parent", "Use a separate child of a saved GPU turn.")
-        parent = await asyncio.to_thread(branch_source, api.store, owner, parent, uuid_value(turn), payload["model"])
+        turn, sep, command = turn.partition(" ")
+        if sep:
+            # A preparation must be an immediate child of the quoted GPU turn.
+            # A plain prompt (including a pasted command) cannot opt into one.
+            if (not PREPARE.fullmatch(command)
+                    or messages[-1].get("content") != "Prepare the saved CPU branch."
+                    or any(m["role"] == "assistant" for m in messages[i+1:])):
+                raise InferenceError(400, "invalid_preparation", "Expected a quoted branch preparation.")
+        else:
+            parent = await asyncio.to_thread(branch_source, api.store, owner, parent, uuid_value(turn), payload["model"])
         current, slot, version = await quote(api, owner, parent)
         if turn != current["turn"] or payload["model"] != current["model"]:
             raise InferenceError(409, "stale_branch", "The selected GPU turn or CPU group changed.")
+        plan = dict(tokens=current["saved_tokens"], version=version, side=i-1)
+        if sep:
+            _, signature, limit = command.split()
+            offer = current.get("branch")
+            if not offer or not hmac.compare_digest(offer["quote"], signature):
+                raise InferenceError(409, "stale_preparation", "The GPU save or quote changed. Check again.")
+            if not offer["hold_cc"] <= int(limit) <= 2400000:
+                raise InferenceError(409, "preparation_limit", "Preparation would exceed the approved limit.")
+            plan = {"prepare": plan}
         # The original header stays frozen in the checkpoint. The child has no
         # callable tool interface. Keep every new permission and environment item.
         for field in ("tools", "tool_choice", "parallel_tool_calls"):
             payload.pop(field, None)
         after["content"] = body
-        payload["pcc_branch"] = dict(tokens=current["saved_tokens"], version=version, side=i-1)
-        payload["max_tokens"] = min(128, payload.get("max_tokens", 128))
+        payload["pcc_branch"] = plan
+        payload["max_tokens"] = 1 if sep else min(128, payload.get("max_tokens", 128))
         payload.pop("prompt_cache_key", None)
         scope = api.meter.cache_scope(owner, parent, slot)
         digest = hashlib.sha256(metering.encode(payload)).hexdigest()
@@ -161,11 +183,10 @@ def latest(store, owner, thread, tariff):
         """, (tariff, owner, thread)).fetchone()
 
 
-def preparation_cost(row, tokens):
-    """One terminal template, no generation. Keep the normal one-token wallet reserve."""
-    if type(tokens) is not int or not 4 <= tokens <= 321024 - 791:
+def preparation_cost(row, tokens, new=790):
+    """Price the template or its upper bound. Keep the normal one-token wallet reserve."""
+    if type(tokens) is not int or not 4 <= tokens <= 321024 - new - 1:
         raise InferenceError(409, "invalid_parent", "This checkpoint cannot be prepared on CPU.")
-    new = 790
     def cost(rate, output=0):
         return ((tokens * (rate + row["input_premium"]) +
                  new * (row["fresh"] + row["input_premium"]) + output + 999) // 1000)
@@ -189,6 +210,13 @@ async def quote(api, owner, parent):
     fields = [owner, str(parent), row["turn_id"], row["slot"], copy["version"], api.meter.tariff, prices]
     public = dict(thread=str(parent), action="quote-cpu", model=row["cpu"], turn=row["turn_id"],
                   quote=metering.sign(api.meter.dispatch_key, "prepare-side-v1", fields), **prices)
+    # Workspace and permission text vary. Quote an upper bound and let the
+    # worker reserve only its measured instruction count before computing.
+    if copy["tokens"] + BRANCH_LIMIT + 1 <= 321024:
+        branch = preparation_cost(row, copy["tokens"], BRANCH_LIMIT)
+        branch["max_new_tokens"] = branch.pop("new_tokens")
+        public["branch"] = dict(branch, quote=metering.sign(
+            api.meter.dispatch_key, "prepare-readonly-v1", [*fields, row["cpu"], branch]))
     return public, row["slot"], copy["version"]
 
 
