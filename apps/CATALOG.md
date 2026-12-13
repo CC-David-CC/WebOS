@@ -6,7 +6,7 @@
 
 Linux X11 (ARM64) is the active graphical Linux launcher under Programming. The slower [Linux X11](https://github.com/CC-David-CC/linux-x11) launcher is deprecated and disabled on ksu.codes. Both Terminal launchers remain available.
 
-The [application assembly](https://github.com/CC-David-CC/WebOS/tree/a7f3b23b9f04c7cd49aa9ab5a8aa060710268821) selects 231 components across 188 app repositories, nine platform components and 34 other sources. Git submodules select 221 revisions and the source lock selects ten. A launcher can depend on several components.
+The [application assembly](https://github.com/CC-David-CC/WebOS/tree/84ac6733ac5614bf88cf3f65a5a669226e68b421) selects 231 components across 188 app repositories, nine platform components and 34 other sources. Git submodules select 221 revisions and the source lock selects ten. A launcher can depend on several components.
 
 [Release manifest](https://ksu.codes/viewer-release.json) · [Build](https://ksu.codes/viewer-build.json) · [Desktop profile](https://ksu.codes/viewer-profile.json) · [Bundle registry](https://ksu.codes/assets/desktop/apps.json) · [Machine-readable menu snapshot](launchers.json)
 
@@ -178,7 +178,7 @@ The tables below record visibility in two sessions. A guest may see a launcher a
 
 | Menu item | Launcher ID | Guest menu | App source | Manifest component |
 | --- | --- | --- | --- | --- |
-| Help | `help` | Shown | [apps/help](https://github.com/CC-David-CC/help/tree/f86a782ac859bd37b0874648fc61e5a94d5c03f0) | Matches |
+| Help | `help` | Shown | [apps/help](https://github.com/CC-David-CC/help/tree/9f2db7121e2e51a25d9eb2588da31a3bf6d3752c) | Matches |
 
 ### Learning (1)
 
@@ -228,7 +228,7 @@ The tables below record visibility in two sessions. A guest may see a launcher a
 
 | Menu item | Launcher ID | Guest menu | App source | Manifest component |
 | --- | --- | --- | --- | --- |
-| AI Chat | `ai-chat` | Hidden | [apps/ai-chat](https://github.com/CC-David-CC/LibreChat/tree/c05c0b62252d4527afcb35c1d0b1a87f5cc61f14) | Matches |
+| AI Chat | `ai-chat` | Hidden | [apps/ai-chat](https://github.com/CC-David-CC/LibreChat/tree/d7af756566079efe1bd6255ec50ae5bc484d3890) | Matches |
 | DeckCraft | `deckcraft` | Shown | [apps/deckcraft](https://github.com/CC-David-CC/deckcraft/tree/9b74847117b25fb02305ffc474fe6f6352fbc47e) | Matches |
 | DesignCraft | `designcraft` | Shown | [apps/designcraft](https://github.com/CC-David-CC/designcraft/tree/7079c7d98446293f63551db82b052d7dd9e7e3a8) | Matches |
 | Document Editor (Tiptap) | `document-editor` | Shown | [apps/document-editor](https://github.com/CC-David-CC/document-editor/tree/5ae776fcaeb04a99a9afec07f203fec3ce9521fa) | Matches |
@@ -238,7 +238,7 @@ The tables below record visibility in two sessions. A guest may see a launcher a
 | MatCraft | `matcraft` | Shown | [apps/matcraft](https://github.com/CC-David-CC/matcraft/tree/f91d07b74a58b17a02850bbafde6fdaefe9072e6) | Matches |
 | NoteCraft | `notecraft` | Shown | [apps/notecraft](https://github.com/CC-David-CC/notecraft/tree/3c8df29af5c9fac6515dcf874dd796de5b50ea3a) | Matches |
 | PDF Viewer (PDF.js) | `pdf-viewer` | Shown | [apps/pdf-viewer](https://github.com/CC-David-CC/pdf-viewer/tree/18e8fec3762b9f75a34ab7c4ad12cecaa0d212e2) | Matches |
-| PdfCraft | `pdfcraft` | Shown | [apps/pdfcraft](https://github.com/CC-David-CC/pdfcraft/tree/1d2db81ac9993765d20485d939af7fbd2ef07877) | Matches |
+| PdfCraft | `pdfcraft` | Shown | [apps/pdfcraft](https://github.com/CC-David-CC/pdfcraft/tree/b8958bd092fdb7014763af2a13620308ca655f65) | Matches |
 | ProseCraft | `prosecraft` | Shown | [apps/prosecraft](https://github.com/CC-David-CC/ProseCraft/tree/9f8faf662ad9db31da110268c9f4a084dbef9ed5) | Matches |
 | Scríobh | `scriobh` | Shown | [apps/scriobh](https://github.com/CC-David-CC/scriobh/tree/afc3feb3038781dc723d9342459d813d44fbf2eb) | Matches |
 | Spreadsheet (Jspreadsheet CE + SheetJS CE) | `spreadsheet` | Shown | [apps/spreadsheet](https://github.com/CC-David-CC/spreadsheet/tree/c233e758e989739f4b95a6a62c18b86e2c5feee5) | Matches |
@@ -275,9 +275,9 @@ The tables below record visibility in two sessions. A guest may see a launcher a
 
 | Menu item | Launcher ID | Guest menu | App source | Manifest component |
 | --- | --- | --- | --- | --- |
-| Account Management | `account-management` | Hidden | [apps/account-management](https://github.com/CC-David-CC/account-management/tree/47685cebb47652e5e6c8ab07720566b822bd8056) | Matches |
+| Account Management | `account-management` | Hidden | [apps/account-management](https://github.com/CC-David-CC/account-management/tree/c0bbabb24a0d556743495dda7ff85a2a5ab2a9a2) | Matches |
 | Calculator | `calculator` | Shown | [apps/calculator](https://github.com/CC-David-CC/calculator/tree/4d52d280d2ad3692b9512a2ac9f25194abeb07b2) | Matches |
-| Files | `files` | Shown | [apps/files](https://github.com/CC-David-CC/files/tree/85c206358b26387b93673f3a91b173cab3368f45) | Matches |
+| Files | `files` | Shown | [apps/files](https://github.com/CC-David-CC/files/tree/73242d876042698567aaed8b76c33006cb5a284c) | Matches |
 | GPU Monitor | `gpu-monitor` | Shown | [apps/gpu-monitor](https://github.com/CC-David-CC/gpu-monitor/tree/7a3fabfeeec515a41a28cc2c1614672c11e662c7) | Matches |
 | GPU Text | `gpu-text` | Shown | [apps/gpu-text](https://github.com/CC-David-CC/gpu-text/tree/86cfe019336abf9ee8e6642f24244e5762544583) | Matches |
 | Ledger | `ledger` | Shown | [apps/ledger](https://github.com/CC-David-CC/ledger/tree/1a7bd18d04f7d175e4ef75aa6ae2c735b4fd91ac) | Matches |
@@ -301,7 +301,7 @@ The thirteen earlier differences were reconciled in the [readiness release](http
 
 | App | A practical first task | Checks and limits |
 | --- | --- | --- |
-| Files | Upload a document, select Share a copy, review it and download it for another person to upload. | The person confirms command requests. A changed file stops the operation. Copies cannot be recalled. Device sharing used a simulation. Check the full selected name and sync status before sending a copy. Downloads use the account version. |
+| Files | Upload a document, select Share a copy, review it and download it for another person to upload. | The person confirms command requests. A changed file stops the operation. Copies cannot be recalled. Refresh retries an interrupted folder listing and keeps the search text. Device sharing used a simulation. Check the full selected name and sync status before sending a copy. Downloads use the account version. |
 | WebOS Chat | Check your profile, find a person and review the username before requesting contact. | Two isolated users tested messages, draft recovery and cancellations. The summary command returns counts only. |
 | Remote Desktop | Check access, refresh the assignment list and read what sharing a monitor means. | Synthetic destinations exercised interrupted requests and retry. No live connections or control sessions were opened. |
 | GPU Monitor | Run Check again and inspect Renderer details. | A guest can draw a WebGL test pixel. Server readings need sign-in. The browser and server can use different GPUs. |
@@ -309,12 +309,13 @@ The thirteen earlier differences were reconciled in the [readiness release](http
 | Fleet | Find an Inventory dispatch for an assigned driver and review the reference and destination. | The compact toolbar fits tablet windows. Rehearsals covered duplicate routes, lost access, failed delivery, retry and reopening. Stock, signing and delivery receipts were simulated. |
 | Weather | Open Manage places, add a city, choose Default and save. Visit another city. | A fresh login restored the default. The current city stays visible on narrow screens. Guest edits last until close. |
 | Weather Maps | Choose Saved places, show a hidden city and choose Set as Home. | Weather opens at that city on the next launch. External layers can fail independently. |
-| Account Management | Open My account and check which sections the account can use. | An interrupted profile load can be retried. Isolated accounts exercised role revocation. Sponsorship and API key checks used simulated data. |
+| Account Management | Open My account and check which sections the account can use. | An interrupted profile load can be retried. My account returns without changing the active business. Use personal account clears the selection. Isolated accounts exercised role revocation. Sponsorship and API key checks used simulated data. |
+| AI Chat | Open Chat and wait for the composer. Retry a failed opening page. | An isolated browser rehearsal on Intel UHD 620 and SwiftShader used simulated chat and file services. Live inference and charging remain unverified. |
 | Ledger | Look up an organization by name or reference, review a payment and cancel. | Treasury and personal tests used isolated wallets. Organization tests used simulated roles. Confirmations remain interactive. |
 | Desktop | Start as a guest and choose Apps. Open Weather Maps from Weather & Maps when needed. | On phones, tablets and desktop, the menu is available without dismissing a window. Closing an editor opened from Files on a phone returns to that folder. Saved account layouts remain available. A guest leaving files in a tab can open Files to rescue copies before ending the session. Signing in checks duplicate names before any guest file is copied. |
-| Help | Search for weather default. Find the guide and open Weather. | The launcher respects the current menu. The find-help command uses the visible search. |
+| Help | Search for weather default. Find the guide and open Weather. | The launcher respects the current menu. The find-help command uses the visible search. Try Manage users or business reference and return to the same search. |
 | Text Editor | Write a note and use Save As to make a separate revision. Check the asterisk after typing again. | Tests kept the original intact when the same name was entered without its extension. |
-| PdfCraft | Open a PDF in Files, rotate page two, save a copy and reopen it. | Guest and account copies were checked on Intel UHD 620 and SwiftShader. Rotation labels can be clipped on phones. The native canvas has limited accessibility and no registered desktop commands in this configuration. |
+| PdfCraft | Open a PDF in Files, rotate page two, save a copy and reopen it. | Guest and account copies were checked on Intel UHD 620 and SwiftShader. Narrow windows have labelled page and rotation controls. Some labels in the native menu still clip. The native canvas has limited accessibility and no registered desktop commands in this configuration. |
 | PDF Viewer | In Files, select a PDF and choose Open With → PDF Viewer. Find a word and go to the next page. | Generated documents exercised paging, search and reopening. Scanned text needs a text layer. |
 | Spreadsheet | Enter two numbers, tap a third cell and use Edit cell to add a formula. Save and reopen from Files. | Wait for the account acknowledgement before switching devices. Isolated tests covered formulas, CSV and XLSX export. Check advanced Excel compatibility before sharing. |
 | Document Editor | Import a text file, format a line, save the report and preview a PDF. | Closing the preview brings back the report on a phone. The title tracks the saved filename. Text import preserves the original. |
