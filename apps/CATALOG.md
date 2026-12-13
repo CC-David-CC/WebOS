@@ -12,6 +12,14 @@ The [application assembly](https://github.com/CC-David-CC/WebOS/tree/ef8ee768b65
 
 The tables below record visibility in two sessions. A guest may see a launcher and still need to sign in or obtain a role to use a feature. Visibility alone does not establish workflow or broadcast readiness. Each source link opens the revision selected by the application assembly. The manifest column compares the corresponding component field with the source selection. Historical overlays can carry additional provenance.
 
+## Creating and checking a survey
+
+Signed-in users with access can open **Surveys** under **Management → Records & Reporting**. Title the survey, add a **Short answer** question and turn on **Required**. Choose **Preview** to test the question without collecting answers. Use **Record response** to enter a real answer. Choose **Save** to keep the questionnaire and its responses together. Finish or close any open dialog before switching projects.
+
+The [Surveys update](https://github.com/CC-David-CC/surveys/tree/371ccb8a63d160447f5f1478c74d3de7b3f72226) restores **New**, keeps preview settings separate and protects unfinished responses when you change surveys. Check the submission label and redirect in older designs that were saved after previewing.
+
+In isolated Chromium checks, a person and the app's response command each entered a valid answer. Both answers were still present after saving and reopening. These tests used Intel UHD Graphics 620 and SwiftShader with simulated project storage. Some controls remain small on phones. Live response collection, sharing and physical phone use still need separate verification.
+
 ## Saving and recovering an edited project
 
 **Unsaved changes** appears below the editor after you apply a change to the project. Choose **Save** in the toolbar. The indicator clears when the saved revision includes all your changes. If you edit again, the earlier save confirmation disappears. Finish any open form first. The indicator tracks edits accepted by the project and cannot protect text you are still typing into a form.
