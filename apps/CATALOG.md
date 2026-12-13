@@ -12,6 +12,16 @@ The [base application assembly](https://github.com/CC-David-CC/WebOS/tree/ef8ee7
 
 The tables below record visibility in two sessions. A guest may see a launcher and still need to sign in or obtain a role to use a feature. Visibility alone does not establish workflow or broadcast readiness. The launcher table links to the selected app revisions including later overlays. The historical reconciliation tables record the base assembly. The manifest column compares the corresponding component field with the source selection. Historical overlays can carry additional provenance.
 
+## Save and reopen a plan or report
+
+Under **Management → People & Projects**, open [ProjectCraft](https://github.com/CC-David-CC/projectcraft/blob/d09ff92f21bdbdcf33e4f461c3f036faacb97313/WEBOS.md). Choose **New Task**, double-click or double-tap the task name, then type a name and press **Enter**. Choose **Save** at the bottom. Use **Save As** for a second copy.
+
+Under **Management → Records & Reporting**, open [MetricCraft](https://github.com/CC-David-CC/metriccraft/blob/01184010d6f6a78404a36bb4142e61b597206089/WEBOS.md). Choose **Home → Get Data** and select a CSV file. Choose **Table** to inspect the imported rows even when the report page is blank. **File → Save** includes the imported data in the report.
+
+Both editors open directly. Choose **Help** for instructions. After a failed save, keep the window open, check Files and retry. Use **Keep editing** if you close a window by accident. Guest files are temporary.
+
+The [Desktop integration](https://github.com/CC-David-CC/desktop/tree/86fba8c50fe5bb679c75506f775b774bfb83bf3f/active-system/webos-app-bridges) and both rebuilt browser editors passed the small sample workflows in Chromium 141 on Intel UHD Graphics 620 and SwiftShader. The recovery checks used simulated storage and touch emulation. Physical keyboards on phones, large files and transfers between accounts still need review.
+
 ## Record an issue during an assigned visit
 
 Sign in and open [Turnover](https://github.com/CC-David-CC/Turnover/blob/f34889379ea2fc236df3a4103518ae69a6312e7877e17eaff4401b81ad867323/README.md) in Management. Open an assigned visit and choose a room. Add an issue or correct an existing item with **Edit item**. Use **Save item** to keep a change or **Cancel** to leave the original intact. The app asks before discarding edits.
@@ -406,12 +416,12 @@ screen readers and worker lookup still need separate checks. Run
 | Finance & Sales → Invoicing | `invoicing` | Hidden | [apps/invoicing](https://github.com/CC-David-CC/invoicing/tree/aa99571c9881f4982003e86411106972d0c957e6) | Matches |
 | Finance & Sales → Point of Sale | `point-of-sale` | Hidden | [apps/point-of-sale](https://github.com/CC-David-CC/point-of-sale/tree/4d0397968f5c3662ba93afa91f426688513d1cbe) | Matches |
 | People & Projects → Hiring | `hiring` | Hidden | [apps/hiring](https://github.com/CC-David-CC/hiring/tree/12c162c9d0bc37d91e8e75494b26103fd229b060) | Matches |
-| People & Projects → ProjectCraft | `projectcraft` | Shown | [apps/projectcraft](https://github.com/CC-David-CC/projectcraft/tree/d2f29aed7d378988f88fcbce4d6a897b610a44cf) | Matches |
+| People & Projects → ProjectCraft | `projectcraft` | Shown | [apps/projectcraft](https://github.com/CC-David-CC/projectcraft/tree/d09ff92f21bdbdcf33e4f461c3f036faacb97313) | Matches |
 | People & Projects → Shifts | `shifts` | Hidden | [apps/shifts](https://github.com/CC-David-CC/shifts/tree/2770a21b8f05ab07cb5b46faf0660ef53be01087) | Matches |
 | People & Projects → Time Tracking | `time-tracking` | Hidden | [apps/time-tracking](https://github.com/CC-David-CC/time-tracking/tree/bb560c7e4ac0a80c1a18bd03010ec690cd775934) | Matches |
 | Property Management | `property-management` | Hidden | [apps/property-management](https://github.com/CC-David-CC/property-management/tree/0165ddf112c33fe09db015527c819e22cbe1225a) | Matches |
 | Records & Reporting → Data Explorer (Perspective + DuckDB) | `data-explorer` | Shown | [apps/data-explorer](https://github.com/CC-David-CC/data-explorer/tree/519023295802041e7f3b3e6ffc78323be81b9109) | Matches |
-| Records & Reporting → MetricCraft | `metriccraft` | Shown | [apps/metriccraft](https://github.com/CC-David-CC/metriccraft/tree/0fa962194bd99bdcd44dc6ba29ef290d597bc2f8) | Matches |
+| Records & Reporting → MetricCraft | `metriccraft` | Shown | [apps/metriccraft](https://github.com/CC-David-CC/metriccraft/tree/01184010d6f6a78404a36bb4142e61b597206089) | Matches |
 | Records & Reporting → Records | `records` | Hidden | [apps/records](https://github.com/CC-David-CC/records/tree/b685d4cce558152c7449db9bb8e5c04089965d88) | Matches |
 | Records & Reporting → Surveys | `surveys` | Hidden | [apps/surveys](https://github.com/CC-David-CC/surveys/tree/371ccb8a63d160447f5f1478c74d3de7b3f72226) | Matches |
 | Records & Reporting → Town Clerk | `town-clerk` | Shown | [apps/town-clerk](https://github.com/CC-David-CC/Town-Clerk/tree/a43939070b2d71c8b7698c9d84cfe6558f3dc3e81caeaa4fb00a9901e33aa438) | Matches |
@@ -749,11 +759,11 @@ Priority P0 covers platform foundations, P1 essential desktop workflows, P2 prod
 | P2 | [apps/gridcraft](https://github.com/CC-David-CC/gridcraft/tree/757b11dce199db8b953363ad847cf45a36cd2687) | Browser WASM app · shared Craft code/fonts · host/account-file integration still to qualify | `apps/gridcraft-web/Cargo.toml` · craft-web | Live · gridcraft |
 | P2 | [apps/lovecraft](https://github.com/CC-David-CC/LoveCraft/tree/47d45201b1d07c225c28a287d91806866b09c090) | Browser-local writing workspace. | `packaging/web/package.sh` | Live · lovecraft |
 | P2 | [apps/mailcraft](https://github.com/CC-David-CC/mailcraft/tree/061ef3e20940622f04c749d082f71bdc7223ab9a) | WebOS sign-in, JMAP mailbox and server-enforced mail grants. | `packaging/web/package.sh` | Live for approved mailboxes |
-| P2 | [apps/metriccraft](https://github.com/CC-David-CC/metriccraft/tree/0fa962194bd99bdcd44dc6ba29ef290d597bc2f8) | Report editor, data imports and editable report files. | `Cargo.toml` | Live · metriccraft · [Galaxy S10+ evidence](https://github.com/CC-David-CC/desktop/blob/webos/metriccraft-status-layout/active-system/webos-app-bridges/metriccraft/docs/webos-qa/PHONE.md) |
+| P2 | [apps/metriccraft](https://github.com/CC-David-CC/metriccraft/tree/01184010d6f6a78404a36bb4142e61b597206089) | Report editor, data imports and editable report files. | `Cargo.toml` | Live · metriccraft · [Galaxy S10+ evidence](https://github.com/CC-David-CC/desktop/blob/webos/metriccraft-status-layout/active-system/webos-app-bridges/metriccraft/docs/webos-qa/PHONE.md) |
 | P2 | [apps/notecraft](https://github.com/CC-David-CC/notecraft/tree/8a72dae6838966a21b7351804947d1d5aac53e05) | Notebook and note editing. | `app.mjs` | Live · notecraft |
 | P2 | [apps/pdf-viewer](https://github.com/CC-David-CC/pdf-viewer/tree/dbf0ddebd75323e7f00311d5f7dfe7bcefb3ff9c) | Account files · browser rendering · PDF.js dependency · existing browser host | `index.mjs` · js | Source. No separate launcher in this manifest. |
 | P2 | [apps/pdfcraft](https://github.com/CC-David-CC/pdfcraft/tree/1eab1a0327a9c37372b970ebbd09c7b0c8ae56d8) | Native browser PDF engine · shared account Storage · Desktop document activation · account-scoped recovery/preferences | `webos/build.py` · craft-web | Live · pdfcraft |
-| P2 | [apps/projectcraft](https://github.com/CC-David-CC/projectcraft/tree/251f396e341b370068efad5e723ed6f2f38a545f) | Project planning and editable project files. | `Cargo.toml` | Live · projectcraft · [Galaxy S10+ evidence](https://github.com/CC-David-CC/desktop/blob/webos/projectcraft-phone-files/active-system/webos-app-bridges/projectcraft/docs/webos-qa/PHONE.md) |
+| P2 | [apps/projectcraft](https://github.com/CC-David-CC/projectcraft/tree/d09ff92f21bdbdcf33e4f461c3f036faacb97313) | Project planning and editable project files. | `Cargo.toml` | Live · projectcraft · [Galaxy S10+ evidence](https://github.com/CC-David-CC/desktop/blob/webos/projectcraft-phone-files/active-system/webos-app-bridges/projectcraft/docs/webos-qa/PHONE.md) |
 | P2 | [apps/scriobh](https://github.com/CC-David-CC/scriobh/tree/afc3feb3038781dc723d9342459d813d44fbf2eb) | Ordered Markdown writing projects with browser SQLite. | `Makefile` | Live · scriobh |
 | P2 | [apps/spreadsheet](https://github.com/CC-David-CC/spreadsheet/tree/10f7c5b7ea2863fe4b4bdbafd8b9c60fcf6aab80) | Account files · XLSX worker · CSV import/export · existing browser host | `index.mjs` · js | Source. No separate launcher in this manifest. |
 | P2 | [apps/textcraft](https://github.com/CC-David-CC/textcraft/tree/aee7b371daa2320d7026d1216c7c50a06ddaf1b9) | Plain-text and Markdown editing and encoding-preserving saves. | `Cargo.toml` | Live · textcraft · [Galaxy S10+ evidence](https://github.com/CC-David-CC/textcraft/blob/webos/phone-files-evidence/docs/webos-qa/PHONE.md) |
