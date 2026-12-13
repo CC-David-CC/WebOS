@@ -6,11 +6,36 @@
 
 Linux X11 (ARM64) is the active graphical Linux launcher under Programming. The slower [Linux X11](https://github.com/CC-David-CC/linux-x11) launcher is deprecated and disabled on ksu.codes. Both Terminal launchers remain available.
 
-The [application assembly](https://github.com/CC-David-CC/WebOS/tree/af6d9cc6ee0f3fd8249d12f20641a2bf177b9f0e) selects 231 components across 188 app repositories, nine platform components and 34 other sources. Git submodules select 221 revisions and the source lock selects ten. A launcher can depend on several components.
+The [application assembly](https://github.com/CC-David-CC/WebOS/tree/ef8ee768b65e7108ecd40efad9856ac495151a98) selects 231 components across 188 app repositories, nine platform components and 34 other sources. Git submodules select 221 revisions and the source lock selects ten. A launcher can depend on several components.
 
 [Release manifest](https://ksu.codes/viewer-release.json) · [Build](https://ksu.codes/viewer-build.json) · [Desktop profile](https://ksu.codes/viewer-profile.json) · [Bundle registry](https://ksu.codes/assets/desktop/apps.json) · [Machine-readable menu snapshot](launchers.json)
 
 The tables below record visibility in two sessions. A guest may see a launcher and still need to sign in or obtain a role to use a feature. Visibility alone does not establish workflow or broadcast readiness. Each source link opens the revision selected by the application assembly. The manifest column compares the corresponding component field with the source selection. Historical overlays can carry additional provenance.
+
+## Legal and Fleet agency desks
+
+Enrolled users can open **Management → Client Services → Legal Case
+Management** and choose **Custody orders**. In **Management → Assets &
+Inventory → Fleet**, choose **Person transport** from the toolbar or
+**Fleet tools**. Each desk has separate assignment requirements.
+
+Choose **Try again** after a list error or **Check again** after a new
+assignment. The picker stays on the requested agency until its records
+arrive. Changing agencies clears earlier results. If a save succeeds
+and refreshing the records fails, use **Refresh** to read the latest
+state without submitting the change again.
+
+On December 13 the two packaged editors ran with fictional projects
+and desk replies on Intel UHD 620 and SwiftShader in Chromium 141.
+The controls in both dialogs measured at least 44 CSS pixels high.
+A comparison with the previous builds reproduced missed retries and
+a mismatch between the selected agency and the records shown.
+Real assignments and durable staff changes still need separate tests.
+
+The shared implementation is in `assembly/viewer/agency-desk.mjs`.
+Run `node --test tests/agency-desk.test.mjs` for recovery and
+confirmation checks. The package overlay preserves the native editors
+and Team projects. Each application keeps its own source revision.
 
 ## Public Safety desk access
 
