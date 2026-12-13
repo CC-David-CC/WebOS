@@ -268,12 +268,20 @@ export function mountAccountApp(mount, host, kind, officeRecovery = null, appAge
       displayName: session.public.name,
       ...(['wordcraft','pdfcraft','gridcraft','deckcraft'].includes(kind) ? {url: new URL(kind+'/index.html', document.baseURI).href} : {})});
     if (!view || typeof view.dispose !== 'function' || !(view.element instanceof HTMLElement)) throw Error('Invalid account app view.');
+    if (kind === 'files' && !guest) {
+      element.addEventListener('webos-account-folder-changed', event => {
+        if (valid() && context.valid() && event.detail?.owner === context.owner) {
+          view?.accountFolderChanged?.(event.detail.directory);
+        }
+      }, {signal:host.signal});
+    }
     // The app owns the transient import until parsing succeeds or Retry needs
     // it. Layout/window metadata must not retain another full base64 payload.
     if(kind==='wordcraft')delete host.w.wordcraftImport;
     if(kind==='pdfcraft')delete host.w.pdfcraftImport;
     if(officeRecovery)delete host.w[kind+'Import'];
     if (['text','wordcraft','pdfcraft','gridcraft','deckcraft'].includes(kind)) {
+      let lastPath = resource?.path ?? null, lastRevision = resource?.sha256 ?? null;
       const synchronize = binding => {
         if (delegated) {
           const key = JSON.stringify([binding.loaded, binding.documentId, binding.path]);
@@ -284,6 +292,21 @@ export function mountAccountApp(mount, host, kind, officeRecovery = null, appAge
         if(kind==='pdfcraft'&&binding.path!==null)delete host.w.pdfcraftRecoveryAsCopy;
         if(officeRecovery&&binding.path!==null)delete host.w[kind+'RecoveryAsCopy'];
         host.desktop.updateAccountFileBinding(host.w, {owner: context.owner, path: binding.path, sha256: binding.revision});
+        const changed = binding.path !== lastPath || binding.revision !== lastRevision;
+        lastPath = binding.path;
+        lastRevision = binding.revision;
+        if (!changed || guest || !binding.path || !binding.revision || !valid() || !context.valid()) return;
+        // A confirmed editor binding can bypass the device mirror. Send
+        // only the parent directory to current Files views. Each view
+        // authorizes its own listing against its original session.
+        const folder = binding.path.split('/').slice(0, -1).join('/');
+        for (const other of host.desktop.windows) {
+          if (other.app !== 'files' || (other.ownerSub && other.ownerSub !== context.owner)) continue;
+          const node = host.desktop.root?.querySelector('[data-window="' + other.id + '"]');
+          node?.appView?.element?.dispatchEvent(new CustomEvent('webos-account-folder-changed', {
+            detail:{directory:folder, owner:context.owner}
+          }));
+        }
       };
       offBinding = view.fileBinding.subscribe(synchronize); synchronize(view.fileBinding.snapshot());
     }
