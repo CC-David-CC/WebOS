@@ -305,30 +305,164 @@ export function mountBinaryStudio(host, {name, extension, openExtensions, import
     const feedback = create('p', {role:'status'});
     const more = create('button', {type:'button', textContent:'Load more'});
     const cancel = create('button', {type:'button', textContent:'Cancel'});
-    dialog.append(heading, entries, feedback, more, cancel);
+    const style = create('style', {textContent:`
+      dialog[data-project-choices][open] {
+        display: flex;
+        flex-direction: column;
+        max-height: calc(100dvh - 2rem);
+        color: var(--desktop-text, #f3f6f8);
+        background: var(--desktop-surface, #252a30);
+        border: 1px solid var(--desktop-muted, #b9c3cc);
+      }
+      dialog[data-project-choices] label { display: grid; gap: .2rem; margin-bottom: .35rem; }
+      dialog[data-project-choices] input { width: 100%; font: inherit; }
+      dialog[data-project-choices] p { margin: .45rem 0; line-height: 1.35; }
+      dialog[data-project-choices] .binary-studio-picker-actions { display: flex; gap: .5rem; flex-wrap: wrap; }
+      dialog[data-project-choices] :is(button, input) {
+        box-sizing: border-box;
+        min-height: 44px;
+        min-width: min(44px, 100%);
+        max-width: 100%;
+        padding: .45rem .65rem;
+        color: var(--desktop-text, #f3f6f8);
+        background: var(--desktop-raised, #353d46);
+        border: 1px solid var(--desktop-muted, #b9c3cc);
+        border-radius: .25rem;
+        font: inherit;
+        line-height: 1.35;
+        overflow-wrap: anywhere;
+      }
+      dialog[data-project-choices] input::placeholder {
+        color: var(--desktop-muted, #b9c3cc);
+        opacity: 1;
+      }
+      dialog[data-project-choices] button:disabled {
+        color: var(--desktop-muted, #b9c3cc);
+        background: var(--desktop-surface, #252a30);
+        border-style: dashed;
+        opacity: 1;
+      }
+      dialog[data-project-choices] button:enabled:hover { background: #4b5965; }
+      dialog[data-project-choices] .binary-studio-project-list {
+        grid-template-columns: minmax(0, 1fr);
+        min-height: 0;
+        padding: .2rem;
+      }
+      dialog[data-project-choices] .binary-studio-project-list button > bdi { font-weight: 600; }
+      dialog[data-project-choices] :is(button, input):focus-visible { outline: 2px solid currentColor; }
+    `});
+    dialog.setAttribute('data-project-choices', '');
+    const filter = create('input', {type:'search', placeholder:'Name or reference', autocomplete:'off'});
+    const label = create('label', {textContent:'Filter loaded projects'});
+    label.append(filter);
+    const actions = create('div', {className:'binary-studio-picker-actions'});
+    actions.append(more, cancel);
+    // Start at the heading so the phone keyboard stays closed until the user asks to filter.
+    heading.tabIndex = -1;
+    heading.autofocus = true;
+    dialog.append(style, heading);
+    if (page.projects.length) dialog.append(label);
+    dialog.append(entries, feedback, actions);
     element.append(dialog);
     let picked;
     const closed = new Promise(resolve => dialog.addEventListener('close', resolve, {once:true}));
     const close = () => dialog.close();
+    // Different projects can share a title, even on different catalog pages.
+    const references = new Map();
+    const choices = [];
+    const update = () => {
+      const query = filter.value.trim().toLowerCase();
+      let count = 0;
+      for (const {option, title, reference} of choices) {
+        option.hidden = !title.includes(query) && !reference.textContent.includes(query);
+        if (!option.hidden) count++;
+      }
+      if (!choices.length) {
+        feedback.textContent = 'No saved projects yet.';
+        return;
+      }
+      const total = choices.length + (choices.length === 1 ? ' loaded project' : ' loaded projects');
+      if (!count) {
+        feedback.textContent = 'No matches in ' + total + '. ' + (more.hidden
+          ? 'Change or clear the filter.' : 'Change the filter or choose Load more.');
+      } else {
+        feedback.textContent = query ? count + ' of ' + total : total;
+      }
+    };
+    filter.addEventListener('input', () => {
+      update();
+      entries.scrollTop = 0;
+    });
+    filter.addEventListener('keydown', event => {
+      if (event.isComposing) return;
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        if (!filter.value) return close();
+        filter.value = '';
+        update();
+        entries.scrollTop = 0;
+      } else if (event.key === 'Enter' || event.key === 'ArrowDown') {
+        // Review the first result before opening it, even if it is the only match.
+        event.preventDefault();
+        choices.find(({option}) => !option.hidden)?.option.focus();
+      }
+    });
+    entries.addEventListener('keydown', event => {
+      if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
+      const visible = choices.filter(({option}) => !option.hidden);
+      const index = visible.findIndex(({option}) => option === event.target);
+      if (index < 0) return;
+      event.preventDefault();
+      if (event.key === 'ArrowUp' && index === 0) filter.focus();
+      else visible[index + (event.key === 'ArrowUp' ? -1 : 1)]?.option.focus();
+    });
     const append = () => {
       for (const entry of page.projects) {
-        const option = create('button', {type:'button', textContent:entry.title});
+        const option = create('button', {type:'button'});
+        const suffix = entry.id.slice(-8);
+        const reference = create('bdi', {dir:'ltr', textContent:'…' + suffix});
+        const prior = references.get(suffix);
+        if (prior) {
+          // Update the earlier choice in place if a later page shares its suffix.
+          prior.reference.textContent = prior.id;
+          reference.textContent = entry.id;
+        } else {
+          references.set(suffix, {id:entry.id, reference});
+        }
+        const revision = entry.acceptedRevision.slice(entry.id.length + 1);
+        const details = create('span', {dir:'ltr'});
+        details.append('Ref ', reference, ' · Revision ' + revision + ' · ',
+          entry.bytes.toLocaleString() + (entry.bytes === 1 ? ' byte' : ' bytes'));
+        option.append(create('bdi', {textContent:entry.title}), create('br'), details);
+        choices.push({option, title:entry.title.toLowerCase(), reference});
         option.addEventListener('click', () => { picked = entry; close(); });
         entries.append(option);
       }
       more.hidden = page.next === null;
-      feedback.textContent = entries.childElementCount ? '' : 'No saved projects yet.';
+      update();
     };
     more.addEventListener('click', async () => {
+      // Disabling the focused control can move focus to the document.
+      const atMore = () => [more, dialog, document.body].includes(document.activeElement);
+      const moveFocus = atMore();
       more.disabled = true;
       try {
         page = await appProjects.list(context.files, page.next);
         check();
-        if (dialog.open) append();
+        if (dialog.open) {
+          const first = entries.childElementCount;
+          append();
+          if (moveFocus && atMore()) {
+            const match = choices.slice(first).find(({option}) => !option.hidden);
+            if (match) match.option.focus();
+            else if (more.hidden) cancel.focus();
+          }
+        }
       } catch (error) {
         if (dialog.open) feedback.textContent = error.message;
       } finally {
         more.disabled = false;
+        if (dialog.open && moveFocus && atMore() && !more.hidden) more.focus();
       }
     });
     cancel.addEventListener('click', close);

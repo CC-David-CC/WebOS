@@ -12,6 +12,16 @@ The [application assembly](https://github.com/CC-David-CC/WebOS/tree/ef8ee768b65
 
 The tables below record visibility in two sessions. A guest may see a launcher and still need to sign in or obtain a role to use a feature. Visibility alone does not establish workflow or broadcast readiness. Each source link opens the revision selected by the application assembly. The manifest column compares the corresponding component field with the source selection. Historical overlays can carry additional provenance.
 
+## Opening a saved project
+
+Choose **Open** in the app toolbar, then type part of a title or visible reference in **Filter loaded projects**. Check the revision and size when names repeat. If two short references match, the picker shows both full references. **Load more** keeps your filter and searches the next page too.
+
+Press **Enter** in the filter to focus the first match. Use the arrow keys to review nearby choices and press **Enter** on a choice to open it. **Escape** in a filled filter clears it. **Cancel** leaves the current project alone.
+
+This change applies to 21 signed-in project pickers. The [regression tests](../tests/project-picker.test.mjs) cover duplicate names, paging, retries, cancellation, pending reads, unsaved work and session expiry. Run them with `node --test tests/project-picker.test.mjs` from the repository root.
+
+In isolated Chromium sessions, Fleet, Legal Case Management and Expenses opened the selected project with Intel UHD Graphics 620 and SwiftShader at phone and desktop sizes. The other 18 packages have a build comparison only for this change. The Expenses trial also exposed incorrect handling of mistyped amounts and a save notice that can appear before the project is saved. Those issues remain open in this release. No payments or live account changes were part of these rehearsals.
+
 ## Fleet search
 
 In **Management → Assets & Inventory → Fleet**, use **Search** or
