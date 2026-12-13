@@ -12,6 +12,14 @@ The [base application assembly](https://github.com/CC-David-CC/WebOS/tree/ef8ee7
 
 The tables below record visibility in two sessions. A guest may see a launcher and still need to sign in or obtain a role to use a feature. Visibility alone does not establish workflow or broadcast readiness. The launcher table links to the selected app revisions including later overlays. The historical reconciliation tables record the base assembly. The manifest column compares the corresponding component field with the source selection. Historical overlays can carry additional provenance.
 
+## Record an issue during an assigned visit
+
+Sign in and open [Turnover](https://github.com/CC-David-CC/Turnover/blob/f34889379ea2fc236df3a4103518ae69a6312e7877e17eaff4401b81ad867323/README.md) in Management. Open an assigned visit and choose a room. Add an issue or correct an existing item with **Edit item**. Use **Save item** to keep a change or **Cancel** to leave the original intact. The app asks before discarding edits.
+
+If the list is empty, ask your manager to check the Field Service assignment and unit, then choose **Refresh**. If a photo is queued, keep the same account, device and browser profile and choose **Retry photo** when connected.
+
+The app passed isolated Chromium 141 workflow checks with simulated assignments and storage. The browser used Intel UHD Graphics 620 at widths of 390 and 1366 CSS pixels and SwiftShader at 390, 820 and 1366. Camera capture, real assignments and review by a manager still need verification.
+
 ## Check a generation request
 
 Open [GPU Text](https://github.com/CC-David-CC/gpu-text/blob/db1ceec79bbf1fff2b8137fb2523b8e31caa064e/README.md) in System Tools or [Image Studio](https://github.com/CC-David-CC/image-studio/blob/49e847d479edbfa793c79af04a6b6394b031f6bb/README.md) in Graphics. Both launchers are visible to guests and ask you to sign in before opening. In Image Studio you can preview a local image and download a PNG without requesting generation. Check the price before generating. If the server pauses requests, keep your prompt in the open window and choose **Recheck service** to refresh availability.
@@ -408,7 +416,7 @@ screen readers and worker lookup still need separate checks. Run
 | Records & Reporting → Surveys | `surveys` | Hidden | [apps/surveys](https://github.com/CC-David-CC/surveys/tree/371ccb8a63d160447f5f1478c74d3de7b3f72226) | Matches |
 | Records & Reporting → Town Clerk | `town-clerk` | Shown | [apps/town-clerk](https://github.com/CC-David-CC/Town-Clerk/tree/a43939070b2d71c8b7698c9d84cfe6558f3dc3e81caeaa4fb00a9901e33aa438) | Matches |
 | Records & Reporting → Workspace Wiki | `workspace-wiki` | Hidden | [apps/workspace-wiki](https://github.com/CC-David-CC/workspace-wiki/tree/2da5ceb819408d3a1fa54f0593ce68034e10aeeb) | Matches |
-| Turnover | `turnover` | Hidden | [apps/turnover](https://github.com/CC-David-CC/Turnover/tree/6aac8c628f499ca5eddcfde87d73ddc0ba279a6392cd75345af4435be066bb37) | Matches |
+| Turnover | `turnover` | Hidden | [apps/turnover](https://github.com/CC-David-CC/Turnover/tree/f34889379ea2fc236df3a4103518ae69a6312e7877e17eaff4401b81ad867323) | Matches |
 
 ### Materials & Textures (2)
 
