@@ -29,12 +29,12 @@
     "apps/police-dispatch": {
       "url": "https://github.com/CC-David-CC/police-dispatch.git",
       "objectFormat": "sha256",
-      "commit": "08630c915eafdb260e2aae67ac34af91ef00b88dcd4057453f7cfebe221e3558"
+      "commit": "50b2f0b13350bdf9339ab334b388daab2bfecbc02857c43604a293398be3a667"
     },
     "apps/police-records": {
       "url": "https://github.com/CC-David-CC/police-records.git",
       "objectFormat": "sha256",
-      "commit": "932a42524c165caf94a661ebf017a44418a8b648ca1c3a46fb97335c5be4843a"
+      "commit": "d488048244fbd250acdbf17e5e8e2b631d6967308944974f37b02aa7ec796636"
     },
     "apps/public-safety-portal": {
       "url": "https://github.com/CC-David-CC/Public-Safety-Portal.git",
@@ -44,12 +44,12 @@
     "apps/vehicle-registry": {
       "url": "https://github.com/CC-David-CC/Vehicle-Registry.git",
       "objectFormat": "sha256",
-      "commit": "4699651189028a3158d357864842d2e2eda7640323020d26bc731fa02cd30fc0"
+      "commit": "63511eeec403b52624a5838a403f66b806bbc23f1e78f172b28b2c55e799ac4a"
     },
     "apps/custody-management": {
       "url": "https://github.com/CC-David-CC/Custody-Management.git",
       "objectFormat": "sha256",
-      "commit": "53989f03d81d6cd79d27c089816874a458c62a3b0d8b41b311c99be9856c9de8"
+      "commit": "43ec8d45c65bcdf2de6bf6306d31e2989726961b5c501c71b031c9916ca3e0ac"
     }
   }
 }

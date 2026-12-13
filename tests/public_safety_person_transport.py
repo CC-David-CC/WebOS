@@ -3,7 +3,7 @@ import json
 import os
 from datetime import datetime, timedelta
 from pathlib import Path
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from playwright.sync_api import expect, sync_playwright
 from public_safety_shifts import click, launch, login
@@ -28,6 +28,51 @@ def submit(root, action, **fields):
     click(form,action)
 
 
+def expect_custody_denial(receiver, agency_name, owner, episode, transfer=None):
+    """Check the independent training gateway while an unavailable action is hidden."""
+    agency=receiver.locator('select[name=agency]').input_value()
+    return receiver.page.evaluate("""async ({agency,name,owner,episode,transfer})=>{
+        const ctx=await serverFileContext();
+        async function request(operation,fields={}) {
+            if (!ctx.valid() || ctx.owner!==owner) throw Error('Receiving account changed');
+            const result=await ctx.files.request(operation,{resource:'custody-management',agency,...fields});
+            if (!ctx.valid()) throw Error('Receiving session changed');
+            return result;
+        }
+        const {desks}=await request('desks');
+        if (!desks.some(d=>d.id===agency && d.name===name && d.mode==='training'))
+            throw Error('Expected the isolated training desk');
+        const state=await request('state');
+        const row=state.episodes.find(e=>e.id===episode);
+        const staffed=id=>state.facilities.some(f=>f.id===id && f.staffed);
+        if (!row?.admitted || row.released_at || row.returning_job) throw Error('Expected an open episode');
+        let action,data,expected;
+        if (transfer!==null) {
+            if (row.transfer!==transfer || !staffed(row.receiver) || row.sender!==row.responsible ||
+                !row.job_accepted || !row.transport_job || row.transport_stage!=='collected')
+                throw Error('Expected the collected trip at its receiving desk');
+            action='Accept transfer';
+            data={episode,transfer,reason:'Check arrival'};
+            expected='Logistics must confirm arrival for this transport job.';
+        } else {
+            const orders=state.orders.filter(o=>o.episode===episode && o.purpose==='release');
+            if (!staffed(row.responsible) || row.transfer || orders.length!==1 ||
+                !row.items.some(i=>i.receipt===null && i.description==='Keys'))
+                throw Error('Expected an issued order and the outstanding item');
+            action='Release';
+            data={episode,order:orders[0].id};
+            expected='Account for every held item before release.';
+        }
+        const result=await request('command',{action,data,mutation:crypto.randomUUID()});
+        if (result?.error!==expected) throw Error('Missing expected custody denial: '+expected);
+        const after=(await request('state')).episodes.find(e=>e.id===episode);
+        if (!after || after.responsible!==row.responsible || after.released_at ||
+            after.transfer!==row.transfer || JSON.stringify(after.history)!==JSON.stringify(row.history))
+            throw Error('Custody changed after a rejected command');
+        return data.order??null;
+    }""",dict(agency=agency,name=agency_name,owner=owner,episode=episode,transfer=transfer))
+
+
 def run(browser):
     accounts=json.loads(Path(os.environ['PUBLIC_SAFETY_QA_ACCOUNTS']).read_text())
     pages={}
@@ -41,6 +86,7 @@ def run(browser):
         win=launch(session('admin'),'Police Dispatch')
         win.get_by_text('Provision an agency',exact=True).click()
         f=win.locator('form:has([data-add])')
+        f.locator('[name=mode]').select_option('training')
         f.locator('[name=name]').first.fill(agency)
         f.locator('[name=profile]').fill('Two facilities with independent Legal and Fleet desks')
         specs=[('staff','officer',{'actor':'Field','role':'officer'}),('facilityDesks','clerk',{'facility':'Intake centre'}),
@@ -135,9 +181,27 @@ def run(browser):
             assigned=driver.locator('article').filter(has_text=reason)
             submit(assigned,'Confirm collection',reason='Collected at intake')
             expect(assigned).to_contain_text('collected')
-            return assigned
-        first=transport('First trip')
-        click(receiver,'Refresh')
+            return assigned,request_id
+
+        def refresh_receiver():
+            click(receiver,'Refresh')
+            expect(receiver.locator('.custody-management')).to_have_attribute('aria-busy','false')
+            expect(receiver.locator('output')).to_have_text('Desk updated.')
+
+        def pending_offer(transfer):
+            refresh_receiver()
+            offer=receiver.locator('form[data-command="Refuse transfer"]')
+            expect(offer).to_be_visible()
+            expect(offer.locator('input[name=transfer]')).to_have_value(transfer)
+            episode=str(UUID(offer.locator('input[name=episode]').input_value()))
+            entry=receiver.locator('article[data-episode="'+episode+'"]')
+            expect(entry).to_contain_text('Assigned Fleet driver to confirm arrival')
+            expect(entry).to_contain_text('Acceptance requires a confirmed arrival')
+            expect(entry.locator('[data-command="Accept transfer"]')).to_have_count(0)
+            return episode,entry
+
+        first,first_id=transport('First trip')
+        pending_offer(first_id)
         submit(receiver,'Refuse transfer',reason='No placement available')
         expect(receiver.locator('output')).to_contain_text('Refuse transfer saved')
         click(sender,'Refresh')
@@ -148,27 +212,46 @@ def run(browser):
         submit(first,'Confirm return',reason='Returned to intake')
         expect(first).to_contain_text('returned')
         click(sender,'Refresh')
-        second=transport('Second trip')
-        click(receiver,'Refresh')
-        submit(receiver,'Accept transfer',reason='Check arrival')
-        expect(receiver.locator('output')).to_contain_text('must confirm arrival')
+        second,second_id=transport('Second trip')
+        episode,entry=pending_offer(second_id)
+        owner=accounts['partner']['subject']
+        expect_custody_denial(receiver,agency,owner,episode,second_id)
+        pending_offer(second_id)
         submit(second,'Confirm arrival',reason='Arrived at receiving desk')
         expect(second).to_contain_text('arrived')
-        submit(receiver,'Accept transfer',reason='Accepted at the receiving desk')
+        refresh_receiver()
+        accept=entry.locator('form[data-command="Accept transfer"]')
+        expect(accept).to_be_visible()
+        expect(accept.locator('input[name=transfer]')).to_have_value(second_id)
+        submit(entry,'Accept transfer',reason='Accepted at the receiving desk')
         expect(receiver.locator('output')).to_contain_text('Accept transfer saved')
         click(legal,'Refresh')
         submit(legal,'Issue release order',expires=expires,reason='Authorized release after review')
         expect(legal.locator('article').filter(has_text='Authorized release')).to_contain_text('Valid')
-        click(receiver,'Refresh')
-        submit(receiver,'Release')
-        expect(receiver.locator('output')).to_contain_text('every held item')
-        submit(receiver,'Return item',receipt='Signed receipt for keys')
+        refresh_receiver()
+        expect(entry.locator('[data-command="Accept transfer"]')).to_have_count(0)
+        expect(entry).to_contain_text('Record a return receipt for every held item before release.')
+        release=entry.locator('form[data-command="Release"]')
+        held=entry.locator('form[data-command="Return item"]')
+        expect(release).to_have_count(0)
+        expect(held).to_contain_text('Keys')
+        order=expect_custody_denial(receiver,agency,owner,episode)
+        refresh_receiver()
+        expect(release).to_have_count(0)
+        expect(held).to_contain_text('Keys')
+        submit(entry,'Return item',receipt='Signed receipt for keys')
         expect(receiver.locator('output')).to_contain_text('Return item saved')
-        submit(receiver,'Release')
+        expect(held).to_have_count(0)
+        expect(release).to_be_visible()
+        expect(release.locator('select[name=order]')).to_have_value(order)
+        submit(entry,'Release')
         expect(receiver.locator('output')).to_contain_text('Release saved')
     for desk in (sender,receiver):
         click(desk,'Refresh')
-        expect(desk.locator('article').filter(has=desk.page.get_by_text('Released',exact=True))).to_have_count(1)
+        released=desk.locator('article').filter(has=desk.page.get_by_text('Released',exact=True))
+        expect(released).to_have_count(1)
+        expect(released.locator('form')).to_have_count(0)
+        expect(released.locator('summary')).to_have_text('Episode history')
         click(desk,'Incident overview')
         overview=desk.get_by_role('dialog',name='Incident overview')
         expect(overview).to_contain_text('Released')
