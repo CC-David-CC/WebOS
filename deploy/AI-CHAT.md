@@ -78,3 +78,28 @@ An initial letter test caught a reply that claimed a date change without saving 
 After chat closed, each original file reopened from WebOS Files and accepted a direct WordCraft edit and save. The two-tab résumé test also passed. A read-only reference returned the original bullet. Selecting **Edit WebOS File** and asking for the replacement changed the open document without a manual refresh. The reopened DOCX exported to two pages. Every line began within 0.1 point of its position in the pre-edit WordCraft PDF, and the final line remained on page two. A separate run with an unsaved WordCraft edit kept the local draft and showed a newer-revision notice.
 
 The seven document turns, one reference question and one résumé edit each posted a 1 CC charge with zero transfer fee. These checks ran in desktop Chromium. The earlier Android check covered basic chat.
+
+## Rechecking availability after maintenance
+
+On December 13, 2026 the database was running after maintenance, but
+FerretDB and Chat had stayed stopped. Starting FerretDB and then Chat
+restored a successful health response. Check both dependents after a database
+restart. Service enablement alone did not ensure that both had resumed.
+
+1. Verify the dedicated database is accepting connections and check FerretDB.
+2. Check the model service, the Chat service and its internal `/health`
+   response. Use the existing service configuration for the endpoint.
+3. From an authorized desktop session, open Chat and check for a usable
+   composer. An initial unavailable page offers a manual retry. Retry loads
+   the opening page once and never resubmits a message.
+4. Record service, browser and model results separately. A successful health
+   check alone says nothing about inference, file permissions or billing.
+
+The browser adapter previously came from
+`c05c0b62252d4527afcb35c1d0b1a87f5cc61f14`. It was byte-identical in
+`1c1c5f295b80aabeb4e4db60d5c661bafdd190d9`, the base for the retry change.
+The separate server retained its existing release label
+`a2c462461c75ca24e57927969c6363b772b36c20`. This browser change did not
+rebuild the server or verify all deployed server files against that revision.
+The automatic recovery of the dependency chain still needs a maintenance
+rehearsal.
