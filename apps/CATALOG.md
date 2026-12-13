@@ -6,7 +6,7 @@
 
 Linux X11 (ARM64) is the active graphical Linux launcher under Programming. The slower [Linux X11](https://github.com/CC-David-CC/linux-x11) launcher is deprecated and disabled on ksu.codes. Both Terminal launchers remain available.
 
-The [application assembly](https://github.com/CC-David-CC/WebOS/tree/63bf215a35a3525610ae01cfc4fbcbbc29adaa66) selects 231 components across 188 app repositories, nine platform components and 34 other sources. Git submodules select 221 revisions and the source lock selects ten. A launcher can depend on several components.
+The [application assembly](https://github.com/CC-David-CC/WebOS/tree/63b5a485b5459a7a48261040c768a1f1d6841e5d) selects 231 components across 188 app repositories, nine platform components and 34 other sources. Git submodules select 221 revisions and the source lock selects ten. A launcher can depend on several components.
 
 [Release manifest](https://ksu.codes/viewer-release.json) · [Build](https://ksu.codes/viewer-build.json) · [Desktop profile](https://ksu.codes/viewer-profile.json) · [Bundle registry](https://ksu.codes/assets/desktop/apps.json) · [Machine-readable menu snapshot](launchers.json)
 
@@ -86,7 +86,7 @@ The tables below record visibility in two sessions. A guest may see a launcher a
 | --- | --- | --- | --- | --- |
 | DiaCraft | `diacraft` | Shown | [apps/diacraft](https://github.com/CC-David-CC/diacraft/tree/964f8be7e34a65c37b757a3d3622f50d9f0868a9) | Matches |
 | Diagram Editor (diagrams.net) | `diagrams-net` | Shown | [apps/diagrams-net](https://github.com/CC-David-CC/diagrams-net/tree/40536f4047f6ce16494daf4a67ea752b85c9e7ba) | Matches |
-| Image Editor (Filerobot) | `image-editor` | Shown | [apps/image-editor](https://github.com/CC-David-CC/image-editor/tree/eea2909e5e6fab1d9ed451902781eb3869e020da) | Matches |
+| Image Editor (Filerobot) | `image-editor` | Shown | [apps/image-editor](https://github.com/CC-David-CC/image-editor/tree/12e9d3b9ce4916ef352294c644724c10dc39e0f2) | Matches |
 | Sketch Board (Excalidraw) | `excalidraw` | Shown | [apps/excalidraw](https://github.com/CC-David-CC/excalidraw/tree/107b7b0038c47efe76df3d27b71aecdfbf67e9b7) | Matches |
 | Vector Editor (SVG-Edit) | `svg-editor` | Shown | [apps/svg-editor](https://github.com/CC-David-CC/svg-editor/tree/87e867972b31d617f8e11fc5fdfb21c045d04935) | Matches |
 
