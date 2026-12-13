@@ -6,11 +6,36 @@
 
 Linux X11 (ARM64) is the active graphical Linux launcher under Programming. The slower [Linux X11](https://github.com/CC-David-CC/linux-x11) launcher is deprecated and disabled on ksu.codes. Both Terminal launchers remain available.
 
-The [application assembly](https://github.com/CC-David-CC/WebOS/tree/0070f7b17c1459bf37b61ca02c7187f107bccecd) selects 231 components across 188 app repositories, nine platform components and 34 other sources. Git submodules select 221 revisions and the source lock selects ten. A launcher can depend on several components.
+The [application assembly](https://github.com/CC-David-CC/WebOS/tree/0cb01ea52b3c3659daf760da3b3a911c9cb88e0b) selects 231 components across 188 app repositories, nine platform components and 34 other sources. Git submodules select 221 revisions and the source lock selects ten. A launcher can depend on several components.
 
 [Release manifest](https://ksu.codes/viewer-release.json) · [Build](https://ksu.codes/viewer-build.json) · [Desktop profile](https://ksu.codes/viewer-profile.json) · [Bundle registry](https://ksu.codes/assets/desktop/apps.json) · [Machine-readable menu snapshot](launchers.json)
 
 The tables below record visibility in two sessions. A guest may see a launcher and still need to sign in or obtain a role to use a feature. Visibility alone does not establish workflow or broadcast readiness. Each source link opens the revision selected by the application assembly. The manifest column compares the corresponding component field with the source selection. Historical overlays can carry additional provenance.
+
+## Team projects access checks
+
+Open a saved project and choose **Team projects → Manage access**. Check the
+business name and full reference before changing permissions. When a business
+switch fails, the previous worker and project actions disappear. Use
+**Refresh team projects** to load current permissions. If a change succeeded
+before a refresh failed, check the new list before trying again.
+
+On December 13, 2026 we tested this dialog separately in all 15 packages.
+The same simulated roles and saved project were used in Accounting, Asset
+Register, Childcare, CRM, Expenses, Fleet, Help Desk, Inventory, Invoicing,
+Legal Case Management, Point of Sale, Records, Surveys, Time Tracking and
+Workspace Wiki. The original controls could reuse a worker after an
+interrupted switch. The corrected controls rejected stale actions, kept
+the removal confirmation tied to one business and refreshed without
+repeating a grant. The selected business reference and touch controls
+fit the narrow layout.
+
+All 75 dialog rehearsals passed in Chromium 141. Intel UHD 620 was tested
+at 390 and 1366 CSS pixels and SwiftShader at 390, 820 and 1366. Touch was
+emulated. The test used the packaged module with simulated membership and
+authorization responses. The primary editors, real sharing, physical phones,
+screen readers and worker lookup still need separate checks. Run
+`node --test tests/team-projects.test.mjs` for the shared controls.
 
 ## Launchers by menu category
 
