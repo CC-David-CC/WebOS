@@ -19,7 +19,7 @@
     "apps/town-clerk": {
       "url": "https://github.com/CC-David-CC/Town-Clerk.git",
       "objectFormat": "sha256",
-      "commit": "ba374d91577f48e14d239d3a3d5e53f0e1ef6c60201f74a4ba1b27433e932e6a"
+      "commit": "a43939070b2d71c8b7698c9d84cfe6558f3dc3e81caeaa4fb00a9901e33aa438"
     },
     "assets/glbs": {
       "url": "https://github.com/CC-David-CC/glbs.git",
@@ -39,7 +39,7 @@
     "apps/public-safety-portal": {
       "url": "https://github.com/CC-David-CC/Public-Safety-Portal.git",
       "objectFormat": "sha256",
-      "commit": "236047c5ef6f23c5cdf9197a11ee76f2ba637ec61e8ab416edd78d6f96df0d4d"
+      "commit": "8a028c793e2b5dcea7f8d0480c5ab99b13dcc72f8d2e5144816c8cc40f38ea22"
     },
     "apps/vehicle-registry": {
       "url": "https://github.com/CC-David-CC/Vehicle-Registry.git",
