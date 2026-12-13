@@ -6,7 +6,7 @@
 
 Linux X11 (ARM64) is the active graphical Linux launcher under Programming. The slower [Linux X11](https://github.com/CC-David-CC/linux-x11) launcher is deprecated and disabled on ksu.codes. Both Terminal launchers remain available.
 
-The [application assembly](https://github.com/CC-David-CC/WebOS/tree/804ebc5e18d4e4aee5ce3a3945d3c4a5e1ba2eae) selects 231 components across 188 app repositories, nine platform components and 34 other sources. Git submodules select 221 revisions and the source lock selects ten. A launcher can depend on several components.
+The [application assembly](https://github.com/CC-David-CC/WebOS/tree/829db395f813154d4e9cb0dc7ac722a4204206ba) selects 231 components across 188 app repositories, nine platform components and 34 other sources. Git submodules select 221 revisions and the source lock selects ten. A launcher can depend on several components.
 
 [Release manifest](https://ksu.codes/viewer-release.json) · [Build](https://ksu.codes/viewer-build.json) · [Desktop profile](https://ksu.codes/viewer-profile.json) · [Bundle registry](https://ksu.codes/assets/desktop/apps.json) · [Machine-readable menu snapshot](launchers.json)
 
@@ -253,13 +253,13 @@ The tables below record visibility in two sessions. A guest may see a launcher a
 | DRAKON Bash | `drakon-bash` | Shown | [apps/drakon-bash](https://github.com/CC-David-CC/drakon-bash/tree/cf02726c613ede13b2924a4cb7614a6b1bad277d) | Matches |
 | DRAKON JavaScript | `drakon-javascript` | Shown | [apps/drakon-javascript](https://github.com/CC-David-CC/drakon-javascript/tree/556bdf98757ffb7fbf9af48b873a8fc142b41ff9) | Matches |
 | DRAKON Python | `drakon-python` | Shown | [apps/drakon-python](https://github.com/CC-David-CC/drakon-python/tree/77c1f11c40abeba9de071b2228387350e4f53660) | Matches |
-| Linux X11 (ARM64) | `linux-x11-arm64` | Shown | [apps/linux-x11-arm64](https://github.com/CC-David-CC/linux-x11-arm64/tree/2ea0a52b5fe5d16db9da07e92df9107c05e134a7) | Matches |
+| Linux X11 (ARM64) | `linux-x11-arm64` | Shown | [apps/linux-x11-arm64](https://github.com/CC-David-CC/linux-x11-arm64/tree/53b60faaa5e11310570d995f6fed3298c5468720) | Matches |
 | MathCraft | `mathcraft` | Shown | [apps/mathcraft](https://github.com/CC-David-CC/mathcraft/tree/35851381ac2f90f812759dc3cb9ac4621aaad5e9) | Matches |
 | MathCraft2 | `mathcraft2` | Shown | [apps/mathcraft2](https://github.com/CC-David-CC/MathCraft-upstream/tree/06ce75d2c9712169cb2a801becb2945eb135b45c) | Matches |
 | Python Notebook (JupyterLite + Pyodide) | `notebook` | Shown | [apps/notebook](https://github.com/CC-David-CC/notebook/tree/ea0c9700bfdddbaab0ddfd538fc5f9037dbd5616) | Matches |
 | RISC-V Machine Lab | `riscv-rust` | Shown | [apps/riscv-rust](https://github.com/CC-David-CC/riscv-rust/tree/7d23dfa90b56f03aa43a479793e9cb83d2707919) | Matches |
-| Terminal | `terminal` | Shown | [apps/terminal](https://github.com/CC-David-CC/terminal/tree/4273361c3707a084b3690a38ceddfdc79731f406) | Matches |
-| Terminal (ARM64) | `terminal-arm64` | Shown | [apps/terminal-arm64](https://github.com/CC-David-CC/terminal-arm64/tree/805b2804cd12e0a25643cb5c4327a8361d9473c9) | Matches |
+| Terminal | `terminal` | Shown | [apps/terminal](https://github.com/CC-David-CC/terminal/tree/4a0be4e4ace4d8196007d36a15014b5ac46e80ad) | Matches |
+| Terminal (ARM64) | `terminal-arm64` | Shown | [apps/terminal-arm64](https://github.com/CC-David-CC/terminal-arm64/tree/0d8250362108464bd3331f31695302001dfc4a89) | Matches |
 
 ### Public Safety (5)
 
@@ -311,6 +311,9 @@ The thirteen earlier differences were reconciled in the [readiness release](http
 | Weather Maps | Choose Saved places, show a hidden city and choose Set as Home. | Weather opens at that city on the next launch. External layers can fail independently. |
 | Account Management | Open My account and check which sections the account can use. | An interrupted profile load can be retried. My account returns without changing the active business. Use personal account clears the selection. Filter My businesses by name or reference. Duplicate names show distinct references. Isolated accounts exercised role revocation. Sponsorship and API key checks used simulated data. |
 | AI Chat | Open Chat and wait for the composer. Retry a failed opening page. | An isolated browser rehearsal on Intel UHD 620 and SwiftShader used simulated chat and file services. Live inference and charging remain unverified. |
+| Terminal | Wait for Shell ready. Try `echo hello`. Retry Linux restores startup after a missing or invalid guest image. | Guest and signed-in browser tests verified input guards, typo correction, cancellation and a note reopened from Files. Intel UHD 620 and SwiftShader passed. |
+| Terminal (ARM64) | Use Linux files for storage help. Try a command and save a note under `/workspace`. | Both account modes passed first-command, scrollback, download and reopen tests on Intel UHD 620 and SwiftShader. |
+| Linux X11 (ARM64) | Choose xterm, then Keyboard to type on touch. Choose Actual size to pan and Fit screen to restore the desktop view. | Intel UHD 620 and SwiftShader both ran xterm and xclock. Reopened notes matched Files. The emulated touch check used the on-screen keys. |
 | RustIRC | Try a nickname and join a simulated room. Edit the proposed destination, then choose Stay or press Escape to cancel. | The local simulator kept drafts separate by room and nickname within one window. No external messages were sent. Intel UHD 620 and SwiftShader passed these guest and signed-in checks. |
 | Ledger | Look up an organization by name or reference, review a payment and cancel. | Treasury and personal tests used isolated wallets. Organization tests used simulated roles. Confirmations remain interactive. |
 | Desktop | Start as a guest and choose Apps. Open Weather Maps from Weather & Maps when needed. | On phones, tablets and desktop, the menu is available without dismissing a window. Closing an editor opened from Files on a phone returns to that folder. Saved account layouts remain available. A guest leaving files in a tab can open Files to rescue copies before ending the session. Signing in checks duplicate names first. Keep the same guest tab open after an interruption. Sign in to the same account to recheck earlier copies. Project links can still refer to the old names. |
