@@ -20,7 +20,7 @@ Under **Management → Records & Reporting**, open [MetricCraft](https://github.
 
 Both editors open directly. Choose **Help** for instructions. After a failed save, keep the window open, check Files and retry. Use **Keep editing** if you close a window by accident. Guest files are temporary.
 
-The [Desktop integration](https://github.com/CC-David-CC/desktop/tree/86fba8c50fe5bb679c75506f775b774bfb83bf3f/active-system/webos-app-bridges) and both rebuilt browser editors passed the small sample workflows in Chromium 141 on Intel UHD Graphics 620 and SwiftShader. The recovery checks used simulated storage and touch emulation. Physical keyboards on phones, large files and transfers between accounts still need review.
+The [Desktop integration](https://github.com/CC-David-CC/desktop/tree/cbbcc36fe92f4808bd6c2a48408103d617cebe6c/active-system/webos-app-bridges) and both rebuilt browser editors passed the small sample workflows in Chromium 141 on Intel UHD Graphics 620 and SwiftShader. The recovery checks used simulated storage and touch emulation. Physical keyboards on phones, large files and transfers between accounts still need review.
 
 ## Record an issue during an assigned visit
 
