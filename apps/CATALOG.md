@@ -12,6 +12,12 @@ The [application assembly](https://github.com/CC-David-CC/WebOS/tree/ef8ee768b65
 
 The tables below record visibility in two sessions. A guest may see a launcher and still need to sign in or obtain a role to use a feature. Visibility alone does not establish workflow or broadcast readiness. Each source link opens the revision selected by the application assembly. The manifest column compares the corresponding component field with the source selection. Historical overlays can carry additional provenance.
 
+## Expenses manual entry
+
+Choose **Manual entry**, check the currency and enter the merchant and amount. Correct any highlighted value before adding the expense. Use **Save** in the app toolbar to keep the whole project. **Open** lets you check the saved revision. The [Expenses review](https://github.com/CC-David-CC/expenses/tree/1faf249e3fcdeba91c60244d46dcb1d0a5770191) covers the distinction between adding an entry and saving a book.
+
+The editor now rejects malformed manual amounts and tax, including pasted currency labels that disagree with the selected currency. Isolated Chromium checks passed on Intel UHD Graphics 620 and SwiftShader at phone and desktop sizes. A stale host save message, draft dismissal and small touch targets remain open. Imported statement parsing and reimbursement behavior are unchanged.
+
 ## Opening a saved project
 
 Choose **Open** in the app toolbar, then type part of a title or visible reference in **Filter loaded projects**. Check the revision and size when names repeat. If two short references match, the picker shows both full references. **Load more** keeps your filter and searches the next page too.
@@ -22,7 +28,7 @@ The desktop and phone use different text sizes. The picker keeps at least 14 px 
 
 This change applies to 21 signed-in project pickers. The [regression tests](../tests/project-picker.test.mjs) cover duplicate names, paging, retries, cancellation, pending reads, unsaved work and session expiry. Run them with `node --test tests/project-picker.test.mjs` from the repository root.
 
-In isolated Chromium sessions, Fleet, Legal Case Management and Expenses opened the selected project with Intel UHD Graphics 620 and SwiftShader at phone and desktop sizes. The other 18 packages have a build comparison only for this change. The Expenses trial also exposed incorrect handling of mistyped amounts and a save notice that can appear before the project is saved. Those issues remain open in this release. No payments or live account changes were part of these rehearsals.
+In isolated Chromium sessions, Fleet, Legal Case Management and Expenses opened the selected project with Intel UHD Graphics 620 and SwiftShader at phone and desktop sizes. The other 18 packages have a build comparison only for this change. The Expenses trial also exposed incorrect handling of mistyped amounts and a save notice that can appear before the project is saved. The later manual entry update addresses both issues in the form. A separate host message can still show the previous save. No payments or live account changes were part of these rehearsals.
 
 ## Fleet search
 
@@ -312,7 +318,7 @@ screen readers and worker lookup still need separate checks. Run
 | Field Service | `field-service` | Hidden | [apps/field-service](https://github.com/CC-David-CC/field-service/tree/c322318b2ece57c6bb748adff7e86b2a547ff516) | Matches |
 | Finance & Sales → Accounting | `accounting` | Hidden | [apps/accounting](https://github.com/CC-David-CC/accounting/tree/dff3e981e7368bc5ed94839b6dee83d5f02924fa) | Matches |
 | Finance & Sales → Cap Table | `cap-table` | Hidden | [apps/cap-table](https://github.com/CC-David-CC/cap-table/tree/11c3dc20b78241449a69e0b2499282141793876d) | Matches |
-| Finance & Sales → Expenses | `expenses` | Hidden | [apps/expenses](https://github.com/CC-David-CC/expenses/tree/6b0e1222a6836b3185f9edb6fc4685f72a7b2a18) | Matches |
+| Finance & Sales → Expenses | `expenses` | Hidden | [apps/expenses](https://github.com/CC-David-CC/expenses/tree/1faf249e3fcdeba91c60244d46dcb1d0a5770191) | Matches |
 | Finance & Sales → Invoicing | `invoicing` | Hidden | [apps/invoicing](https://github.com/CC-David-CC/invoicing/tree/aa99571c9881f4982003e86411106972d0c957e6) | Matches |
 | Finance & Sales → Point of Sale | `point-of-sale` | Hidden | [apps/point-of-sale](https://github.com/CC-David-CC/point-of-sale/tree/4d0397968f5c3662ba93afa91f426688513d1cbe) | Matches |
 | People & Projects → Hiring | `hiring` | Hidden | [apps/hiring](https://github.com/CC-David-CC/hiring/tree/12c162c9d0bc37d91e8e75494b26103fd229b060) | Matches |
