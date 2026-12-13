@@ -56,11 +56,22 @@
 // JSON projects use the same Files acknowledgement protocol as binary editors.
 // Each app prepares and validates its own model before replacing the open one.
 window.mountJsonProject = function ({app, version, prepare}) {
-  // These editors commit a modal form to their model only on native submit.
+  // The selected editors commit these forms to their models only on native submit.
   // Keep the comparison in this window. Never serialize form fields as a project.
   function watchForms(doc) {
-    if (!['accounting','invoicing','contracts','point-of-sale','cap-table'].includes(app)) return;
-    const panel = app === 'accounting' ? '.drawer[role="dialog"]' : '.modal-panel[role="dialog"]';
+    // Identify specific forms by stable controls. The same layout classes
+    // also appear on search pages and in unrelated native workflows.
+    let panel;
+    switch (app) {
+      case 'field-service': panel = 'form.doc-form:has(.client-name-grid)'; break;
+      case 'property-management': panel = 'form.rn-form:has(input[name="parcelReference"])'; break;
+      case 'childcare': panel = 'dialog.dialog[open]:has(.color-pick[role="radiogroup"])'; break;
+      case 'hiring': panel = '.modal[role="dialog"]:has(#job-title)'; break;
+      case 'accounting': panel = '.drawer[role="dialog"]'; break;
+      case 'invoicing': case 'contracts': case 'point-of-sale': case 'cap-table':
+        panel = '.modal-panel[role="dialog"]'; break;
+      default: return;
+    }
     const fields = 'input,select,textarea,button[aria-pressed],button[aria-checked]';
     const original = new WeakMap(), touched = new WeakSet();
     function value(field) {

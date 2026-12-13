@@ -228,7 +228,7 @@ function formHarness(app = 'point-of-sale') {
   }
   const window={name:'{"owner":"test","document":"1"}',parent:{},indexedDB:{cmp(){}},localStorage:new Storage(),sessionStorage:new Storage()};
   vm.runInNewContext(setup,{window,document,MutationObserver,crypto,TextEncoder,TextDecoder,Blob,atob,btoa});
-  if (app==='point-of-sale') window.mountJsonProject({app,version:1,prepare:async()=>model});
+  if (app==='point-of-sale' || Object.hasOwn(personalForms, app)) window.mountJsonProject({app,version:1,prepare:async()=>model});
   else window.mountFramedJsonProject({app,version:1,url:'native.html'});
   return {p:window.webosProject,commit:()=>commit(),setReply:fn=>{reply=fn;},calls:()=>calls,
     doc:()=>frames.at(-1)?.contentDocument??document};
@@ -324,4 +324,81 @@ test('an edit during snapshot or after sending is protected, and a replaced fram
   assert.equal(old.observer,null);
   old.show().field().emit();
   assert.equal(p.project_dirty(),false);
+});
+
+const personalForms = {
+  'field-service':'form.doc-form:has(.client-name-grid)',
+  'property-management':'form.rn-form:has(input[name="parcelReference"])',
+  childcare:'dialog.dialog[open]:has(.color-pick[role="radiogroup"])',
+  hiring:'.modal[role="dialog"]:has(#job-title)',
+};
+
+for (const [app, panel] of Object.entries(personalForms)) {
+  test(app + ' protects the active form and ignores a search, Cancel or reverted value', async () => {
+    const {p,doc,calls,commit}=formHarness(app);
+    await p.startSession({});
+    const initial=await p.project_snapshot();
+    const filter=doc().show('.filters').field();
+    filter.value='search outside a form'; filter.emit();
+    const form=doc().show(panel);
+    const search=form.field('', 'search');
+    search.value='search inside the form'; search.emit();
+    const field=form.field('original');
+    field.emit('focusin');
+    assert.equal(p.project_dirty(),false);
+    field.value='unsubmitted'; field.emit();
+    assert.equal(p.project_dirty(),true);
+    await assert.rejects(p.project_snapshot(),/Finish or cancel the open form/);
+    assert.equal(calls(),1);
+    const confirmation=doc().show('.confirmation');
+    assert.equal(p.project_dirty(),true);
+    confirmation.close();
+    field.value='original'; field.emit();
+    assert.equal(p.project_dirty(),false);
+    assert.deepEqual(await p.project_snapshot(),initial);
+    const choice=form.field('true','toggle');
+    choice.value='false'; choice.emit('click');
+    assert.equal(p.project_dirty(),true);
+    choice.value='true'; choice.emit('click');
+    assert.equal(p.project_dirty(),false);
+    field.value='unfinished'; field.emit('change');
+    form.close();
+    assert.equal(p.project_dirty(),false);
+    commit();
+    const applied=await p.project_snapshot();
+    const other=doc().show(panel), second=other.field();
+    second.value='pending'; second.emit();
+    await assert.rejects(p.project_snapshot(),/Finish or cancel/);
+    other.close();
+    assert.equal(p.project_dirty(),true);
+    assert.deepEqual(await p.project_snapshot(),applied);
+    assert.equal(p.project_saved(applied.revision),true);
+  });
+  test(app + ' refuses a concurrent draft and never clears a later edit on acknowledgment', async () => {
+    const {p,doc,commit,setReply}=formHarness(app);
+    await p.startSession({});
+    commit();
+    const first=await p.project_snapshot(), form=doc().show(panel), field=form.field('');
+    let finish;
+    setReply(()=>new Promise(accept=>{finish=accept;}));
+    const preparing=p.project_snapshot();
+    field.value='new draft'; field.emit();
+    finish({items:1});
+    await assert.rejects(preparing,/Finish or cancel/);
+    assert.equal(p.project_saved(first.revision),false);
+    assert.equal(p.project_dirty(),true);
+    field.value=''; field.emit();
+    assert.equal(p.project_dirty(),false);
+    commit();
+    form.close();
+    assert.equal(p.project_saved(first.revision),false);
+    assert.equal(p.project_dirty(),true);
+  });
+}
+
+test('Workspace Wiki uses its native pending edit checks without the shared form watcher', async () => {
+  const {p,doc}=formHarness('workspace-wiki');
+  await p.startSession({});
+  assert.equal(doc().listeners.size,0);
+  assert.equal(doc().observer,null);
 });

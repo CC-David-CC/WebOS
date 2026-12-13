@@ -12,6 +12,21 @@ The [base application assembly](https://github.com/CC-David-CC/WebOS/tree/ef8ee7
 
 The tables below record visibility in two sessions. A guest may see a launcher and still need to sign in or obtain a role to use a feature. Visibility alone does not establish workflow or broadcast readiness. The launcher table links to the selected app revisions including later overlays. The historical reconciliation tables record the base assembly. The manifest column compares the corresponding component field with the source selection. Historical overlays can carry additional provenance.
 
+## Save a room, client, job or property
+
+Finish the open form before saving the whole project. If the desktop warns you about an unfinished entry, choose **Cancel** to return to your work. Apply the entry in the app, then use **Save** in the top project toolbar. After an unsuccessful save, keep the project open and retry. A page refresh can still lose fields that have not been applied.
+
+| App | First task | Check after saving and reopening |
+|---|---|---|
+| [Childcare](https://github.com/CC-David-CC/childcare/blob/b591ee34e363a43ded8159de4ddf47803e4d7a76/WEBOS.md) | Create a room and change its age range in Room settings. | Verify the ages on the room card and open Today. |
+| [Field Service](https://github.com/CC-David-CC/field-service/blob/dd17df432bbb0aab6ca5ea2ca6a1e1ff42a2539e/WEBOS.md) | Add a company as a client, then edit its internal notes. | Find the company by part of its name and read the revised notes. |
+| [Hiring](https://github.com/CC-David-CC/hiring/blob/63fcf751c16191a63b04059a573f876528d387f3/WEBOS.md) | Start a draft job and change its location. | Filter Reports by the draft job and return to Pipeline. |
+| [Property Management](https://github.com/CC-David-CC/property-management/blob/1a4903916b46f1993c3c6d584d383994093e4947/WEBOS.md) | Create a property and update the description. | Search by part of the street name and check your change. |
+
+The form’s own Cancel button can discard work immediately in Childcare and Hiring. A warning about an unfinished form can stay visible after you cancel. No form fields are backed up until you apply the entry and save the project.
+
+The four guides cover Chromium 141 with simulated storage on Intel UHD Graphics 620 at widths of 390 and 1366 CSS pixels and on SwiftShader at 390, 820 and 1366. A fifth check verified Workspace Wiki editing and reopening with its existing code. Touch was emulated. Live edits, screen readers and physical devices still need testing. Only the WebOS storage helper changed in the four packages.
+
 ## Keep a form edit when switching projects
 
 If a form is still open when you close an editor, choose **Cancel** in the WebOS warning to return to the form. Apply your change in the app, then choose **Save** in the top row to save the project. Cancelling just the current form keeps earlier applied changes. The warning cannot recover a draft after a crash.
