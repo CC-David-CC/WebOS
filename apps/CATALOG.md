@@ -6,7 +6,7 @@
 
 Linux X11 (ARM64) is the active graphical Linux launcher under Programming. The slower [Linux X11](https://github.com/CC-David-CC/linux-x11) launcher is deprecated and disabled on ksu.codes. Both Terminal launchers remain available.
 
-The [application assembly](https://github.com/CC-David-CC/WebOS/tree/7bb3f8f24a0a9e655c0234283bdd9400cdbe98a6) selects 231 components across 188 app repositories, nine platform components and 34 other sources. Git submodules select 221 revisions and the source lock selects ten. A launcher can depend on several components.
+The [application assembly](https://github.com/CC-David-CC/WebOS/tree/0070f7b17c1459bf37b61ca02c7187f107bccecd) selects 231 components across 188 app repositories, nine platform components and 34 other sources. Git submodules select 221 revisions and the source lock selects ten. A launcher can depend on several components.
 
 [Release manifest](https://ksu.codes/viewer-release.json) · [Build](https://ksu.codes/viewer-build.json) · [Desktop profile](https://ksu.codes/viewer-profile.json) · [Bundle registry](https://ksu.codes/assets/desktop/apps.json) · [Machine-readable menu snapshot](launchers.json)
 
@@ -204,7 +204,7 @@ The tables below record visibility in two sessions. A guest may see a launcher a
 | Finance & Sales → Expenses | `expenses` | Hidden | [apps/expenses](https://github.com/CC-David-CC/expenses/tree/6b0e1222a6836b3185f9edb6fc4685f72a7b2a18) | Matches |
 | Finance & Sales → Invoicing | `invoicing` | Hidden | [apps/invoicing](https://github.com/CC-David-CC/invoicing/tree/aa99571c9881f4982003e86411106972d0c957e6) | Matches |
 | Finance & Sales → Point of Sale | `point-of-sale` | Hidden | [apps/point-of-sale](https://github.com/CC-David-CC/point-of-sale/tree/4d0397968f5c3662ba93afa91f426688513d1cbe) | Matches |
-| People & Projects → Hiring | `hiring` | Hidden | [apps/hiring](https://github.com/CC-David-CC/hiring/tree/f4c0871b41882fd1ccf1d464f340c7d09cbaf061) | Matches |
+| People & Projects → Hiring | `hiring` | Hidden | [apps/hiring](https://github.com/CC-David-CC/hiring/tree/12c162c9d0bc37d91e8e75494b26103fd229b060) | Matches |
 | People & Projects → ProjectCraft | `projectcraft` | Shown | [apps/projectcraft](https://github.com/CC-David-CC/projectcraft/tree/d2f29aed7d378988f88fcbce4d6a897b610a44cf) | Matches |
 | People & Projects → Shifts | `shifts` | Hidden | [apps/shifts](https://github.com/CC-David-CC/shifts/tree/2770a21b8f05ab07cb5b46faf0660ef53be01087) | Matches |
 | People & Projects → Time Tracking | `time-tracking` | Hidden | [apps/time-tracking](https://github.com/CC-David-CC/time-tracking/tree/bb560c7e4ac0a80c1a18bd03010ec690cd775934) | Matches |
@@ -275,7 +275,7 @@ The tables below record visibility in two sessions. A guest may see a launcher a
 
 | Menu item | Launcher ID | Guest menu | App source | Manifest component |
 | --- | --- | --- | --- | --- |
-| Account Management | `account-management` | Hidden | [apps/account-management](https://github.com/CC-David-CC/account-management/tree/8eaa2eaf88d7beb8d8ffc16b18c8f1ebec4e97ac) | Matches |
+| Account Management | `account-management` | Hidden | [apps/account-management](https://github.com/CC-David-CC/account-management/tree/735b5a8668cdfe931f7635b4d8ab27e235c62b04) | Matches |
 | Calculator | `calculator` | Shown | [apps/calculator](https://github.com/CC-David-CC/calculator/tree/4d52d280d2ad3692b9512a2ac9f25194abeb07b2) | Matches |
 | Files | `files` | Shown | [apps/files](https://github.com/CC-David-CC/files/tree/8d808615652a88d4d4ab69af34b597478f5e1f00) | Matches |
 | GPU Monitor | `gpu-monitor` | Shown | [apps/gpu-monitor](https://github.com/CC-David-CC/gpu-monitor/tree/7a3fabfeeec515a41a28cc2c1614672c11e662c7) | Matches |
@@ -309,6 +309,8 @@ The thirteen earlier differences were reconciled in the [readiness release](http
 | Fleet | Find an Inventory dispatch for an assigned driver and review the reference and destination. | The compact toolbar fits tablet windows. Rehearsals covered duplicate routes, lost access, failed delivery, retry and reopening. Stock, signing and delivery receipts were simulated. |
 | Weather | Open Manage places, add a city, choose Default and save. Visit another city. | A fresh login restored the default. The current city stays visible on narrow screens. Guest edits last until close. |
 | Weather Maps | Choose Saved places, show a hidden city and choose Set as Home. | Weather opens at that city on the next launch. External layers can fail independently. |
+| Accounting | Choose Company books, check the reference and review opening balances. | Intel UHD 620 and SwiftShader rehearsals rejected a late quote after amounts changed. Only the revised statement reached the simulated service after confirmation. Live financial operations remain untested. |
+| Hiring | Save a project, open Onboarding assignments and select a worker. | Intel UHD 620 and SwiftShader rehearsals covered duplicate names, cancellation, access changes and failed refreshes with simulated roles. Real assignments and full editor persistence remain untested. |
 | Account Management | Open My account and check which sections the account can use. | An interrupted profile load can be retried. My account returns without changing the active business. Use personal account clears the selection. Filter My businesses by name or reference. Duplicate names show distinct references. Isolated accounts exercised role revocation. Sponsorship and API key checks used simulated data. |
 | AI Chat | Open Chat and wait for the composer. Retry a failed opening page. | An isolated browser rehearsal on Intel UHD 620 and SwiftShader used simulated chat and file services. Live inference and charging remain unverified. |
 | Public Safety Portal | Choose a destination and attach one file. Keep the intake ID and private code for future updates. | Intel and software rehearsals covered attachment replacement, retry, cancellation, hidden receipt codes and clearing the old result. Reports and updates were simulated. |
