@@ -12,6 +12,19 @@ The [application assembly](https://github.com/CC-David-CC/WebOS/tree/ef8ee768b65
 
 The tables below record visibility in two sessions. A guest may see a launcher and still need to sign in or obtain a role to use a feature. Visibility alone does not establish workflow or broadcast readiness. Each source link opens the revision selected by the application assembly. The manifest column compares the corresponding component field with the source selection. Historical overlays can carry additional provenance.
 
+## Fleet search
+
+In **Management → Assets & Inventory → Fleet**, use **Search** or
+**Ctrl+K**. Search for **Vehicles**, then press **Enter** or select the
+result to open the vehicle list. A partial name also finds matching
+records in the active depot. **Escape** leaves the current page in place.
+
+The earlier editor reused the first depot’s search index after a switch.
+Search now uses the active store, including after a different project
+opens. The [Fleet regression tests](https://github.com/CC-David-CC/fleet/blob/45b637ec519b72f11d9df045e500d18ff15e7d3b/tests/search-jumps.test.js)
+cover switching stores, driver permissions, empty results and keyboard
+selection. The WebOS inventory and transport controls are unchanged.
+
 ## Legal and Fleet agency desks
 
 Enrolled users can open **Management → Client Services → Legal Case
@@ -277,7 +290,7 @@ screen readers and worker lookup still need separate checks. Run
 | Menu item | Launcher ID | Guest menu | App source | Manifest component |
 | --- | --- | --- | --- | --- |
 | Assets & Inventory → Asset Register | `asset-register` | Hidden | [apps/asset-register](https://github.com/CC-David-CC/asset-register/tree/4def0687e4096285a1673081cb1e8f76ec89fbc0) | Matches |
-| Assets & Inventory → Fleet | `fleet` | Hidden | [apps/fleet](https://github.com/CC-David-CC/fleet/tree/6a271e260b91477f9d8c0c359a272314167d4aa4) | Matches |
+| Assets & Inventory → Fleet | `fleet` | Hidden | [apps/fleet](https://github.com/CC-David-CC/fleet/tree/45b637ec519b72f11d9df045e500d18ff15e7d3b) | Matches |
 | Assets & Inventory → Inventory | `inventory` | Hidden | [apps/inventory](https://github.com/CC-David-CC/inventory/tree/f23bb3f2f34915424344689ea5e0c46e1d498b5d) | Matches |
 | Client Services → Childcare | `childcare` | Hidden | [apps/childcare](https://github.com/CC-David-CC/childcare/tree/d1ce3a7962b090473e94091ff43c3de671b67883) | Matches |
 | Client Services → Contracts | `contracts` | Hidden | [apps/contracts](https://github.com/CC-David-CC/contracts/tree/24abd1951613096395a01a82d14596b67944ba95) | Matches |
