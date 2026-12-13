@@ -78,6 +78,144 @@ export function createAppProjectStore({resource, name, maxBytes}) {
   };
 }
 
+// Fleet, Inventory and Records already own their compact layouts. Enable this
+// disclosure only on reviewed, signed-in project hosts.
+const compactProjectApps = new Set([
+  'accounting', 'asset-register', 'cap-table', 'childcare', 'contracts', 'crm',
+  'expenses', 'field-service', 'help-desk', 'hiring', 'invoicing',
+  'legal-case-management', 'point-of-sale', 'property-management', 'shifts',
+  'surveys', 'time-tracking', 'workspace-wiki',
+]);
+
+function installProjectTools(element, tools, view, primary, signal) {
+  if (typeof ResizeObserver !== 'function' || typeof matchMedia !== 'function') return;
+  const [, open, save] = primary;
+  const firstExtra = open.nextElementSibling, afterSave = save.nextElementSibling;
+  const more = create('button', {type:'button', textContent:'More'});
+  more.setAttribute('aria-label', 'More project tools');
+  more.title = 'Import, Save as, Download and other project tools';
+  more.setAttribute('aria-expanded', 'false');
+  const style = create('style', {textContent:`
+    .binary-studio-tools[data-project-tools] {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 4px;
+      padding: 4px;
+      box-sizing: border-box;
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      max-height: var(--project-tools-limit);
+      scroll-padding-block-start: 52px;
+      font-size: max(14px, 1em);
+    }
+    .binary-studio-tools[data-project-tools="closed"] > :not([data-project-primary]) { display: none; }
+    .binary-studio-tools[data-project-tools] > :is(button, a) {
+      box-sizing: border-box;
+      min-width: 0;
+      min-height: 44px;
+      padding: 4px;
+      font: inherit;
+      color: #edf0f4;
+      background: #41434a;
+      border: 1px solid #797e88;
+      border-radius: 4px;
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
+    .binary-studio-tools[data-project-tools] > :disabled { color: #bdc1c9; background: #2b2f35; }
+    .binary-studio-tools[data-project-tools] > [data-project-primary] { position: sticky; top: 0; z-index: 1; }
+    .binary-studio-tools[data-project-tools] > :not([data-project-primary]) { grid-column: span 2; }
+    .binary-studio-tools[data-project-tools] > [data-project-primary][aria-expanded]::after {
+      content: "";
+      display: inline-block;
+      margin-inline-start: 5px;
+      border-inline: 4px solid transparent;
+      border-top: 5px solid currentColor;
+      vertical-align: middle;
+    }
+    .binary-studio-tools[data-project-tools="open"] > [data-project-primary][aria-expanded]::after {
+      transform: rotate(180deg);
+    }
+    .binary-studio-tools[data-project-tools] > :focus-visible { outline: 2px solid #ffda80; outline-offset: -4px; }
+  `});
+  const coarse = matchMedia('(pointer:coarse)');
+  let compact = false, expanded = false, width, height;
+  function expand(value) {
+    expanded = value;
+    more.setAttribute('aria-expanded', String(value));
+    tools.setAttribute('data-project-tools', value ? 'open' : 'closed');
+    tools.scrollTop = 0;
+  }
+  more.addEventListener('click', () => {
+    more.focus();
+    expand(!expanded);
+  }, {signal});
+  tools.addEventListener('keydown', event => {
+    if (!compact || !expanded || event.key !== 'Escape' || event.defaultPrevented || event.isComposing) return;
+    event.preventDefault();
+    event.stopPropagation();
+    more.focus();
+    expand(false);
+  }, {signal});
+  // A dialog may need to return focus to its launcher. Leave the tools open
+  // through secondary actions and collapse when the user enters the editor.
+  view.addEventListener('focus', () => {
+    if (compact && expanded) expand(false);
+  }, {signal});
+
+  function layout() {
+    if (signal.aborted || !width) return;
+    const narrow = width <= 720 || (coarse.matches && width < 1024);
+    if (narrow) tools.style.setProperty('--project-tools-limit', Math.max(104, Math.min(352, height/2)) + 'px');
+    const active = document.activeElement;
+    if (narrow === compact) {
+      if (expanded && tools.contains(active)) active.scrollIntoView({block:'nearest'});
+      return;
+    }
+    compact = narrow;
+    if (compact) {
+      const keepOpen = (tools.contains(active) && !primary.includes(active)) || !!element.querySelector('dialog[open]');
+      for (const button of [...primary, more]) button.setAttribute('data-project-primary', '');
+      element.append(style);
+      tools.insertBefore(save, firstExtra);
+      tools.insertBefore(more, firstExtra);
+      expand(keepOpen);
+    } else {
+      if (active === more && save.disabled) {
+        tools.setAttribute('tabindex', '-1');
+        tools.focus();
+        tools.removeAttribute('tabindex');
+      }
+      tools.removeAttribute('data-project-tools');
+      tools.style.removeProperty('--project-tools-limit');
+      for (const button of primary) button.removeAttribute('data-project-primary');
+      more.remove();
+      tools.insertBefore(save, afterSave);
+      style.remove();
+      expanded = false;
+    }
+    if (tools.contains(active)) {
+      active.focus();
+      if (expanded) active.scrollIntoView({block:'nearest'});
+    } else if (!compact && active === more && !save.disabled) save.focus();
+  }
+  const observer = new ResizeObserver(([entry]) => {
+    ({width, height} = entry.contentRect);
+    layout();
+  });
+  observer.observe(element);
+  coarse.addEventListener('change', layout, {signal});
+  signal.addEventListener('abort', () => observer.disconnect(), {once:true});
+
+  // During file operations the original buttons are disabled and can lose
+  // focus. Restore it on completion only if nothing else has taken it.
+  return button => {
+    if (document.activeElement !== document.body || !button.isConnected ||
+        !tools.contains(button) || button.disabled || button.hidden) return;
+    (compact && !expanded && !primary.includes(button) ? more : button).focus();
+  };
+}
+
 export function mountBinaryStudio(host, {name, extension, openExtensions, imports, projectImportLabel = 'Import', mime = 'application/octet-stream', openInNewWindow, multipleProjects = false, fileExport, sourceArchive, savedProjectCommand, projectStore, branchApp, managedRecord, showProjectReference = false, scopedStorage = false, browserSession = false, nativeURL = "./native/index.html?webos", saveExtensions = [extension]}) {
   const session = host.session();
   const owner = host.storage.workspaceOwner();
@@ -167,8 +305,10 @@ export function mountBinaryStudio(host, {name, extension, openExtensions, import
     bridge?.workspace_status?.(message);
   }
 
-  function invoke(action) {
+  let restoreProjectFocus;
+  function invoke(action, opener) {
     if (!initialized || pending || paused || signal.aborted) return;
+    const hadFocus = opener && restoreProjectFocus && document.activeElement === opener;
     pending = Promise.resolve().then(action);
     controls();
     pending.catch(error => {
@@ -180,9 +320,15 @@ export function mountBinaryStudio(host, {name, extension, openExtensions, import
       bridge?.cancel_file_request?.();
       pending = null;
       controls();
+      if (hadFocus) {
+        try { check(); } catch { return; }
+        restoreProjectFocus(opener);
+      }
     });
   }
 
+  const primary = [];
+  const saveCurrent = () => save(false, false);
   for (const [label, action] of [
     ...(appProjects ? [
       ['New', newProject],
@@ -193,13 +339,14 @@ export function mountBinaryStudio(host, {name, extension, openExtensions, import
       ['Open', open],
     ]),
     ...(imports ? [['Import', importFile]] : []),
-    ['Save', () => save(false, false)],
+    ['Save', saveCurrent],
     ['Save as', () => save(true, false)],
     ...(appProjects ? [['Download', downloadProject]] : []),
     ...(appProjects && showProjectReference ? [['Copy project reference', copyProjectReference]] : []),
   ]) {
     const button = create('button', {type:'button', textContent:label, disabled:true});
-    button.addEventListener('click', () => invoke(action), {signal});
+    if (action === newProject || action === openProject || action === saveCurrent) primary.push(button);
+    button.addEventListener('click', () => invoke(action, button), {signal});
     buttons.push(button);
     tools.append(button);
   }
@@ -208,6 +355,9 @@ export function mountBinaryStudio(host, {name, extension, openExtensions, import
   buttons.push(exportButton);
   tools.append(exportButton);
   if (sourceArchive) tools.append(create('a', {textContent:'Source',download:'',href:new URL(sourceArchive,import.meta.url).href}));
+  if (edits && compactProjectApps.has(host.w?.app)) {
+    restoreProjectFocus = installProjectTools(element, tools, view, primary, signal);
+  }
   controls();
 
   function workspacePath(value, allowed) {

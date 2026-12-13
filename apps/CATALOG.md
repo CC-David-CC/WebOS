@@ -12,6 +12,21 @@ The [base application assembly](https://github.com/CC-David-CC/WebOS/tree/ef8ee7
 
 The tables below record visibility in two sessions. A guest may see a launcher and still need to sign in or obtain a role to use a feature. Visibility alone does not establish workflow or broadcast readiness. The launcher table links to the selected app revisions including later overlays. The historical reconciliation tables record the base assembly. The manifest column compares the corresponding component field with the source selection. Historical overlays can carry additional provenance.
 
+## Finding project tools on a phone
+
+Use **New**, **Open** or **Save** in the top row. Choose **More** beside **Save** to import a project, open one from My files, save a copy or download it. Scroll inside the expanded tools to find app-specific actions. With focus in the toolbar, **Escape** folds the extra rows. Cancelling the project picker returns keyboard focus to **Open** if you stayed in the same editor and left focus in the picker.
+
+The compact row appears in narrow windows and on smaller touch displays. The desktop layout keeps its existing controls. These signed-in editors use the row.
+
+| Work | Editors |
+| --- | --- |
+| Finance and sales | Accounting, Cap Table, Expenses, Invoicing, Point of Sale |
+| Operations | Asset Register, Contracts, Field Service, Legal Case Management, Property Management |
+| People and schedules | Childcare, Hiring, Shifts, Time Tracking |
+| Customers and collaboration | CRM, Help Desk, Surveys, Workspace Wiki |
+
+In isolated Chromium 141 tests, all 18 editors opened and cancelled the empty project picker on Intel UHD Graphics 620 at 390 and 1366 CSS pixels and on SwiftShader at 390, 820 and 1366. The 390-pixel layout kept the first row 52 pixels tall with 44-pixel touch targets. These checks cover the project controls with simulated access. Each editor still needs its own review of data entry, saving and reopening. Physical touch devices and screen readers remain unverified.
+
 ## Finishing a ticket or cancelling an equipment edit
 
 Open [Help Desk](https://github.com/CC-David-CC/help-desk/blob/48d7d6bf52ea28a47f30a0404762dcec2f4984d1/WEBOS.md) after signing in with access. **New ticket** starts in Conversation. If the requester is missing, submitting opens Details and focuses the customer search. A missing subject or description returns you to Conversation. Submit before saving the desk. Unsubmitted notes can still live only in the current tab.
