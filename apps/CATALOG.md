@@ -6,11 +6,27 @@
 
 Linux X11 (ARM64) is the active graphical Linux launcher under Programming. The slower [Linux X11](https://github.com/CC-David-CC/linux-x11) launcher is deprecated and disabled on ksu.codes. Both Terminal launchers remain available.
 
-The [application assembly](https://github.com/CC-David-CC/WebOS/tree/9f55580bf080db2da49a5c06b218e268418cbeba) selects 231 components across 188 app repositories, nine platform components and 34 other sources. Git submodules select 221 revisions and the source lock selects ten. A launcher can depend on several components.
+The [application assembly](https://github.com/CC-David-CC/WebOS/tree/af6d9cc6ee0f3fd8249d12f20641a2bf177b9f0e) selects 231 components across 188 app repositories, nine platform components and 34 other sources. Git submodules select 221 revisions and the source lock selects ten. A launcher can depend on several components.
 
 [Release manifest](https://ksu.codes/viewer-release.json) · [Build](https://ksu.codes/viewer-build.json) · [Desktop profile](https://ksu.codes/viewer-profile.json) · [Bundle registry](https://ksu.codes/assets/desktop/apps.json) · [Machine-readable menu snapshot](launchers.json)
 
 The tables below record visibility in two sessions. A guest may see a launcher and still need to sign in or obtain a role to use a feature. Visibility alone does not establish workflow or broadcast readiness. Each source link opens the revision selected by the application assembly. The manifest column compares the corresponding component field with the source selection. Historical overlays can carry additional provenance.
+
+## Public Safety desk access
+
+In **Apps → Public Safety**, Police Dispatch, Police Records, Custody
+Management and Vehicle Registry now offer **Account options** and the
+**Public Safety Portal** to guests. Only an assigned account can open
+a named staff desk. **Retry** recovers from a failed lookup. **Check
+again** refreshes a successful lookup that returned no assignments.
+Police Records also protects unsaved notes when changing the search
+or refreshing a report.
+
+The four packages passed desktop access and recovery checks on Chromium
+141 with Intel UHD 620 and SwiftShader, including 390-pixel layouts.
+Each component README lists the exact coverage. Case search and changes
+between jurisdictions used fictional records and simulated services.
+Multi-user staff work, durable changes and agent commands remain open.
 
 ## Records import checks
 
@@ -310,11 +326,11 @@ screen readers and worker lookup still need separate checks. Run
 
 | Menu item | Launcher ID | Guest menu | App source | Manifest component |
 | --- | --- | --- | --- | --- |
-| Custody Management | `custody-management` | Shown | [apps/custody-management](https://github.com/CC-David-CC/Custody-Management/tree/53989f03d81d6cd79d27c089816874a458c62a3b0d8b41b311c99be9856c9de8) | Matches |
-| Police Dispatch | `police-dispatch` | Shown | [apps/police-dispatch](https://github.com/CC-David-CC/police-dispatch/tree/08630c915eafdb260e2aae67ac34af91ef00b88dcd4057453f7cfebe221e3558) | Matches |
-| Police Records | `police-records` | Shown | [apps/police-records](https://github.com/CC-David-CC/police-records/tree/932a42524c165caf94a661ebf017a44418a8b648ca1c3a46fb97335c5be4843a) | Matches |
+| Custody Management | `custody-management` | Shown | [apps/custody-management](https://github.com/CC-David-CC/Custody-Management/tree/43ec8d45c65bcdf2de6bf6306d31e2989726961b5c501c71b031c9916ca3e0ac) | Matches |
+| Police Dispatch | `police-dispatch` | Shown | [apps/police-dispatch](https://github.com/CC-David-CC/police-dispatch/tree/50b2f0b13350bdf9339ab334b388daab2bfecbc02857c43604a293398be3a667) | Matches |
+| Police Records | `police-records` | Shown | [apps/police-records](https://github.com/CC-David-CC/police-records/tree/d488048244fbd250acdbf17e5e8e2b631d6967308944974f37b02aa7ec796636) | Matches |
 | Public Safety Portal | `public-safety-portal` | Shown | [apps/public-safety-portal](https://github.com/CC-David-CC/Public-Safety-Portal/tree/8a028c793e2b5dcea7f8d0480c5ab99b13dcc72f8d2e5144816c8cc40f38ea22) | Matches |
-| Vehicle Registry | `vehicle-registry` | Shown | [apps/vehicle-registry](https://github.com/CC-David-CC/Vehicle-Registry/tree/4699651189028a3158d357864842d2e2eda7640323020d26bc731fa02cd30fc0) | Matches |
+| Vehicle Registry | `vehicle-registry` | Shown | [apps/vehicle-registry](https://github.com/CC-David-CC/Vehicle-Registry/tree/63511eeec403b52624a5838a403f66b806bbc23f1e78f172b28b2c55e799ac4a) | Matches |
 
 ### System Tools (9)
 
