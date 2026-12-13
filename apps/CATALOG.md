@@ -12,11 +12,19 @@ The [application assembly](https://github.com/CC-David-CC/WebOS/tree/ef8ee768b65
 
 The tables below record visibility in two sessions. A guest may see a launcher and still need to sign in or obtain a role to use a feature. Visibility alone does not establish workflow or broadcast readiness. Each source link opens the revision selected by the application assembly. The manifest column compares the corresponding component field with the source selection. Historical overlays can carry additional provenance.
 
+## Saving and recovering an edited project
+
+**Unsaved changes** appears below the editor after you apply a change to the project. Choose **Save** in the toolbar. The indicator clears when the saved revision includes all your changes. If you edit again, the earlier save confirmation disappears. Finish any open form first. The indicator tracks edits accepted by the project and cannot protect text you are still typing into a form.
+
+If a receipt is unavailable, replace or reattach it and try **Save** again. If someone else saved a newer revision, choose **Save as** to keep your edits separately. Use **Open** to check the two copies.
+
+In isolated Chromium tests on Intel UHD Graphics 620 and SwiftShader, Expenses recovered a missing attachment and reopened two conflicting edits independently. Fleet and Legal Case Management retained their project search, retry and cancellation behavior. These tests used a simulated project store. The other 18 signed editors share the host change and still need their own workflow checks.
+
 ## Expenses manual entry
 
 Choose **Manual entry**, check the currency and enter the merchant and amount. Correct any highlighted value before adding the expense. Use **Save** in the app toolbar to keep the whole project. **Open** lets you check the saved revision. The [Expenses review](https://github.com/CC-David-CC/expenses/tree/1faf249e3fcdeba91c60244d46dcb1d0a5770191) covers the distinction between adding an entry and saving a book.
 
-The editor now rejects malformed manual amounts and tax, including pasted currency labels that disagree with the selected currency. Isolated Chromium checks passed on Intel UHD Graphics 620 and SwiftShader at phone and desktop sizes. A stale host save message, draft dismissal and small touch targets remain open. Imported statement parsing and reimbursement behavior are unchanged.
+The editor now rejects malformed manual amounts and tax, including pasted currency labels that disagree with the selected currency. Isolated Chromium checks passed on Intel UHD Graphics 620 and SwiftShader at phone and desktop sizes. An unfinished form can still be dismissed by accident. Some controls are small, and the close button can extend past the right edge on phones. Imported statement parsing and reimbursement behavior are unchanged.
 
 ## Opening a saved project
 

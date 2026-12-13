@@ -104,7 +104,21 @@ export function mountBinaryStudio(host, {name, extension, openExtensions, import
   }
   const status = create('p', {className:'binary-studio-status', textContent:'Starting ' + name + '…'});
   status.setAttribute('role', 'status');
-  element.append(styles, tools, view, status);
+  const edits = appProjects && browserSession && !multipleProjects
+    ? create('strong', {className:'binary-studio-unsaved'}) : null;
+  if (edits) {
+    const feedback = create('div', {className:'binary-studio-feedback'});
+    feedback.setAttribute('style', 'box-sizing:border-box;min-height:1.8rem;font-size:max(14px, 1em);padding:.2rem .5rem;line-height:1.35;overflow-wrap:anywhere;background:#1e1f22;color:#edf0f4');
+    edits.setAttribute('role', 'status');
+    edits.setAttribute('aria-live', 'polite');
+    edits.setAttribute('aria-atomic', 'true');
+    edits.setAttribute('style', 'color:#ffda80;font-size:inherit;font-weight:700');
+    status.setAttribute('style', 'display:inline;margin:0;padding:0;font-size:inherit;line-height:inherit');
+    feedback.append(edits, ' ', status);
+    element.append(styles, tools, view, feedback);
+  } else {
+    element.append(styles, tools, view, status);
+  }
   const buttons = [];
   let bridge, context, binding, pending, unregister, poll, project;
   let pendingExport, createAttempt, importReview, closingOperation;
@@ -126,9 +140,29 @@ export function mountBinaryStudio(host, {name, extension, openExtensions, import
     const blocked = !initialized || Boolean(pending) || paused;
     for (const button of buttons) button.disabled = blocked;
     view.inert = blocked;
+    if (edits && initialized && !paused && !signal.aborted) {
+      try { check(); } catch { return; }
+      reflectEdits();
+    }
   }
 
-  function notify(message) {
+  // The last action and the current unsaved state are independent. Keep
+  // errors and recovery instructions intact and announce only transitions.
+  let hideSavedOnEdit = false;
+  function reflectEdits() {
+    if (!edits) return;
+    let label;
+    try { label = bridge.project_dirty() ? 'Unsaved changes' : ''; }
+    catch { label = 'Save status unavailable'; }
+    if (label && hideSavedOnEdit) {
+      status.textContent = '';
+      hideSavedOnEdit = false;
+    }
+    if (edits.textContent !== label) edits.textContent = label;
+  }
+
+  function notify(message, {saved = false} = {}) {
+    hideSavedOnEdit = saved;
     status.textContent = message;
     bridge?.workspace_status?.(message);
   }
@@ -645,7 +679,17 @@ export function mountBinaryStudio(host, {name, extension, openExtensions, import
   }
 
   async function snapshotProject(path) {
-    const snapshot = await bridge.project_snapshot(path);
+    let snapshot;
+    try {
+      snapshot = await bridge.project_snapshot(path);
+    } catch (error) {
+      // Snapshot reads can fail when an attached file moves after the user picks it.
+      if (edits && error?.status == null &&
+          (error?.name === 'NotFoundError' || error?.name === 'NotReadableError')) {
+        throw Error('A file is unavailable. Replace or reattach it, then save again.', {cause:error});
+      }
+      throw error;
+    }
     check();
     if (!ArrayBuffer.isView(snapshot.bytes) || typeof snapshot.revision !== 'string' ||
         snapshot.bytes.byteLength === 0) throw Error(name + ' could not prepare a project to save.');
@@ -694,7 +738,7 @@ export function mountBinaryStudio(host, {name, extension, openExtensions, import
     }
     setBinding(receipt);
     const clean = bridge.project_saved(snapshot.revision, title);
-    notify('Saved ' + title + (clean ? '' : ' · New edits are unsaved'));
+    notify('Saved ' + title + (clean ? '' : ' · New edits are unsaved'), {saved:clean});
   }
 
   async function save(saveAs, copy) {
@@ -732,7 +776,7 @@ export function mountBinaryStudio(host, {name, extension, openExtensions, import
     }
     bind(path, receipt.sha256, receipt.acceptedRevision);
     const clean = bridge.project_saved(snapshot.revision, fileName);
-    notify('Saved ' + fileName + (clean ? '' : ' · New edits are unsaved'));
+    notify('Saved ' + fileName + (clean ? '' : ' · New edits are unsaved'), {saved:clean});
   }
 
   if (savedProjectCommand && session.public.kind === 'registered') {
@@ -814,6 +858,7 @@ export function mountBinaryStudio(host, {name, extension, openExtensions, import
       try {
         check();
         currentProject();
+        reflectEdits();
         const request = bridge.take_file_request();
         if (request === 'open') invoke(appProjects ? openProject : open);
         if (request === 'import' && imports) invoke(importFile);
