@@ -12,6 +12,14 @@ The [base application assembly](https://github.com/CC-David-CC/WebOS/tree/ef8ee7
 
 The tables below record visibility in two sessions. A guest may see a launcher and still need to sign in or obtain a role to use a feature. Visibility alone does not establish workflow or broadcast readiness. The launcher table links to the selected app revisions including later overlays. The historical reconciliation tables record the base assembly. The manifest column compares the corresponding component field with the source selection. Historical overlays can carry additional provenance.
 
+## Check a generation request
+
+Open [GPU Text](https://github.com/CC-David-CC/gpu-text/blob/db1ceec79bbf1fff2b8137fb2523b8e31caa064e/README.md) in System Tools or [Image Studio](https://github.com/CC-David-CC/image-studio/blob/49e847d479edbfa793c79af04a6b6394b031f6bb/README.md) in Graphics. Both launchers are visible to guests and ask you to sign in before opening. In Image Studio you can preview a local image and download a PNG without requesting generation. Check the price before generating. If the server pauses requests, keep your prompt in the open window and choose **Recheck service** to refresh availability.
+
+If a reply is lost, use **Check last request** in the same account and browser tab. This reads the existing job through the [WebOS runtime](https://github.com/CC-David-CC/runtime/blob/9226c283a74fc5f3182cfcaf164640ff93d014c8/README.md). It cannot submit a new generation request. If no job is found, check Ledger before deciding whether to generate again.
+
+The interface passed synthetic Chromium 141 workflows on Intel UHD Graphics 620 at 390 and 1366 CSS pixels and on SwiftShader at 390, 820 and 1366. The tests used simulated replies. The browser’s graphics adapter controls local display. Generation also needs a worker and billing on the server. Real paid generation remains unverified.
+
 ## Save a room, client, job or property
 
 Finish the open form before saving the whole project. If the desktop warns you about an unfinished entry, choose **Cancel** to return to your work. Apply the entry in the app, then use **Save** in the top project toolbar. After an unsuccessful save, keep the project open and retry. A page refresh can still lose fields that have not been applied.
@@ -346,7 +354,7 @@ screen readers and worker lookup still need separate checks. Run
 | FireCraft | `firecraft` | Shown | [apps/firecraft](https://github.com/CC-David-CC/FireCraft/tree/99281000dc407f5372be56a28e9399e205cfa30e) | Matches |
 | FontCraft | `fontcraft` | Shown | [apps/fontcraft](https://github.com/CC-David-CC/FontCraft/tree/3f2d9b676205528762cce96d3dc2e5ffa11c498e) | Matches |
 | HumanMotionCraft | `humanmotioncraft` | Shown | [apps/humanmotioncraft](https://github.com/CC-David-CC/HumanMotionCraft/tree/734c0dd99bf0a23445cbbd6dd9315079a20b6f1a) | Matches |
-| Image Studio | `image-studio` | Shown | [apps/image-studio](https://github.com/CC-David-CC/image-studio/tree/5977e009b4d60dadc3d09283becde2e5e83bb548) | Matches |
+| Image Studio | `image-studio` | Shown | [apps/image-studio](https://github.com/CC-David-CC/image-studio/tree/49e847d479edbfa793c79af04a6b6394b031f6bb) | Matches |
 | LightCraft | `lightcraft` | Shown | [apps/lightcraft](https://github.com/CC-David-CC/lightcraft/tree/23f62fb2818bed48aab56d7c5a7941305c8cb96a) | Matches |
 | LightCraft Classic | `chromaforge` | Shown | [apps/chromaforge](https://github.com/CC-David-CC/chromaforge/tree/d342e64c79bed7f658bf27c70ec98e5b6497d586) | Matches |
 | OxyBrush | `oxybrush` | Shown | [apps/oxybrush](https://github.com/CC-David-CC/OxyBrush/tree/50e5061bcb9be92a742fd45a7c5b6e95bdae9583) | Matches |
@@ -464,7 +472,7 @@ screen readers and worker lookup still need separate checks. Run
 | Calculator | `calculator` | Shown | [apps/calculator](https://github.com/CC-David-CC/calculator/tree/4d52d280d2ad3692b9512a2ac9f25194abeb07b2) | Matches |
 | Files | `files` | Shown | [apps/files](https://github.com/CC-David-CC/files/tree/8d808615652a88d4d4ab69af34b597478f5e1f00) | Matches |
 | GPU Monitor | `gpu-monitor` | Shown | [apps/gpu-monitor](https://github.com/CC-David-CC/gpu-monitor/tree/7a3fabfeeec515a41a28cc2c1614672c11e662c7) | Matches |
-| GPU Text | `gpu-text` | Shown | [apps/gpu-text](https://github.com/CC-David-CC/gpu-text/tree/86cfe019336abf9ee8e6642f24244e5762544583) | Matches |
+| GPU Text | `gpu-text` | Shown | [apps/gpu-text](https://github.com/CC-David-CC/gpu-text/tree/db1ceec79bbf1fff2b8137fb2523b8e31caa064e) | Matches |
 | Ledger | `ledger` | Shown | [apps/ledger](https://github.com/CC-David-CC/ledger/tree/1a7bd18d04f7d175e4ef75aa6ae2c735b4fd91ac) | Matches |
 | Remote Desktop | `remote-desktop` | Hidden | [apps/remote-desktop](https://github.com/CC-David-CC/noVNC/tree/ec50837f462cc3fbbd0036a99ab768f61348ac4e) | Matches |
 | RustIRC | `rustirc` | Shown | [apps/rustirc](https://github.com/CC-David-CC/RustIRC/tree/3b96f4d072e0c45699f9a61caf54e20afa1fe723) | Matches |
