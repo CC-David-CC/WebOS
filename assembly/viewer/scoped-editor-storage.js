@@ -56,9 +56,79 @@
 // JSON projects use the same Files acknowledgement protocol as binary editors.
 // Each app prepares and validates its own model before replacing the open one.
 window.mountJsonProject = function ({app, version, prepare}) {
-  let current, identity, session, revision = 0, saved = 0;
+  // These editors commit a modal form to their model only on native submit.
+  // Keep the comparison in this window. Never serialize form fields as a project.
+  function watchForms(doc) {
+    if (!['accounting','invoicing','contracts','point-of-sale','cap-table'].includes(app)) return;
+    const panel = app === 'accounting' ? '.drawer[role="dialog"]' : '.modal-panel[role="dialog"]';
+    const fields = 'input,select,textarea,button[aria-pressed],button[aria-checked]';
+    const original = new WeakMap(), touched = new WeakSet();
+    function value(field) {
+      if (field.matches('button')) return field.getAttribute('aria-pressed') ?? field.getAttribute('aria-checked');
+      if (field.type === 'checkbox' || field.type === 'radio') return field.checked;
+      if (field.type === 'select-multiple') return JSON.stringify([...field.selectedOptions].map(o => o.value));
+      return field.validity?.badInput ? null : field.value;
+    }
+    function remember(field, fromInput = false) {
+      if (!original.has(field) && !field.closest('[role="search"],[role="searchbox"],.search-input') &&
+          !field.matches('input:is([type="search"],[type="hidden"],[type="password"],[type="button"],[type="submit"])')) {
+        // A control can receive input in the task that inserted it, before
+        // the observer fires. Fall back to the initial HTML value in that case.
+        const checkable = field.type === 'checkbox' || field.type === 'radio';
+        original.set(field, !fromInput ? value(field) : checkable ? field.defaultChecked : field.defaultValue);
+      }
+    }
+    function capture(root) {
+      if (root.closest?.(panel)) {
+        if (root.matches(fields)) remember(root);
+        for (const field of root.querySelectorAll(fields)) remember(field);
+      } else {
+        for (const dialog of root.querySelectorAll(panel)) {
+          for (const field of dialog.querySelectorAll(fields)) remember(field);
+        }
+      }
+    }
+    capture(doc);
+    const observer = new MutationObserver(records => {
+      for (const record of records) for (const node of record.addedNodes) {
+        if (node.nodeType === 1) capture(node);
+      }
+    });
+    observer.observe(doc, {childList:true, subtree:true});
+    function edit(event) {
+      const field = event.target.closest?.(fields);
+      if (!field?.closest(panel)) return;
+      if (event.type === 'focusin' || event.type === 'beforeinput') remember(field);
+      else if (event.type !== 'click' || field.matches('button')) {
+        remember(field, true);
+        touched.add(field);
+      }
+    }
+    const events = ['focusin','beforeinput','input','change','click'];
+    for (const event of events) doc.addEventListener(event,edit,true);
+    return {
+      pending() {
+        for (const dialog of doc.querySelectorAll(panel)) {
+          // A nested confirmation can make the underlying form inert without closing it.
+          if (dialog.closest('.modal-root.closing')) continue;
+          for (const field of dialog.querySelectorAll(fields)) {
+            if (touched.has(field) && original.has(field) && value(field) !== original.get(field)) return true;
+          }
+        }
+        return false;
+      },
+      dispose() {
+        observer.disconnect();
+        for (const event of events) doc.removeEventListener(event,edit,true);
+      },
+    };
+  }
+  let current, identity, session, forms, revision = 0, saved = 0;
+  function requireFinishedForm() {
+    if (forms?.pending()) throw Error('Finish or cancel the open form, then save the project.');
+  }
   function dirty() {
-    return revision !== saved || current?.hasPendingEdits?.() === true;
+    return revision !== saved || current?.hasPendingEdits?.() === true || forms?.pending() === true;
   }
   async function open(bytes) {
     let payload = null;
@@ -72,6 +142,7 @@ window.mountJsonProject = function ({app, version, prepare}) {
     if (typeof id !== 'string' || !id) throw Error('Invalid project identifier.');
     const next = await prepare(payload, session);
     const changed = () => { if (current === next) revision++; };
+    forms?.dispose();
     current?.dispose?.();
     current = next;
     identity = id;
@@ -81,6 +152,7 @@ window.mountJsonProject = function ({app, version, prepare}) {
     // guard independent from accepted revisions while the form is open.
     if (typeof next.hasPendingEdits === 'function') next.activate(changed, {tracksPendingEdits:true});
     else next.activate(changed);
+    forms = watchForms(next.formDocument ?? document);
   }
   window.webosProject = {
     workspace_ready: () => true,
@@ -92,8 +164,10 @@ window.mountJsonProject = function ({app, version, prepare}) {
     project_identity: () => identity,
     project_dirty: dirty,
     async project_snapshot() {
+      requireFinishedForm();
       const stamp = revision, projectId = identity;
       const data = await current.snapshot();
+      requireFinishedForm();
       return {revision:String(stamp), bytes:new TextEncoder().encode(JSON.stringify({...data, app, version, projectId}))};
     },
     project_saved(value) { saved = Number(value); return !dirty(); },
@@ -157,7 +231,7 @@ window.mountFramedJsonProject = function({app,version,url}){
       await ready;
       if (initializedWindow !== frame.contentWindow) throw Error('Native project storage did not initialize.');
       const native=await frame.contentWindow.prepareWebOSProject(doc,identity,window.projectAttachments);
-      return {activate(change){frame.hidden=false;native.activate(change);},
+      return {formDocument:frame.contentDocument, activate(change){frame.hidden=false;native.activate(change);},
         snapshot:()=>native.snapshot(),dispose(){native.dispose?.();frame.remove();}};
     }catch(error){frame.remove();throw error;}
   }});

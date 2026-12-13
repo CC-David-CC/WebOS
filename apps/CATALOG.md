@@ -12,6 +12,20 @@ The [base application assembly](https://github.com/CC-David-CC/WebOS/tree/ef8ee7
 
 The tables below record visibility in two sessions. A guest may see a launcher and still need to sign in or obtain a role to use a feature. Visibility alone does not establish workflow or broadcast readiness. The launcher table links to the selected app revisions including later overlays. The historical reconciliation tables record the base assembly. The manifest column compares the corresponding component field with the source selection. Historical overlays can carry additional provenance.
 
+## Keep a form edit when switching projects
+
+If a form is still open when you close an editor, choose **Cancel** in the WebOS warning to return to the form. Apply your change in the app, then choose **Save** in the top row to save the project. Cancelling just the current form keeps earlier applied changes. The warning cannot recover a draft after a crash.
+
+| Signed-in editor | First task | Check after reopening |
+| --- | --- | --- |
+| [Accounting](https://github.com/CC-David-CC/accounting/blob/0be46a26cd26ecbe9ae913bac2534f6f1cb9823a/WEBOS.md) | Add a service in **Products & services**. Edit the SKU. | Find the updated SKU. Both buttons in a discard confirmation should be visible above the drawer and any recent save notice. |
+| [Invoicing](https://github.com/CC-David-CC/invoicing/blob/8929df4b1b6ca2604e54bf56b2f6e05b62fa93e9/WEBOS.md) | Add a reusable item under **Saved items**. | Check the revised rate and unit. Search appears at eight items. |
+| [Contracts](https://github.com/CC-David-CC/contracts/blob/84d96632f6f876d06a305d0473fab2a0ac752b5d/WEBOS.md) | Add an unsigned draft and correct its dates. | Select **Drafts** and verify the edited notes. |
+| [Point of Sale](https://github.com/CC-David-CC/point-of-sale/blob/f60cee40c7750f1af3d09dc57f2ed4e7d004b9a8/WEBOS.md) | Add an untracked product, then change its price. | Find the product by SKU and check its price. |
+| [Cap Table](https://github.com/CC-David-CC/cap-table/blob/c990bd64b213a8fe6e55026742e5bbfc579bf80f/WEBOS.md) | Add a stakeholder as an advisor and correct the email address. | Open the profile and confirm the new address and role. |
+
+These five paths were exercised in Chromium 141 with synthetic entries and simulated storage, including a save failure and retry. Intel UHD Graphics 620 covered 390 and 1366 CSS pixels. SwiftShader covered 390, 820 and 1366. No payments, stock movements, signatures, shares or outbound messages were involved. Real transactions, physical touch devices and screen readers remain unverified here. The app guides link to the reviewed instructions. Only Accounting needed a new native build. The other four apps keep their prior source revisions and use the revised WebOS storage helper.
+
 ## Finding project tools on a phone
 
 Use **New**, **Open** or **Save** in the top row. Choose **More** beside **Save** to import a project, open one from My files, save a copy or download it. Scroll inside the expanded tools to find app-specific actions. With focus in the toolbar, **Escape** folds the extra rows. Cancelling the project picker returns keyboard focus to **Open** if you stayed in the same editor and left focus in the picker.
@@ -355,7 +369,7 @@ screen readers and worker lookup still need separate checks. Run
 | Client Services → Help Desk | `help-desk` | Hidden | [apps/help-desk](https://github.com/CC-David-CC/help-desk/tree/48d7d6bf52ea28a47f30a0404762dcec2f4984d1) | Matches |
 | Client Services → Legal Case Management | `legal-case-management` | Hidden | [apps/legal-case-management](https://github.com/CC-David-CC/legal-case-management/tree/ebeb5b9b6d19b64755bf892ab4291361a0ff559c) | Matches |
 | Field Service | `field-service` | Hidden | [apps/field-service](https://github.com/CC-David-CC/field-service/tree/c322318b2ece57c6bb748adff7e86b2a547ff516) | Matches |
-| Finance & Sales → Accounting | `accounting` | Hidden | [apps/accounting](https://github.com/CC-David-CC/accounting/tree/dff3e981e7368bc5ed94839b6dee83d5f02924fa) | Matches |
+| Finance & Sales → Accounting | `accounting` | Hidden | [apps/accounting](https://github.com/CC-David-CC/accounting/tree/0be46a26cd26ecbe9ae913bac2534f6f1cb9823a) | Matches |
 | Finance & Sales → Cap Table | `cap-table` | Hidden | [apps/cap-table](https://github.com/CC-David-CC/cap-table/tree/11c3dc20b78241449a69e0b2499282141793876d) | Matches |
 | Finance & Sales → Expenses | `expenses` | Hidden | [apps/expenses](https://github.com/CC-David-CC/expenses/tree/1faf249e3fcdeba91c60244d46dcb1d0a5770191) | Matches |
 | Finance & Sales → Invoicing | `invoicing` | Hidden | [apps/invoicing](https://github.com/CC-David-CC/invoicing/tree/aa99571c9881f4982003e86411106972d0c957e6) | Matches |

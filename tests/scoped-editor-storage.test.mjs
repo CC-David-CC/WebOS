@@ -170,3 +170,158 @@ test('ordinary JSON editors keep their original activation and revision protocol
   assert.equal(p.project_saved((await p.project_snapshot()).revision),true);
   assert.equal(p.project_dirty(),false);
 });
+
+// A small document double for the parent host. Native browser rehearsals
+// exercise the real controls and dialog transitions in each editor.
+function formHarness(app = 'point-of-sale') {
+  function page() {
+    const listeners = new Map(), panels = [];
+    return {
+      panels, listeners, observer:null,
+      documentElement:{dataset:{editor:app}},
+      querySelectorAll:selector => panels.filter(p => selector.startsWith(p.kind)),
+      addEventListener(type,fn,capture){ assert.equal(capture,true);listeners.set(type,fn); },
+      removeEventListener(type,fn,capture){ assert.equal(capture,true);assert.equal(fn,listeners.get(type));listeners.delete(type); },
+      show(kind = app === 'accounting' ? '.drawer' : '.modal-panel') {
+        const fields = [];
+        const dialog = {
+          kind, nodeType:1,
+          matches:()=>false,
+          closest:selector => selector === '.modal-root.closing' ? dialog.closing : selector.startsWith(kind) ? dialog : null,
+          querySelectorAll:() => fields,
+          close:() => panels.splice(panels.indexOf(dialog),1),
+          field(value = '',type = 'text') {
+            const field = {
+              nodeType:1, value, defaultValue:'', checked:false, type,
+              matches:selector => selector==='button' ? type==='toggle'
+                : selector.startsWith('input:is') ? selector.includes('[type="'+type+'"]') : true,
+              closest:selector => selector.startsWith('input,') ? field : dialog.closest(selector),
+              querySelectorAll:()=>[],
+              getAttribute:()=>field.value,
+              emit(type='input'){ listeners.get(type)?.({target:field,type}); },
+            };
+            fields.push(field);
+            thisPage.observer?.([{addedNodes:[field]}]);
+            return field;
+          },
+        };
+        const thisPage=this;
+        panels.push(dialog);
+        return dialog;
+      },
+    };
+  }
+  const document=page(), frames=[];
+  let commit, calls=0, reply=()=>({items:1});
+  const model={activate(fn){commit=fn;},snapshot(){calls++;return reply();}};
+  document.createElement=()=>({dataset:{},contentDocument:page(),contentWindow:{},remove(){this.removed=true;}});
+  document.body={append(frame) {
+    frames.push(frame);
+    frame.initializeProjectStorage(frame.contentWindow);
+    frame.contentWindow.prepareWebOSProject=async()=>model;
+    frame.onload();
+  }};
+  class MutationObserver {
+    constructor(fn){this.fn=fn;}
+    observe(doc){this.doc=doc;doc.observer=this.fn;}
+    disconnect(){this.doc.observer=null;}
+  }
+  const window={name:'{"owner":"test","document":"1"}',parent:{},indexedDB:{cmp(){}},localStorage:new Storage(),sessionStorage:new Storage()};
+  vm.runInNewContext(setup,{window,document,MutationObserver,crypto,TextEncoder,TextDecoder,Blob,atob,btoa});
+  if (app==='point-of-sale') window.mountJsonProject({app,version:1,prepare:async()=>model});
+  else window.mountFramedJsonProject({app,version:1,url:'native.html'});
+  return {p:window.webosProject,commit:()=>commit(),setReply:fn=>{reply=fn;},calls:()=>calls,
+    doc:()=>frames.at(-1)?.contentDocument??document};
+}
+
+for (const app of ['accounting','invoicing','contracts','point-of-sale','cap-table']) {
+  test(app+' protects a changed form, and reversion or Cancel clears only the form guard',async()=>{
+    const {p,doc,calls,commit}=formHarness(app);
+    await p.startSession({});
+    const original=await p.project_snapshot();
+    const form=doc().show(), field=form.field('original');
+    assert.equal(p.project_dirty(),false);
+    field.emit('focusin');
+    field.value='pending';field.emit();
+    assert.equal(p.project_dirty(),true);
+    await assert.rejects(p.project_snapshot(),/Finish or cancel the open form/);
+    assert.equal(calls(),1);
+    field.value='original';field.emit();
+    assert.equal(p.project_dirty(),false);
+    assert.deepEqual(await p.project_snapshot(),original);
+    field.value='pending';field.emit('change');
+    form.close();
+    assert.equal(p.project_dirty(),false);
+    commit();
+    const changed=await p.project_snapshot();
+    assert.notEqual(changed.revision,original.revision);
+    const other=doc().show(), next=other.field();
+    next.value='unfinished';next.emit();
+    await assert.rejects(p.project_snapshot(),/Finish or cancel/);
+    assert.equal(calls(),3);
+    other.close();
+    assert.equal(p.project_dirty(),true);
+    assert.deepEqual(await p.project_snapshot(),changed);
+    assert.equal(p.project_saved(changed.revision),true);
+  });
+}
+
+test('a nested confirmation keeps the edited underlying form guarded until native dismissal',async()=>{
+  const {p,doc}=formHarness();
+  await p.startSession({});
+  const modal=doc().show(), field=modal.field('', 'checkbox');
+  field.checked=true;field.emit('change');
+  const confirmation=doc().show();
+  assert.equal(p.project_dirty(),true);
+  confirmation.closing=true;
+  assert.equal(p.project_dirty(),true);
+  field.checked=false;field.emit('change');
+  assert.equal(p.project_dirty(),false);
+  const toggle=modal.field('true','toggle');
+  toggle.value='false';toggle.emit('click');
+  assert.equal(p.project_dirty(),true);
+  modal.closing=true;
+  assert.equal(p.project_dirty(),false);
+});
+
+test('unrelated dialogs, search fields, untouched inputs and other apps never enable a guard',async()=>{
+  for (const app of ['accounting','point-of-sale','other']) {
+    const {p,doc}=formHarness(app);
+    await p.startSession({});
+    const modal=doc().show();
+    modal.field('unchanged').emit('focusin');
+    const search=modal.field('','search');
+    search.value='query';search.emit();
+    const external=doc().show('.filters').field();
+    external.value='active';external.emit();
+    assert.equal(p.project_dirty(),false);
+    if (app==='other') assert.equal(doc().listeners.size,0);
+  }
+});
+
+test('an edit during snapshot or after sending is protected, and a replaced frame cannot affect its successor',async()=>{
+  const {p,doc,commit,setReply}=formHarness('contracts');
+  await p.startSession({});
+  const old=doc(), form=old.show(), field=form.field();
+  commit();
+  const sent=await p.project_snapshot();
+  let finish;
+  setReply(()=>new Promise(resolve=>{finish=resolve;}));
+  const saving=p.project_snapshot();
+  field.value='now pending';field.emit();
+  finish({});
+  await assert.rejects(saving,/Finish or cancel/);
+  assert.equal(p.project_saved(sent.revision),false);
+  field.value='';field.emit();
+  assert.equal(p.project_dirty(),false);
+  field.value='later';field.emit();
+  commit();
+  form.close();
+  assert.equal(p.project_saved(sent.revision),false);
+  await p.new_project();
+  assert.notEqual(doc(),old);
+  assert.equal(old.listeners.size,0);
+  assert.equal(old.observer,null);
+  old.show().field().emit();
+  assert.equal(p.project_dirty(),false);
+});
