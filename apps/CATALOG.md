@@ -6,11 +6,31 @@
 
 Linux X11 (ARM64) is the active graphical Linux launcher under Programming. The slower [Linux X11](https://github.com/CC-David-CC/linux-x11) launcher is deprecated and disabled on ksu.codes. Both Terminal launchers remain available.
 
-The [application assembly](https://github.com/CC-David-CC/WebOS/tree/0cb01ea52b3c3659daf760da3b3a911c9cb88e0b) selects 231 components across 188 app repositories, nine platform components and 34 other sources. Git submodules select 221 revisions and the source lock selects ten. A launcher can depend on several components.
+The [application assembly](https://github.com/CC-David-CC/WebOS/tree/9f55580bf080db2da49a5c06b218e268418cbeba) selects 231 components across 188 app repositories, nine platform components and 34 other sources. Git submodules select 221 revisions and the source lock selects ten. A launcher can depend on several components.
 
 [Release manifest](https://ksu.codes/viewer-release.json) · [Build](https://ksu.codes/viewer-build.json) · [Desktop profile](https://ksu.codes/viewer-profile.json) · [Bundle registry](https://ksu.codes/assets/desktop/apps.json) · [Machine-readable menu snapshot](launchers.json)
 
 The tables below record visibility in two sessions. A guest may see a launcher and still need to sign in or obtain a role to use a feature. Visibility alone does not establish workflow or broadcast readiness. Each source link opens the revision selected by the application assembly. The manifest column compares the corresponding component field with the source selection. Historical overlays can carry additional provenance.
+
+## Records import checks
+
+In **Management → Records & Reporting → Records**, choose **Import**.
+Review a CSV or TSV and confirm the table and field mapping. An empty file
+reports the problem. Cancel leaves the table unchanged. Close the preview
+before transferring files. Use **Save as** to keep edited rows separately
+if a newer revision blocks saving. **More** reveals team, business and
+backup actions in narrow windows.
+
+The [Records editor and compatibility notes](https://github.com/CC-David-CC/records/blob/b685d4cce558152c7449db9bb8e5c04089965d88/README.md)
+cover five packaged editor rehearsals on December 13. Chromium 141 with
+Intel UHD 620 and SwiftShader passed import, edit, save, reopen, append
+and conflict recovery using simulated project storage. Desktop prompts
+and touch were simulated. Live persistence and physical phones remain open.
+
+Run `node --test tests/records-import.test.mjs` for the host checks.
+The Records package applies the reviewed import changes to its previously
+shipped host. The release manifest records the shared source and the
+distinct file hash for each consuming package in `recordsImport`.
 
 ## Team projects access checks
 
@@ -236,7 +256,7 @@ screen readers and worker lookup still need separate checks. Run
 | Property Management | `property-management` | Hidden | [apps/property-management](https://github.com/CC-David-CC/property-management/tree/0165ddf112c33fe09db015527c819e22cbe1225a) | Matches |
 | Records & Reporting → Data Explorer (Perspective + DuckDB) | `data-explorer` | Shown | [apps/data-explorer](https://github.com/CC-David-CC/data-explorer/tree/519023295802041e7f3b3e6ffc78323be81b9109) | Matches |
 | Records & Reporting → MetricCraft | `metriccraft` | Shown | [apps/metriccraft](https://github.com/CC-David-CC/metriccraft/tree/0fa962194bd99bdcd44dc6ba29ef290d597bc2f8) | Matches |
-| Records & Reporting → Records | `records` | Hidden | [apps/records](https://github.com/CC-David-CC/records/tree/055369de5f728c9610523b4cd4cf189be855f824) | Matches |
+| Records & Reporting → Records | `records` | Hidden | [apps/records](https://github.com/CC-David-CC/records/tree/b685d4cce558152c7449db9bb8e5c04089965d88) | Matches |
 | Records & Reporting → Surveys | `surveys` | Hidden | [apps/surveys](https://github.com/CC-David-CC/surveys/tree/abfb1e22cf2c98103cb416318c5a3049844b85d1) | Matches |
 | Records & Reporting → Town Clerk | `town-clerk` | Shown | [apps/town-clerk](https://github.com/CC-David-CC/Town-Clerk/tree/a43939070b2d71c8b7698c9d84cfe6558f3dc3e81caeaa4fb00a9901e33aa438) | Matches |
 | Records & Reporting → Workspace Wiki | `workspace-wiki` | Hidden | [apps/workspace-wiki](https://github.com/CC-David-CC/workspace-wiki/tree/2da5ceb819408d3a1fa54f0593ce68034e10aeeb) | Matches |
