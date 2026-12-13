@@ -6,7 +6,7 @@
 
 Linux X11 (ARM64) is the active graphical Linux launcher under Programming. The slower [Linux X11](https://github.com/CC-David-CC/linux-x11) launcher is deprecated and disabled on ksu.codes. Both Terminal launchers remain available.
 
-The [application assembly](https://github.com/CC-David-CC/WebOS/tree/829db395f813154d4e9cb0dc7ac722a4204206ba) selects 231 components across 188 app repositories, nine platform components and 34 other sources. Git submodules select 221 revisions and the source lock selects ten. A launcher can depend on several components.
+The [application assembly](https://github.com/CC-David-CC/WebOS/tree/7bb3f8f24a0a9e655c0234283bdd9400cdbe98a6) selects 231 components across 188 app repositories, nine platform components and 34 other sources. Git submodules select 221 revisions and the source lock selects ten. A launcher can depend on several components.
 
 [Release manifest](https://ksu.codes/viewer-release.json) · [Build](https://ksu.codes/viewer-build.json) · [Desktop profile](https://ksu.codes/viewer-profile.json) · [Bundle registry](https://ksu.codes/assets/desktop/apps.json) · [Machine-readable menu snapshot](launchers.json)
 
@@ -213,7 +213,7 @@ The tables below record visibility in two sessions. A guest may see a launcher a
 | Records & Reporting → MetricCraft | `metriccraft` | Shown | [apps/metriccraft](https://github.com/CC-David-CC/metriccraft/tree/0fa962194bd99bdcd44dc6ba29ef290d597bc2f8) | Matches |
 | Records & Reporting → Records | `records` | Hidden | [apps/records](https://github.com/CC-David-CC/records/tree/055369de5f728c9610523b4cd4cf189be855f824) | Matches |
 | Records & Reporting → Surveys | `surveys` | Hidden | [apps/surveys](https://github.com/CC-David-CC/surveys/tree/abfb1e22cf2c98103cb416318c5a3049844b85d1) | Matches |
-| Records & Reporting → Town Clerk | `town-clerk` | Shown | [apps/town-clerk](https://github.com/CC-David-CC/Town-Clerk/tree/ba374d91577f48e14d239d3a3d5e53f0e1ef6c60201f74a4ba1b27433e932e6a) | Matches |
+| Records & Reporting → Town Clerk | `town-clerk` | Shown | [apps/town-clerk](https://github.com/CC-David-CC/Town-Clerk/tree/a43939070b2d71c8b7698c9d84cfe6558f3dc3e81caeaa4fb00a9901e33aa438) | Matches |
 | Records & Reporting → Workspace Wiki | `workspace-wiki` | Hidden | [apps/workspace-wiki](https://github.com/CC-David-CC/workspace-wiki/tree/2da5ceb819408d3a1fa54f0593ce68034e10aeeb) | Matches |
 | Turnover | `turnover` | Hidden | [apps/turnover](https://github.com/CC-David-CC/Turnover/tree/6aac8c628f499ca5eddcfde87d73ddc0ba279a6392cd75345af4435be066bb37) | Matches |
 
@@ -268,7 +268,7 @@ The tables below record visibility in two sessions. A guest may see a launcher a
 | Custody Management | `custody-management` | Shown | [apps/custody-management](https://github.com/CC-David-CC/Custody-Management/tree/53989f03d81d6cd79d27c089816874a458c62a3b0d8b41b311c99be9856c9de8) | Matches |
 | Police Dispatch | `police-dispatch` | Shown | [apps/police-dispatch](https://github.com/CC-David-CC/police-dispatch/tree/08630c915eafdb260e2aae67ac34af91ef00b88dcd4057453f7cfebe221e3558) | Matches |
 | Police Records | `police-records` | Shown | [apps/police-records](https://github.com/CC-David-CC/police-records/tree/932a42524c165caf94a661ebf017a44418a8b648ca1c3a46fb97335c5be4843a) | Matches |
-| Public Safety Portal | `public-safety-portal` | Shown | [apps/public-safety-portal](https://github.com/CC-David-CC/Public-Safety-Portal/tree/236047c5ef6f23c5cdf9197a11ee76f2ba637ec61e8ab416edd78d6f96df0d4d) | Matches |
+| Public Safety Portal | `public-safety-portal` | Shown | [apps/public-safety-portal](https://github.com/CC-David-CC/Public-Safety-Portal/tree/8a028c793e2b5dcea7f8d0480c5ab99b13dcc72f8d2e5144816c8cc40f38ea22) | Matches |
 | Vehicle Registry | `vehicle-registry` | Shown | [apps/vehicle-registry](https://github.com/CC-David-CC/Vehicle-Registry/tree/4699651189028a3158d357864842d2e2eda7640323020d26bc731fa02cd30fc0) | Matches |
 
 ### System Tools (9)
@@ -311,6 +311,8 @@ The thirteen earlier differences were reconciled in the [readiness release](http
 | Weather Maps | Choose Saved places, show a hidden city and choose Set as Home. | Weather opens at that city on the next launch. External layers can fail independently. |
 | Account Management | Open My account and check which sections the account can use. | An interrupted profile load can be retried. My account returns without changing the active business. Use personal account clears the selection. Filter My businesses by name or reference. Duplicate names show distinct references. Isolated accounts exercised role revocation. Sponsorship and API key checks used simulated data. |
 | AI Chat | Open Chat and wait for the composer. Retry a failed opening page. | An isolated browser rehearsal on Intel UHD 620 and SwiftShader used simulated chat and file services. Live inference and charging remain unverified. |
+| Public Safety Portal | Choose a destination and attach one file. Keep the intake ID and private code for future updates. | Intel and software rehearsals covered attachment replacement, retry, cancellation, hidden receipt codes and clearing the old result. Reports and updates were simulated. |
+| Town Clerk | Open Public accounts. Choose a period and read its totals. Sign in for filing. | Intel and software rehearsals covered unavailable data, retry, older statements and canceling a draft. The statements were simulated. |
 | Terminal | Wait for Shell ready. Try `echo hello`. Retry Linux restores startup after a missing or invalid guest image. | Guest and signed-in browser tests verified input guards, typo correction, cancellation and a note reopened from Files. Intel UHD 620 and SwiftShader passed. |
 | Terminal (ARM64) | Use Linux files for storage help. Try a command and save a note under `/workspace`. | Both account modes passed first-command, scrollback, download and reopen tests on Intel UHD 620 and SwiftShader. |
 | Linux X11 (ARM64) | Choose xterm, then Keyboard to type on touch. Choose Actual size to pan and Fit screen to restore the desktop view. | Intel UHD 620 and SwiftShader both ran xterm and xclock. Reopened notes matched Files. The emulated touch check used the on-screen keys. |
