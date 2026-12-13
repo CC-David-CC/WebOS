@@ -85,9 +85,7 @@ def check_guest_desktop(page, touch):
     files = page.locator('.window:has(.webos-files-browser)')
     expect(files).to_contain_text('This browser tab')
     close_window(files)
-    if not help_window.is_visible():
-        activate(page.locator('.tasks .task[data-app=help]'))
-        activate(page.locator('.task-popup button[data-window-id]').first)
+    expect(help_window).to_be_visible()
     expect(search).to_have_value('download files')
     close_window(help_window)
 

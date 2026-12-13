@@ -185,6 +185,27 @@ export function mountAccountApp(mount, host, kind, officeRecovery = null, appAge
         onDirectoryChange(directory) {
           if (valid() && context.valid()) host.desktop.updateFilesDirectory?.(host.w, directory);
         },
+        // A guest can observe changes only in this tab's workspace. Folder
+        // commands still require authorization against the original context.
+        openTemporaryListing: guest && host.storage.workspaceMirrorContext ? async () => {
+          const mirror = await host.storage.workspaceMirrorContext();
+          const check = () => {
+            if (!valid() || !context.valid() || !mirror.valid() || mirror.owner !== context.owner ||
+                mirror.storage !== 'temporary' || !context.files.temporary || !mirror.files.temporary) {
+              throw new DOMException('Temporary workspace closed.', 'AbortError');
+            }
+          };
+          check();
+          return {
+            async list(path) {
+              check();
+              const listing = await mirror.files.list(path);
+              check();
+              return listing;
+            },
+            subscribe(listener) { check(); return mirror.files.subscribe(listener); }
+          };
+        } : undefined,
         openConflictMirror: !guest && host.storage.mirrorFileContext ? async () => {
           const mirror = await host.storage.mirrorFileContext();
           if (!valid() || !context.valid() || !mirror.valid() || mirror.owner !== context.owner) {
