@@ -107,7 +107,7 @@ export function mountBinaryStudio(host, {name, extension, openExtensions, import
   element.append(styles, tools, view, status);
   const buttons = [];
   let bridge, context, binding, pending, unregister, poll, project;
-  let pendingExport, createAttempt;
+  let pendingExport, createAttempt, importReview, closingOperation;
   const exportSpec = fileExport ?? {
     label:'Save WAV', title:'Save WAV export', extension:'.wav', mime:'audio/wav',
     take:'take_audio_export',
@@ -435,8 +435,32 @@ export function mountBinaryStudio(host, {name, extension, openExtensions, import
         !imports?.some(suffix => fileName.toLowerCase().endsWith(suffix)) || !ArrayBuffer.isView(data)) {
       throw Error('Choose a supported ' + name + ' import.');
     }
-    if ((await bridge.import_file(fileName, data)) === false) {
-      throw Error(name + ' could not import this file.');
+    const result = await bridge.import_file(fileName, data);
+    if (result === false) throw Error(name + ' could not import this file.');
+    if (typeof result?.reviewImport === 'function' && typeof result.cancelImport === 'function') {
+      // Keep other project operations blocked, but let the native dialog take input.
+      importReview = result;
+      try {
+        if (signal.aborted || closingOperation === pending) {
+          result.cancelImport();
+          return;
+        }
+        check();
+        view.inert = false;
+        notify('Review ' + fileName + ' in ' + name + '.');
+        const applied = await result.reviewImport(check);
+        check();
+        if (applied !== true) {
+          notify('Import cancelled.');
+          return;
+        }
+      } catch (error) {
+        result.cancelImport();
+        throw error;
+      } finally {
+        importReview = null;
+        view.inert = true;
+      }
     }
     check();
     notify('Imported ' + fileName);
@@ -627,6 +651,7 @@ export function mountBinaryStudio(host, {name, extension, openExtensions, import
     }
     project = bridge.project_identity();
     unregister = context.registerFileWriter?.(async () => {
+      if (importReview) throw Error('Finish or cancel the import before transferring Files.');
       if (pending) await pending;
       if ((bridge.workspace_dirty ?? bridge.project_dirty)()) throw Error('Save your ' + name + ' project before transferring Files.');
       paused = true;
@@ -736,11 +761,18 @@ export function mountBinaryStudio(host, {name, extension, openExtensions, import
       finally { pending=null; controls(); }
     }} : {}),
     async requestClose() {
-      if (pending) await pending.catch(() => {});
+      if (pending) {
+        closingOperation = pending;
+        try {
+          importReview?.cancelImport();
+          await pending.catch(() => {});
+        } finally { closingOperation = null; }
+      }
       return acceptDiscard(true);
     },
     dispose() {
       controller.abort();
+      importReview?.cancelImport();
       clearInterval(poll);
       unregister?.();
     },
