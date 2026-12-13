@@ -103,3 +103,70 @@ test('candidate native frames isolate temporary storage and preserve the active 
   await assert.rejects(window.webosProject.open_project('missing-setup',new TextEncoder().encode('{"app":"timer","version":1}')),/storage did not initialize/);
   assert.equal(frames[2].removed,true);
 });
+
+
+test('a discarded draft leaves untouched bytes and a committed edit stays dirty', async () => {
+  const w=open({owner:'practice',local:new Storage(),session:new Storage()});
+  let pending=false, change, committed='north';
+  w.mountJsonProject({app:'practice',version:1,async prepare(){
+    return {
+      activate(fn,host){change=fn;assert.equal(host.tracksPendingEdits,true);},
+      hasPendingEdits(){return pending;},
+      snapshot(){if(pending)throw Error('Finish editing first');return {committed};},
+    };
+  }});
+  const project=w.webosProject;
+  await project.startSession({});
+  const initial=await project.project_snapshot();
+  pending=true;
+  assert.equal(project.project_dirty(),true);
+  await assert.rejects(project.project_snapshot(),/Finish editing first/);
+  pending=false;
+  assert.equal(project.project_dirty(),false);
+  assert.deepEqual(await project.project_snapshot(),initial);
+  committed='south';change();
+  pending=true;pending=false;
+  assert.equal(project.project_dirty(),true);
+  const second=await project.project_snapshot();
+  assert.notEqual(second.revision,initial.revision);
+  assert.equal(project.project_saved(initial.revision),false);
+  assert.equal(project.project_saved(second.revision),true);
+});
+
+test('a draft created during save remains guarded until cancelled or committed', async () => {
+  const w=open({owner:'practice',local:new Storage(),session:new Storage()});
+  let card;
+  w.mountJsonProject({app:'practice',version:1,async prepare(){
+    return card={pending:false,activate(fn){this.commit=fn;},
+      hasPendingEdits(){return this.pending;},snapshot(){return {};}};
+  }});
+  const p=w.webosProject;
+  await p.startSession({});
+  card.commit();
+  const inflight=await p.project_snapshot();
+  card.pending=true;
+  assert.equal(p.project_saved(inflight.revision),false);
+  assert.equal(p.project_dirty(),true);
+  card.pending=false;
+  assert.equal(p.project_dirty(),false);
+  card.pending=true;card.commit();card.pending=false;
+  assert.equal(p.project_saved(inflight.revision),false);
+  const old=card;
+  await p.new_project();
+  old.pending=true;old.commit();
+  assert.equal(p.project_dirty(),false);
+});
+
+test('ordinary JSON editors keep their original activation and revision protocol', async () => {
+  const w=open({owner:'practice',local:new Storage(),session:new Storage()});
+  let change;
+  w.mountJsonProject({app:'practice',version:1,async prepare(){
+    return {activate(fn){assert.equal(arguments.length,1);change=fn;},snapshot(){return {};}};
+  }});
+  const p=w.webosProject;
+  await p.startSession({});
+  change();
+  assert.equal(p.project_dirty(),true);
+  assert.equal(p.project_saved((await p.project_snapshot()).revision),true);
+  assert.equal(p.project_dirty(),false);
+});

@@ -6,11 +6,19 @@
 
 Linux X11 (ARM64) is the active graphical Linux launcher under Programming. The slower [Linux X11](https://github.com/CC-David-CC/linux-x11) launcher is deprecated and disabled on ksu.codes. Both Terminal launchers remain available.
 
-The [application assembly](https://github.com/CC-David-CC/WebOS/tree/ef8ee768b65e7108ecd40efad9856ac495151a98) selects 231 components across 188 app repositories, nine platform components and 34 other sources. Git submodules select 221 revisions and the source lock selects ten. A launcher can depend on several components.
+The [base application assembly](https://github.com/CC-David-CC/WebOS/tree/ef8ee768b65e7108ecd40efad9856ac495151a98) selects 231 components across 188 app repositories, nine platform components and 34 other sources. Git submodules select 221 revisions and the source lock selects ten. A launcher can depend on several components.
 
 [Release manifest](https://ksu.codes/viewer-release.json) · [Build](https://ksu.codes/viewer-build.json) · [Desktop profile](https://ksu.codes/viewer-profile.json) · [Bundle registry](https://ksu.codes/assets/desktop/apps.json) · [Machine-readable menu snapshot](launchers.json)
 
-The tables below record visibility in two sessions. A guest may see a launcher and still need to sign in or obtain a role to use a feature. Visibility alone does not establish workflow or broadcast readiness. Each source link opens the revision selected by the application assembly. The manifest column compares the corresponding component field with the source selection. Historical overlays can carry additional provenance.
+The tables below record visibility in two sessions. A guest may see a launcher and still need to sign in or obtain a role to use a feature. Visibility alone does not establish workflow or broadcast readiness. The launcher table links to the selected app revisions including later overlays. The historical reconciliation tables record the base assembly. The manifest column compares the corresponding component field with the source selection. Historical overlays can carry additional provenance.
+
+## Finishing a ticket or cancelling an equipment edit
+
+Open [Help Desk](https://github.com/CC-David-CC/help-desk/blob/48d7d6bf52ea28a47f30a0404762dcec2f4984d1/WEBOS.md) after signing in with access. **New ticket** starts in Conversation. If the requester is missing, submitting opens Details and focuses the customer search. A missing subject or description returns you to Conversation. Submit before saving the desk. Unsubmitted notes can still live only in the current tab.
+
+In [Asset Register](https://github.com/CC-David-CC/asset-register/blob/f33c2b68246148841b875c10547436cd1421a365/WEBOS.md), **Cancel** drops an unfinished equipment or site edit. Cancelling the only edit clears the discard warning. If you already applied another change, save the register before closing.
+
+The isolated review compared both versions of these apps, Inventory, CRM, Shifts and Time Tracking. Chromium 141 used Intel UHD Graphics 620 at widths of 390 and 1366 CSS pixels and SwiftShader at 390, 820 and 1366. All six workflows exercised save recovery and reopening. Narrow layouts used touch emulation. Small targets, individual role coverage and physical devices remain open. Inventory also exercised its read-only transfer search on empty synthetic records. No operational transfer was performed.
 
 ## Creating and checking a survey
 
@@ -323,13 +331,13 @@ screen readers and worker lookup still need separate checks. Run
 
 | Menu item | Launcher ID | Guest menu | App source | Manifest component |
 | --- | --- | --- | --- | --- |
-| Assets & Inventory → Asset Register | `asset-register` | Hidden | [apps/asset-register](https://github.com/CC-David-CC/asset-register/tree/4def0687e4096285a1673081cb1e8f76ec89fbc0) | Matches |
+| Assets & Inventory → Asset Register | `asset-register` | Hidden | [apps/asset-register](https://github.com/CC-David-CC/asset-register/tree/f33c2b68246148841b875c10547436cd1421a365) | Matches |
 | Assets & Inventory → Fleet | `fleet` | Hidden | [apps/fleet](https://github.com/CC-David-CC/fleet/tree/45b637ec519b72f11d9df045e500d18ff15e7d3b) | Matches |
 | Assets & Inventory → Inventory | `inventory` | Hidden | [apps/inventory](https://github.com/CC-David-CC/inventory/tree/f23bb3f2f34915424344689ea5e0c46e1d498b5d) | Matches |
 | Client Services → Childcare | `childcare` | Hidden | [apps/childcare](https://github.com/CC-David-CC/childcare/tree/d1ce3a7962b090473e94091ff43c3de671b67883) | Matches |
 | Client Services → Contracts | `contracts` | Hidden | [apps/contracts](https://github.com/CC-David-CC/contracts/tree/24abd1951613096395a01a82d14596b67944ba95) | Matches |
 | Client Services → CRM | `crm` | Hidden | [apps/crm](https://github.com/CC-David-CC/crm/tree/dbe37bee63d30d5587da1543db3a61c797248160) | Matches |
-| Client Services → Help Desk | `help-desk` | Hidden | [apps/help-desk](https://github.com/CC-David-CC/help-desk/tree/dab96887c960ae0149dfd3bb07a663da33de3305) | Matches |
+| Client Services → Help Desk | `help-desk` | Hidden | [apps/help-desk](https://github.com/CC-David-CC/help-desk/tree/48d7d6bf52ea28a47f30a0404762dcec2f4984d1) | Matches |
 | Client Services → Legal Case Management | `legal-case-management` | Hidden | [apps/legal-case-management](https://github.com/CC-David-CC/legal-case-management/tree/ebeb5b9b6d19b64755bf892ab4291361a0ff559c) | Matches |
 | Field Service | `field-service` | Hidden | [apps/field-service](https://github.com/CC-David-CC/field-service/tree/c322318b2ece57c6bb748adff7e86b2a547ff516) | Matches |
 | Finance & Sales → Accounting | `accounting` | Hidden | [apps/accounting](https://github.com/CC-David-CC/accounting/tree/dff3e981e7368bc5ed94839b6dee83d5f02924fa) | Matches |
@@ -345,7 +353,7 @@ screen readers and worker lookup still need separate checks. Run
 | Records & Reporting → Data Explorer (Perspective + DuckDB) | `data-explorer` | Shown | [apps/data-explorer](https://github.com/CC-David-CC/data-explorer/tree/519023295802041e7f3b3e6ffc78323be81b9109) | Matches |
 | Records & Reporting → MetricCraft | `metriccraft` | Shown | [apps/metriccraft](https://github.com/CC-David-CC/metriccraft/tree/0fa962194bd99bdcd44dc6ba29ef290d597bc2f8) | Matches |
 | Records & Reporting → Records | `records` | Hidden | [apps/records](https://github.com/CC-David-CC/records/tree/b685d4cce558152c7449db9bb8e5c04089965d88) | Matches |
-| Records & Reporting → Surveys | `surveys` | Hidden | [apps/surveys](https://github.com/CC-David-CC/surveys/tree/abfb1e22cf2c98103cb416318c5a3049844b85d1) | Matches |
+| Records & Reporting → Surveys | `surveys` | Hidden | [apps/surveys](https://github.com/CC-David-CC/surveys/tree/371ccb8a63d160447f5f1478c74d3de7b3f72226) | Matches |
 | Records & Reporting → Town Clerk | `town-clerk` | Shown | [apps/town-clerk](https://github.com/CC-David-CC/Town-Clerk/tree/a43939070b2d71c8b7698c9d84cfe6558f3dc3e81caeaa4fb00a9901e33aa438) | Matches |
 | Records & Reporting → Workspace Wiki | `workspace-wiki` | Hidden | [apps/workspace-wiki](https://github.com/CC-David-CC/workspace-wiki/tree/2da5ceb819408d3a1fa54f0593ce68034e10aeeb) | Matches |
 | Turnover | `turnover` | Hidden | [apps/turnover](https://github.com/CC-David-CC/Turnover/tree/6aac8c628f499ca5eddcfde87d73ddc0ba279a6392cd75345af4435be066bb37) | Matches |

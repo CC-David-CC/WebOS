@@ -57,6 +57,9 @@
 // Each app prepares and validates its own model before replacing the open one.
 window.mountJsonProject = function ({app, version, prepare}) {
   let current, identity, session, revision = 0, saved = 0;
+  function dirty() {
+    return revision !== saved || current?.hasPendingEdits?.() === true;
+  }
   async function open(bytes) {
     let payload = null;
     if (bytes) {
@@ -74,7 +77,10 @@ window.mountJsonProject = function ({app, version, prepare}) {
     identity = id;
     revision++;
     saved = revision;
-    next.activate(changed);
+    // A cancelled form is not an edit to the stored model. Keep its close
+    // guard independent from accepted revisions while the form is open.
+    if (typeof next.hasPendingEdits === 'function') next.activate(changed, {tracksPendingEdits:true});
+    else next.activate(changed);
   }
   window.webosProject = {
     workspace_ready: () => true,
@@ -84,13 +90,13 @@ window.mountJsonProject = function ({app, version, prepare}) {
     async open_project(name, bytes) { await open(bytes); return true; },
     async open_record(record) { return await current?.openRecord?.(record) ?? false; },
     project_identity: () => identity,
-    project_dirty: () => revision !== saved,
+    project_dirty: dirty,
     async project_snapshot() {
       const stamp = revision, projectId = identity;
       const data = await current.snapshot();
       return {revision:String(stamp), bytes:new TextEncoder().encode(JSON.stringify({...data, app, version, projectId}))};
     },
-    project_saved(value) { saved = Number(value); return revision === saved; },
+    project_saved(value) { saved = Number(value); return !dirty(); },
     take_file_request: () => null,
   };
 };
