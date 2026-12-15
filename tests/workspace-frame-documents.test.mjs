@@ -9,8 +9,9 @@ const path = 'Documents/Lighthouse.prosecraft';
 const encoder = new TextEncoder();
 const manuscript = encoder.encode('Original scene');
 
-function fixture({readVersion = original, conflict = false, backup = 'Backup.prosecraft'} = {}) {
+function fixture({touch = false, readVersion = original, conflict = false, backup = 'Backup.prosecraft'} = {}) {
   const window = new EventTarget();
+  window.matchMedia = query => ({matches:touch && query === "(pointer: coarse)"});
   const frameWindow = {messages:[], postMessage(message) { this.messages.push(message); }};
   const nodes = [];
   const doc = {
@@ -170,4 +171,38 @@ test('a late save while guest Files are frozen remains recoverable and visible t
   assert.equal(f.nodes.find(node => node.textContent === 'Download unsaved copy').hidden,false);
   resume();
   assert.ok(!f.view.element.inert);
+});
+
+test('touch users can find the scene picker and wait for autosave without a shortcut', async () => {
+  const f = fixture({touch:true});
+  await f.view.ready;
+  const label = f.nodes.find(node => node.tag === 'span');
+  f.receive('ready');
+  const hint = label.textContent;
+  assert.ok(hint.startsWith(path));
+  assert.match(hint,/Chapters/);
+  assert.match(hint,/autosave/);
+  assert.doesNotMatch(hint,/Ctrl/);
+  f.receive('dirty',{dirty:true});
+  assert.match(label.textContent,/Unsaved/);
+  assert.doesNotMatch(label.textContent,/Ctrl/);
+  f.receive('dirty',{dirty:false});
+  assert.equal(label.textContent,hint);
+  f.receive('dirty',{dirty:true});
+  f.receive('save',save);
+  await f.view.requestClose();
+  f.receive('dirty',{dirty:false});
+  assert.equal(label.textContent,'Saved '+path);
+});
+
+test('a clean notification cannot hide an unsaved copy or conflict', async () => {
+  const f = fixture({touch:true,conflict:true});
+  await f.view.ready;
+  f.receive('ready');
+  f.receive('dirty',{dirty:true});
+  f.receive('save',save);
+  await f.view.requestClose();
+  f.receive('dirty',{dirty:false});
+  assert.match(f.nodes.find(node => node.tag === 'span').textContent,/changed on another desktop/);
+  assert.equal(f.view.lifecycle.snapshot().dirty,true);
 });
