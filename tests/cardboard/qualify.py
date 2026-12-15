@@ -12,9 +12,8 @@ import time
 from datetime import UTC, datetime
 from pathlib import Path
 
-from playwright.sync_api import sync_playwright
-
 import adversity
+import assembly_labels
 import database
 import fabrication
 import journey
@@ -26,6 +25,7 @@ import studies
 import vectorcraft
 import workshop
 from browser import SIZES, write_result
+from playwright.sync_api import sync_playwright
 from stack import Stack
 from verify_exports import verify_journey
 
@@ -35,6 +35,7 @@ SECTIONS = [
     *SIZES,
     "studies",
     "fabrication",
+    "labels",
     "editor",
     "manual",
     "privacy",
@@ -177,6 +178,8 @@ def exercise(section, pw, stack, folder, args):
         sheets = list(folder.glob("*.ai"))
         assert len(sheets) == 6
         vectorcraft.compare(pw, stack, folder / "vectorcraft", sheets, args.cli)
+    elif section == "labels":
+        assembly_labels.exercise(pw, stack, folder, args.cli)
     elif section == "recovery":
         recovery.restore_and_rollback(pw, stack, folder, args.previous_backend, args.previous_viewer)
     elif section == "missing":

@@ -7,10 +7,9 @@ from hashlib import sha256
 from pathlib import Path
 
 import imageio_ffmpeg
-from playwright.sync_api import expect
-
 from browser import PASSWORD, Student, midpoint, operation, write_result
 from journey import build_pavilion, build_terrain, prepare
+from playwright.sync_api import expect
 from projects import PAVILION, TERRAIN, pavilion, terrain, verify_project
 from verify_exports import verify_kit
 
@@ -280,6 +279,22 @@ def show(pw, stack, folder, cli, pace=1):
         a.chapter("Check, approve and download the KSU sheets and print kit")
         prepare(a, "pavilion")
         assert verify_project(a, pavilion(1), approved=True)[1] == 2
+        a.chapter("Match a labeled piece to the placement list and sheet map")
+        expect(a.l("assembly-labels")).to_be_checked()
+        a.hit("prev-sheet")
+        a.l("score-piece").select_option("L2-P1")
+        expect(a.l("score-help")).to_contain_text("L2-P1")
+        a.shot("pavilion-piece", 2000)
+        a.hit("scoring")
+        a.hit("preview-plans")
+        a.settled()
+        expect(a.l("plan-status")).to_have_text(re.compile(r"Page 2 of .+"), timeout=15000)
+        expect(a.l("plan-section").locator("option:checked")).to_have_text("Placement list")
+        a.shot("pavilion-placements", 3000)
+        a.l("plan-section").select_option(label="Sheet maps")
+        expect(a.l("plan-status")).to_have_text(re.compile(r"Page [3-9] of .+"))
+        a.shot("pavilion-map", 2400)
+        a.click(a.ui.get_by_role("button", name="Close PDF preview"))
         a.chapter("Make another edit and return to the preserved approval")
         a.tab("edit")
         a.hit("add")

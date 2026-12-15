@@ -9,7 +9,7 @@ from browser import Student, write_result
 from verify_exports import reopen_ai
 
 
-def compare(pw, stack, folder, files, cli):
+def compare(pw, stack, folder, files, cli, *, unmarked=()):
     """Compatibility check outside the student journey. No Cardboard app bridge."""
     docs = {}
     assert files
@@ -25,7 +25,10 @@ def compare(pw, stack, folder, files, cli):
         for file in sorted(files):
             data = file.read_bytes()
             expected = reopen_ai(data, cli)
-            assert [layer["name"] for layer in expected["layers"]] == ["Laser Cut", "Laser Score"]
+            names = ["Laser Cut", "Laser Score"]
+            if file.name not in unmarked:
+                names.append("Assembly Labels")
+            assert [layer["name"] for layer in expected["layers"]] == names
             print("Opening in VectorCraft web", file.name, flush=True)
             opened = page.evaluate(
                 """async ([name,data])=>window.vectorcraft.openFile(

@@ -8,6 +8,7 @@ or introducing an internal seam fails. One coordinate unit is a micrometre.
 import json
 import math
 import os
+import re
 import subprocess
 import tempfile
 from collections import Counter, defaultdict
@@ -16,7 +17,6 @@ from pathlib import Path
 from zipfile import ZipFile
 
 import pymupdf as fitz
-
 from projects import digest, pavilion, terrain
 
 INCH = 25400
@@ -24,6 +24,7 @@ PT = 72 / INCH
 MARGIN = 3175
 CUT = (1.0, 0.0, 0.0)
 SCORE = (1.0, 1.0, 0.0)
+LABEL = (0.0, 0.0, 0.0)
 BEDS = {"24x36": (36, 24), "36x48": (48, 36)}
 
 
@@ -220,6 +221,59 @@ def paper(pdf, doc, n, m):
     return dict(pages=len(book), trueScalePages=len(jobs), posterPages=posters, calibrationPt=72)
 
 
+def placements(pdf, manifest, job, parts):
+    """Check every physical occurrence, including translated and scored copies."""
+    book = fitz.open(stream=pdf, filetype="pdf")
+    titles = [s[1] for s in book.get_toc()]
+    assert titles == [
+        "Print check",
+        *(["Placement list", "Sheet maps"] if parts else []),
+        "Cut templates",
+        "Assembly order",
+    ]
+    templates = {pid: t["id"] for t in manifest["cut_templates"] for pid in t["physical_piece_ids"]}
+    where, kinds = {}, {}
+    for sheet in job["sheets"]:
+        for p in sheet["placements"]:
+            pid = p["id"]
+            z, cells = parts[pid]
+            x, y, _, _ = bbox(cells)
+            where[pid] = (str(z), f"{x}, {y}", templates[pid], str(sheet["number"]))
+            shape = frozenset((a - x, b - y) for a, b in cells)
+            marks = frozenset(
+                tuple((u - p["x_um"], v - p["y_um"]) for u, v in stroke) for stroke in p["scores"]
+            )
+            kinds.setdefault((shape, marks), []).append(pid)
+    seen, maps, groups = {}, [], defaultdict(list)
+    counts = {}
+    for page in book:
+        text = page.get_text()
+        if "ASSEMBLY  /  WHERE EACH PIECE GOES" in text:
+            rows = text.splitlines()
+            for i, row in enumerate(rows):
+                if row.startswith("Shape ") and row.split()[1].isdigit():
+                    group = int(row.split()[1])
+                    count = int(rows[i + 1].split()[0])
+                    assert counts.setdefault(group, count) == count
+                elif re.fullmatch(r"L[0-9]+-P[0-9]+", row):
+                    assert row not in seen, row
+                    seen[row] = tuple(rows[i + 1 : i + 5])
+                    groups[group].append(row)
+        if "ASSEMBLY  /  SHEET MAP" in text:
+            assert ("AI includes black marks." if job["assembly_labels"] else "in this PDF only.") in text
+            sheet = job["sheets"][len(maps)]
+            maps.append(sheet["number"])
+            for color, key in ((CUT, "cuts"), (SCORE, "scores"), (LABEL, "label")):
+                lines = sum(bool(p[key]) for p in sheet["placements"])
+                paths = [d for d in page.get_drawings() if d["color"] == color]
+                assert len(paths) == lines, (key, len(paths), lines)
+    assert seen == where, (len(seen), len(where))
+    assert maps == list(range(1, 1 + len(job["sheets"])))
+    assert {frozenset(ids) for ids in groups.values()} == {frozenset(ids) for ids in kinds.values()}
+    assert all(counts[n] == len(group) for n, group in groups.items())
+    return len(seen)
+
+
 def reopen_ai(content, cli):
     """Open in the pinned VectorCraft CLI with no preferences or external links."""
     with tempfile.TemporaryDirectory() as tmp:
@@ -249,26 +303,32 @@ def check_sheet(content, sheet, expected, cli):
     assert len(pdf) == 1 and tuple(pdf[0].rect) == (0, 0, width, height)
     assert not pdf[0].get_images() and not pdf[0].get_text().strip()
     body = defaultdict(list)
+    colors = (CUT, SCORE, LABEL) if LABEL in expected else (CUT, SCORE)
+    names = ["Laser Cut", "Laser Score"] + (["Assembly Labels"] if LABEL in expected else [])
+    widths = {CUT: PT, SCORE: PT, LABEL: 150 * PT}
     for path in pdf[0].get_drawings():
         color = path["color"]
         assert path["type"] == "s" and path["fill"] is None and path["stroke_opacity"] == 1
-        assert color in (CUT, SCORE) and abs(path["width"] - PT) < 1e-8 and path["dashes"] == "[] 0"
+        assert color in colors and abs(path["width"] - widths[color]) < 1e-8 and path["dashes"] == "[] 0"
         body[color].extend(map(measured, pdf_edges(path)))
     for color in (CUT, SCORE):
         same(body[color], [e for chain in expected[color].values() for e in chain])
 
+    if LABEL in expected:
+        # Labels also contain diagonal strokes. Check each segment directly.
+        assert Counter(body[LABEL]) == Counter(e for glyph in expected[LABEL].values() for e in glyph)
     obj = reopen_ai(content, cli)
     assert obj["color_mode"] == "Rgb"
     (board,) = obj["artboards"]
     assert board["rect"] == dict(x0=0, y0=0, x1=width, y1=height)
-    assert [layer["name"] for layer in obj["layers"]] == ["Laser Cut", "Laser Score"]
-    for layer, color in zip(obj["layers"], (CUT, SCORE), strict=True):
+    assert [layer["name"] for layer in obj["layers"]] == names
+    for layer, color in zip(obj["layers"], colors, strict=True):
         nodes = layer["kind"]["children"]
         assert len(nodes) == len(expected[color])
         assert set(item["name"] for item in nodes) == set(expected[color])
         for item in nodes:
             (style,) = item["appearance"]["items"]
-            assert style["kind"] == "stroke" and abs(style["width"] - PT) < 1e-12
+            assert style["kind"] == "stroke" and abs(style["width"] - widths[color]) < 1e-12
             assert style["paint"]["type"] == "solid"
             assert style["paint"]["color"] == dict(model="rgb", r=color[0], g=color[1], b=color[2])
             assert item["kind"]["type"] == "path"
@@ -276,7 +336,11 @@ def check_sheet(content, sheet, expected, cli):
             assert path["closed"] == (color == CUT)
             assert all(set(p) == {"p"} for p in path["anchors"])
             edges = segments([p["p"] for p in path["anchors"]], path["closed"])
-            same(list(map(measured, edges)), expected[color][item["name"]])
+            actual = list(map(measured, edges))
+            if color == LABEL:
+                assert actual == expected[color][item["name"]]
+            else:
+                same(actual, expected[color][item["name"]])
     return dict(
         sheet=sheet["number"],
         sha256=sha256(content).hexdigest(),
@@ -285,13 +349,16 @@ def check_sheet(content, sheet, expected, cli):
         heightPt=height,
         cutPaths=len(expected[CUT]),
         scorePaths=len(expected[SCORE]),
+        labelPaths=len(expected.get(LABEL, {})),
         printBody="verified",
         editableLayers="verified",
         reader="vectorcraft-cli",
     )
 
 
-def laser(z, job, parts, doc, n, bed, requested, cli, direct=None):
+def laser(z, job, parts, doc, n, bed, requested, cli, direct=None, labels=True):
+    assert job["assembly_labels"] is labels and job["label_stroke_um"] == 150
+    assert job["label_count"] == (len(parts) if labels else 0)
     assert job["profile"] == "KSU Digital Fabrication Lab" and job["bed"] == bed
     assert (job["margin_um"], job["gap_um"], job["stroke_um"]) == (MARGIN, MARGIN, 1)
     side = doc["tile_size_um"]
@@ -302,6 +369,8 @@ def laser(z, job, parts, doc, n, bed, requested, cli, direct=None):
     seen, details, selected = set(), [], set()
     for i, sheet in enumerate(job["sheets"], 1):
         placed, expected = [], {CUT: {}, SCORE: {}}
+        if labels:
+            expected[LABEL] = {}
         w, h = sheet["width_um"], sheet["height_um"]
         assert sheet["number"] == i and (w / INCH, h / INCH) == BEDS[bed]
         assert sheet["placements"]
@@ -331,6 +400,19 @@ def laser(z, job, parts, doc, n, bed, requested, cli, direct=None):
                     assert (a - int(vertical), c - int(not vertical)) in material
                     scores.append((point((a, c)), point((a + int(not vertical), c + int(vertical)))))
                     selected.add((k, a, c, orientation))
+            label = p["label"]
+            assert label["text"] == pid == "-".join(label["rows"])
+            assert label["paths"] and 1000 <= label["height_um"] <= 3600
+            xs, ys = zip(*(pt for line in label["paths"] for pt in line))
+            x1, x2, y1, y2 = min(xs) - 600, max(xs) + 600, min(ys) - 600, max(ys) + 600
+            for a in range((x1 - l) // side + x, (x2 - l) // side + x + 1):
+                for c in range((y1 - t) // side + y, (y2 - t) // side + y + 1):
+                    assert (a, c) in material, (pid, a, c)
+            for (a, b), (u, v) in scores:
+                assert x2 < a or x1 > u or y2 < b or y1 > v, (pid, label)
+            if labels:
+                for j, line in enumerate(label["paths"], 1):
+                    expected[LABEL][f"{pid} {j}"] = segments(line, False)
             for kind, color, truth in (("cuts", CUT, outlines), ("scores", SCORE, scores)):
                 found = []
                 for j, line in enumerate(p[kind], 1):
@@ -346,7 +428,7 @@ def laser(z, job, parts, doc, n, bed, requested, cli, direct=None):
     return details
 
 
-def verify_kit(file, doc, n, version, cli, *, bed="24x36", scores=(), direct=False):
+def verify_kit(file, doc, n, version, cli, *, bed="24x36", scores=(), direct=False, labels=True):
     file = Path(file)
     with ZipFile(file) as z:
         assert z.testzip() is None
@@ -380,7 +462,10 @@ def verify_kit(file, doc, n, version, cli, *, bed="24x36", scores=(), direct=Fal
         if direct:
             assert plans == file.with_suffix(".pdf").read_bytes()
         print_check = paper(plans, doc, n, m)
-        checked = laser(z, job, parts, doc, n, bed, scores, cli, file.with_suffix("") if direct else None)
+        checked = laser(
+            z, job, parts, doc, n, bed, scores, cli, file.with_suffix("") if direct else None, labels
+        )
+        print_check["placementRows"] = placements(plans, m, job, parts)
         return dict(
             name=doc["name"],
             revision=n,
