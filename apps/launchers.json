@@ -245,6 +245,15 @@
       "source": "apps/cadcraft"
     },
     {
+      "id": "cardboard-studio",
+      "path": [
+        "CAD",
+        "Cardboard Studio"
+      ],
+      "guest": false,
+      "source": "apps/cardboard-studio"
+    },
+    {
       "id": "chiralcraft",
       "path": [
         "CAD",

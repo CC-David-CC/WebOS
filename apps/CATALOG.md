@@ -1,5 +1,9 @@
 # Component and launcher matrix
 
+## Local Cardboard candidate
+
+The local integration adds **Apps → CAD → Cardboard Studio** (`cardboard-studio`) for registered accounts. The candidate selects [apps/cardboard-studio](cardboard-studio/WEBOS.md) through its gitlink and keeps the 151 guest entries unchanged. Its 180 launchers use 179 browser bundles. The observation date in `launchers.json` describes the retained public catalog. The historical tables below describe that public release.
+
 ## December 12, 2026
 
 **179 launchers on [ksu.codes](https://ksu.codes/)** on December 12, 2026. The signed-in menu showed all 179 and the guest menu showed 151. Turnover is included under Management. The 178 browser packages include one Grid Tools package for both Fabrication Studio and Mesh Editor.
