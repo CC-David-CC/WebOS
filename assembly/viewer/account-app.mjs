@@ -7,7 +7,7 @@ import {pdfcraftRecovery} from './pdfcraft-recovery.mjs';
 import {accountFileApp,accountFileOpenChoices,isPly,isFpgaSource,isMcraftPackage,isProjectJson,isSavedGamePath,isTextCraftSource} from './file-associations.mjs';
 
 const restoredOfficeApps = new Set(['document-editor','spreadsheet','data-explorer']);
-const checkpointEditors = new Set(['pocket-golf','memory-garden']);
+const checkpointEditors = new Set(['pocket-golf','memory-garden','gravity-pinball','kinetic-relay']);
 const mirrorFileEditors = new Set([
   ...restoredOfficeApps, 'pdf-viewer', 'pico-simulator', 'gcode-preview', 'calculator', 'jsketcher',
   'notebook', 'image-editor', 'svg-editor', 'excalidraw', 'diagrams-net', 'replicad', 'embroidery-studio',

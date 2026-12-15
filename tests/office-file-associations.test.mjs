@@ -517,6 +517,23 @@ test('Files recognizes Memory Garden checkpoints and leaves other JSON in Text E
   assert.equal(accountFileApp('Documents/Garden.json', 'files', bytes(memoryGardenSave)), 'text');
 });
 
+const physicsSaves = [
+  {...memoryGardenSave, appId:'gravity-pinball', kind:'physics-checkpoint'},
+  {...memoryGardenSave, appId:'kinetic-relay', kind:'logical-snapshot'},
+].map(save => ({...save, payload:{tick:1, paused:true, worldSnapshot:[1,2,3]}}));
+
+test('Files only dispatches supported game envelopes with a physics snapshot', () => {
+  for (const save of physicsSaves) {
+    const path = 'Table.GAME.JSON';
+    assert.equal(accountFileApp(path,'files',bytes(save)),save.appId);
+    assert.equal(accountFileApp('Table.json','files',bytes(save)),'text');
+    for (const changes of [
+      {appId:'text'}, {kind:'other'}, {contentVersion:'2'}, {payload:{}},
+      {schemaVersion:2}, {payload:{worldSnapshot:[]}}, {format:'other'},
+    ]) assert.equal(accountFileApp(path,'files',bytes({...save,...changes})),'text');
+  }
+});
+
 test('Files inspects game bytes before window activation and opens the selected current revision', async t => {
   class Element extends EventTarget {
     style = {};
@@ -529,7 +546,7 @@ test('Files inspects game bytes before window activation and opens the selected 
   t.after(() => { delete globalThis.document; delete globalThis.HTMLElement; delete globalThis.window; });
   const path = 'Documents/Project.game.json';
   const sha256 = 'a'.repeat(64);
-  const scenarios = [pocketGolfSave, memoryGardenSave].flatMap(save => ['account', 'anonymous'].map(kind => ({save, kind})));
+  const scenarios = [pocketGolfSave, memoryGardenSave, ...physicsSaves].flatMap(save => ['account', 'anonymous'].map(kind => ({save, kind})));
   for (const {save, kind} of scenarios) {
     const owner = 'test-owner';
     const session = {public: {kind, sub: owner, sid: 'test-session'}};

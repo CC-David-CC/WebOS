@@ -136,6 +136,10 @@ function savedGameApp(data) {
     const save = JSON.parse(new TextDecoder('utf-8', {fatal: true}).decode(data));
     if (!save || Array.isArray(save) || save.format !== 'ksu.game.save' || save.schemaVersion !== 1 ||
         !save.payload || typeof save.payload !== 'object' || Array.isArray(save.payload)) return null;
+    if (save.contentVersion === '1' && Array.isArray(save.payload.worldSnapshot) && save.payload.worldSnapshot.length > 0) {
+      if (save.appId === 'gravity-pinball' && save.kind === 'physics-checkpoint') return save.appId;
+      if (save.appId === 'kinetic-relay' && save.kind === 'logical-snapshot') return save.appId;
+    }
     if (save.appId === 'pocket-golf' && save.kind === 'pocket-golf-checkpoint/1' && save.contentVersion === '1') {
       return 'pocket-golf';
     }
