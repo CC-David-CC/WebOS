@@ -111,6 +111,8 @@ def check_release(backend, site):
                 "studies",
                 "thumbnail",
                 "pieces",
+                "labels",
+                "placement_guide",
                 "plans",
                 "bundle",
                 "fabrication",
