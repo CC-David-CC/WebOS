@@ -33,6 +33,9 @@ export function mountWorkspaceEditor(host, config, moduleUrl) {
     } while (current !== pending);
   }
   const manuscript = id === 'lovecraft';
+  const touch = manuscript && doc.defaultView.matchMedia?.('(pointer: coarse)').matches;
+  const hint = () => path + (touch ? ' · Choose a scene in Chapters. Edits autosave.' : ' · Ctrl+S to save editable files');
+  const pendingHint = () => 'Unsaved changes in '+path+(touch ? ' · Wait for Saved before closing.' : ' · Ctrl+S to save');
   if (manuscript) {
     Object.assign(tools.style, {display:'flex', alignItems:'center', flexWrap:'wrap', gap:'8px', padding:'4px 8px'});
     Object.assign(status.style, {flex:'1 1 220px', minWidth:'0', overflowWrap:'anywhere'});
@@ -177,7 +180,7 @@ export function mountWorkspaceEditor(host, config, moduleUrl) {
       frame.contentWindow.postMessage({type:prefix+':open',name:path.split('/').pop(),bytes:initial},origin,[initial]);
       initial = undefined;
       // LoveCraft sends failures and dirty state, but no opened acknowledgement.
-      status.textContent = path+' · Ctrl+S to save editable files';
+      status.textContent = hint();
       readyForWrites = true;
     } else if (action === 'opened' && !manuscript) {
       readyForWrites = true;
@@ -186,8 +189,10 @@ export function mountWorkspaceEditor(host, config, moduleUrl) {
       if (typeof msg.dirty !== 'boolean' && manuscript) return;
       dirty = Boolean(msg.dirty) || (!manuscript && Boolean(failedCopy));
       revision++;
-      if (manuscript && dirty && path && !busy && !failedCopy && readyForWrites)
-        status.textContent = 'Unsaved changes in '+path+' · Ctrl+S to save';
+      if (manuscript && path && !busy && !failedCopy && readyForWrites) {
+        if (dirty) status.textContent = pendingHint();
+        else if (status.textContent === pendingHint()) status.textContent = hint();
+      }
     } else if (action === 'failed') {
       if (!msg.id) {
         readyForWrites = false;
