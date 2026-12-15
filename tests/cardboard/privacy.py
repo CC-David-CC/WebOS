@@ -399,6 +399,53 @@ def authorization(pw, stack, folder):
         new.close()
 
 
+def quick_close(pw, stack, folder):
+    """An accepted window close must stop the shelf queue before a fast sign-out."""
+    from browser import FRAME, operation
+
+    who = "leavingshelf"
+    with Student(pw, stack, folder) as a:
+        a.sign_in(who, True)
+        for i in range(5):
+            doc = model(f"Model {i + 1}", {0: rectangle(i, 2, i + 2, 6)})
+            a.request("project-save", save_fields(doc))
+        p, held = a.page, []
+
+        def retain(route):
+            if operation(route.request) != "project-preview":
+                route.continue_()
+                return
+            response = route.fetch()
+            assert response.status == 200 and response.body().startswith(b"\x89PNG")
+            held.append((route, response))
+
+        pattern = "**/gateway/use"
+        p.route(pattern, retain)
+        a.launch()
+        expect(a.l("projects").locator(".card")).to_have_count(5)
+        for _ in range(200):
+            if len(held) == 2:
+                break
+            p.wait_for_timeout(50)
+        assert len(held) == 2
+        a.click(a.win.get_by_role("button", name="Close", exact=True))
+        expect(p.locator(FRAME)).to_have_attribute("inert", "", timeout=1200)
+        for route, response in list(held):
+            route.fulfill(response=response)
+            response.dispose()
+        expect(p.locator(FRAME)).to_have_count(0)
+        assert len(held) == 2
+        p.unroute(pattern, retain)
+        a.sign_out()
+        assert sum(op == "project-preview" and code == 200 for op, code in a.metrics["operations"]) == 2
+        for _ in range(2):
+            a.sign_in(who, load=False)
+            a.launch()
+            a.close()
+            a.sign_out()
+        a.metrics.update(previewsOnClose=2, remainingSuppressed=3, quickExits=2)
+
+
 def late_preview(pw, stack, folder):
     """Hold an authentic response after authorization, then leave that account."""
     from browser import operation

@@ -192,6 +192,7 @@ def exercise(section, pw, stack, folder, args):
                 privacy.lifecycle,
                 privacy.authorization,
                 privacy.late_preview,
+                privacy.quick_close,
                 database.pagination,
             ],
             "faults": [adversity.interrupted, adversity.stale, adversity.outages],
