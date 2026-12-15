@@ -1,5 +1,5 @@
 {
-  "observed": "2026-12-12",
+  "observed": "2026-12-15",
   "apps": [
     {
       "id": "robot-workbench",
@@ -1272,6 +1272,15 @@
       ],
       "guest": true,
       "source": "apps/texturecraft"
+    },
+    {
+      "id": "open-webui",
+      "path": [
+        "Office",
+        "Open WebUI"
+      ],
+      "guest": false,
+      "source": "apps/open-webui"
     },
     {
       "id": "ai-chat",

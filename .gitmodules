@@ -682,3 +682,6 @@
 [submodule "moodle"]
 	path = apps/moodle
 	url = ../moodle.git
+[submodule "open-webui"]
+	path = apps/open-webui
+	url = ../open-webui.git
