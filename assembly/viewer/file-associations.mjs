@@ -128,24 +128,30 @@ export function accountFileOpenChoices(path, data) {
   return [];
 }
 
-// Pocket Golf matches this envelope before it validates gameplay state.
-function isPocketGolfCheckpoint(data) {
-  if (!(data instanceof ArrayBuffer) && !ArrayBuffer.isView(data)) return false;
-  if (data.byteLength > 2 * 1024 * 1024) return false;
+// Files only recognizes the checkpoint envelope. The game validates its payload.
+function savedGameApp(data) {
+  if (!(data instanceof ArrayBuffer) && !ArrayBuffer.isView(data)) return null;
+  if (data.byteLength > 2 * 1024 * 1024) return null;
   try {
     const save = JSON.parse(new TextDecoder('utf-8', {fatal: true}).decode(data));
-    return !!save && !Array.isArray(save) && save.format === 'ksu.game.save' &&
-      save.schemaVersion === 1 && save.appId === 'pocket-golf' &&
-      save.kind === 'pocket-golf-checkpoint/1' && save.contentVersion === '1' &&
-      !!save.payload && typeof save.payload === 'object' && !Array.isArray(save.payload);
+    if (!save || Array.isArray(save) || save.format !== 'ksu.game.save' || save.schemaVersion !== 1 ||
+        !save.payload || typeof save.payload !== 'object' || Array.isArray(save.payload)) return null;
+    if (save.appId === 'pocket-golf' && save.kind === 'pocket-golf-checkpoint/1' && save.contentVersion === '1') {
+      return 'pocket-golf';
+    }
+    if (save.appId === 'memory-garden' && save.kind === 'logical-snapshot' && data.byteLength <= 1024 * 1024) {
+      return 'memory-garden';
+    }
   } catch {
-    return false;
+    // Unrecognized JSON remains available through the ordinary text action.
   }
+  return null;
 }
 
 export function accountFileApp(path, sourceApp, data) {
   if(sourceApp==='files'){
-    if (isSavedGamePath(path) && isPocketGolfCheckpoint(data)) return 'pocket-golf';
+    const game = isSavedGamePath(path) && savedGameApp(data);
+    if (game) return game;
     if (/[.](glb|gltf)$/i.test(path) || (isPly(path) && isGaussianPly(data))) return 'scene-viewer';
     if (/[.]ssproj$/i.test(path)) return 'splat-studio';
     if (/[.]robotbench$/i.test(path)) return 'robot-workbench';

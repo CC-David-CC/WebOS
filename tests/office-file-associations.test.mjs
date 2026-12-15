@@ -494,6 +494,29 @@ test('Files matches only a bounded Pocket Golf save envelope on the compound ext
   assert.equal(accountFileApp('Documents/Math Run.fraction-farm.json', 'files'), 'fraction-farm');
 });
 
+const memoryGardenSave = {
+  format: 'ksu.game.save',
+  schemaVersion: 1,
+  appId: 'memory-garden',
+  kind: 'logical-snapshot',
+  gameBuild: 'rules-1',
+  contentVersion: '1',
+  payload: {size: 'practice', moves: 2},
+};
+
+test('Files recognizes Memory Garden checkpoints and leaves other JSON in Text Editor', () => {
+  const path = 'Documents/Garden.GAME.JSON';
+  assert.equal(accountFileApp(path, 'files', bytes(memoryGardenSave)), 'memory-garden');
+  assert.equal(accountFileApp(path, 'files', bytes(memoryGardenSave).buffer), 'memory-garden');
+  for (const input of [
+    bytes({ordinary: true}), bytes({...memoryGardenSave, appId: 'chess-study'}),
+    bytes({...memoryGardenSave, schemaVersion: 2}), bytes({...memoryGardenSave, kind: 'other'}),
+    bytes({...memoryGardenSave, payload: null}), bytes({...memoryGardenSave, payload: []}),
+    Uint8Array.of(255), new Uint8Array(1024 * 1024 + 1),
+  ]) assert.equal(accountFileApp(path, 'files', input), 'text');
+  assert.equal(accountFileApp('Documents/Garden.json', 'files', bytes(memoryGardenSave)), 'text');
+});
+
 test('Files inspects game bytes before window activation and opens the selected current revision', async t => {
   class Element extends EventTarget {
     style = {};
@@ -502,11 +525,12 @@ test('Files inspects game bytes before window activation and opens the selected 
   }
   globalThis.HTMLElement = Element;
   globalThis.document = {createElement: () => new Element()};
-  globalThis.window = {CODI_VIEWER_PROFILE: {apps: ['pocket-golf', 'text']}};
+  globalThis.window = {CODI_VIEWER_PROFILE: {apps: ['pocket-golf', 'memory-garden', 'text']}};
   t.after(() => { delete globalThis.document; delete globalThis.HTMLElement; delete globalThis.window; });
-  const path = 'Documents/Pocket Golf.game.json';
+  const path = 'Documents/Project.game.json';
   const sha256 = 'a'.repeat(64);
-  for (const kind of ['account', 'anonymous']) {
+  const scenarios = [pocketGolfSave, memoryGardenSave].flatMap(save => ['account', 'anonymous'].map(kind => ({save, kind})));
+  for (const {save, kind} of scenarios) {
     const owner = 'test-owner';
     const session = {public: {kind, sub: owner, sid: 'test-session'}};
     const ctx = {owner, valid: () => true, files: {}};
@@ -538,9 +562,9 @@ test('Files inspects game bytes before window activation and opens the selected 
     await mounted.ready;
     assert.equal(await view.activateFile({path}), false);
     assert.deepEqual(calls.splice(0), kind === 'account' ? [['sync']] : []);
-    const selection = {path, sha256, data: bytes(pocketGolfSave)};
+    const selection = {path, sha256, data: bytes(save)};
     await view.openFile(selection);
-    assert.deepEqual(calls.splice(0), [['game', 'pocket-golf', {
+    assert.deepEqual(calls.splice(0), [['game', save.appId, {
       version: 1, storage: kind === 'anonymous' ? 'temporary' : 'mirror', path: '/' + path, sha256, owner,
     }]]);
     await view.openFile({...selection, data: bytes({hello: 'world'})});

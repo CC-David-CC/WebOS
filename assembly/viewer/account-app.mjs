@@ -7,11 +7,12 @@ import {pdfcraftRecovery} from './pdfcraft-recovery.mjs';
 import {accountFileApp,accountFileOpenChoices,isPly,isFpgaSource,isMcraftPackage,isProjectJson,isSavedGamePath,isTextCraftSource} from './file-associations.mjs';
 
 const restoredOfficeApps = new Set(['document-editor','spreadsheet','data-explorer']);
+const checkpointEditors = new Set(['pocket-golf','memory-garden']);
 const mirrorFileEditors = new Set([
   ...restoredOfficeApps, 'pdf-viewer', 'pico-simulator', 'gcode-preview', 'calculator', 'jsketcher',
   'notebook', 'image-editor', 'svg-editor', 'excalidraw', 'diagrams-net', 'replicad', 'embroidery-studio',
   'stitch-converter', 'arduino-simulator', 'digital-logic', 'circuitjs', 'electronics-design', 'kiri-moto', 'mesh-tool',
-  'pocket-golf'
+  ...checkpointEditors
 ]);
 const appSpecificFileOpeners = new Set(['analog-workbench','scene-viewer','splat-studio','robot-workbench','bimcraft','accounting','expenses','invoicing','contracts','help-desk','crm','inventory','time-tracking','point-of-sale','cap-table','field-service','legal-case-management','childcare','property-management','asset-register','fleet','shifts','hiring','workspace-wiki','surveys','records','honeydew','stitch-converter','firecraft','pixelcraft','lemon-studio','chromaforge','procraft','oxybrush','humanmotioncraft','align','mixstudio','retake','suhina','pro-wave','earthcraft','picasso-suite','lovecraft','freedawm','oxiguitar','circuit-lab','pico-simulator','esp32sim','riscv-rust','projectcraft','metriccraft','gcode-preview','opencadstudio','sewing-pattern-drafter','prosecraft','chiralcraft','fashioncraft','clothcraft','fontcraft','diacraft']);
 
@@ -159,7 +160,7 @@ export function mountAccountApp(mount, host, kind, officeRecovery = null, appAge
         return {status:'opened'};
       }
       if (mirrorFileEditors.has(target)) {
-        const available = target === 'pocket-golf' ? appAvailable(target) : window.CODI_VIEWER_PROFILE?.apps.includes(target);
+        const available = checkpointEditors.has(target) ? appAvailable(target) : window.CODI_VIEWER_PROFILE?.apps.includes(target);
         if (!available) throw Error('The editor for this file is unavailable. Use Download to keep a copy.');
         const path = '/' + file.path;
         const mirror = await host.storage.workspaceMirrorContext();
