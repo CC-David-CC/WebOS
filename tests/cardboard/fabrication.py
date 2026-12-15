@@ -65,6 +65,7 @@ def invalid(a, row):
         dict(scores=[[False, 3, 3, "v"]]),
         dict(scores=[SCORES[0]] * 4097),
         dict(scores="auto"),
+        dict(scores=None),
         dict(version="public"),
     ]
     with a.faults("project-layout", "project-export"):

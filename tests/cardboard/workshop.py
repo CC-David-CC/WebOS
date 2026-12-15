@@ -425,6 +425,11 @@ def limits(pw, stack, folder):
             dict(doc, layers={"0": [[1, 2], [1, 2]]}),
             dict(doc, layers={"0": [[True, 1]]}),
             dict(doc, layers={"0": [[1, 1.25]]}),
+            # Signed writes must not replace this valid study with one that
+            # the grid cannot reopen. All three fit the physical envelope.
+            dict(doc, layers={str(i): [[1, 1]] for i in range(4097)}),
+            dict(doc, layers={str(i): [[p, p] for p in range(5)] for i in range(3300)}),
+            dict(doc, layers={str(i): doc["layers"]["0"] for i in range(109)}),
         ]
         with a.faults("project-save"):
             for case in invalid:
