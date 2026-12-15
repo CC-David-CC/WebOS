@@ -220,7 +220,8 @@ def exercises(pw, stack, folder, cli):
         with a.faults("project-open", "project-export"):
             for row in originals.values():
                 a.request("project-open", identity(row), status=404)
-                a.request("project-export", dict(identity(row), version="approved", format="zip"), True, 404)
+                params = dict(identity(row), version="approved", format="zip", bed="24x36", scores=[])
+                a.request("project-export", params, True, 404)
         a.close()
     write_result(
         folder / "copies.json",
