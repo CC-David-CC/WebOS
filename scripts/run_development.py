@@ -340,6 +340,8 @@ def compute_gateway_type(directory, monitor, chat=None, mail=None, management=No
                     raise web.HTTPForbidden(text=str(exc)) from None
             if resource == 'moodle' and moodle is not None:
                 return moodle.launch(principal, request)
+            if resource == 'open-webui' and ai_chat is not None and hasattr(ai_chat, 'open_webui'):
+                return ai_chat.open_webui.issue(principal, request)
             if resource == 'ai-chat' and ai_chat is not None:
                 if (ai_chat.wordcraft and ai_chat.wordcraft.access and request.get('operation') in
                         ('list-chat-files','share-chat-file','change-chat-access','open-chat-report')):
@@ -913,6 +915,11 @@ async def create_application(public_root, private_root, origin, *, account_trans
             app.cleanup_ctx.append(moodle.serve)
         if ai_chat:
             ai_chat.register(app, gateway.jobs)
+            if inference is not None and os.getenv('WEBOS_OPEN_WEBUI_ORIGIN'):
+                from open_webui_sso import OpenWebUI
+                ai_chat.open_webui = OpenWebUI(accounts, os.environ['WEBOS_OPEN_WEBUI_ORIGIN'],
+                    Path(os.environ['CREDENTIALS_DIRECTORY'])/'open-webui-key', inference.store)
+                app.router.add_post('/internal-open-webui/session', ai_chat.open_webui.exchange)
         if inference:
             inference.register(app)
         install_weather(app)
