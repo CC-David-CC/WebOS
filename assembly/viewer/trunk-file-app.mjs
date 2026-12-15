@@ -20,6 +20,29 @@ export function mountWorkspaceEditor(host, config, moduleUrl) {
   let pending = Promise.resolve();
   let stopped = false;
   let failedCopy;
+  let unregisterWriter;
+  const manuscript = id === 'lovecraft';
+  if (manuscript) {
+    Object.assign(tools.style, {display:'flex', alignItems:'center', flexWrap:'wrap', gap:'8px', padding:'4px 8px'});
+    Object.assign(status.style, {flex:'1 1 220px', minWidth:'0', overflowWrap:'anywhere'});
+    if (!source) status.textContent = 'Choose Export backup in the library to save a copy in Files.';
+  }
+
+  async function pauseWriter() {
+    check();
+    const wasInert = element.inert;
+    element.inert = true;
+    const resume = () => { element.inert = wasInert; };
+    try {
+      await pending;
+      check();
+      if (failedCopy || dirty) throw Error('Save your manuscript in LoveCraft before transferring your files.');
+      return resume;
+    } catch (error) {
+      resume();
+      throw error;
+    }
+  }
 
   function check() {
     if (stopped || host.signal.aborted || host.session() !== session || host.storage.workspaceOwner() !== owner || !files?.valid())
@@ -31,6 +54,7 @@ export function mountWorkspaceEditor(host, config, moduleUrl) {
   function button(label, action) {
     const b = doc.createElement('button');
     b.type = 'button';
+    if (manuscript) b.style.minHeight = '44px';
     b.textContent = label;
     b.onclick = () => void Promise.resolve().then(action).catch(report);
     tools.append(b);
@@ -132,12 +156,16 @@ export function mountWorkspaceEditor(host, config, moduleUrl) {
     if (action === 'ready' && initial && id === 'lovecraft') {
       frame.contentWindow.postMessage({type:prefix+':open',name:path.split('/').pop(),bytes:initial},origin,[initial]);
       initial = undefined;
+      // LoveCraft sends failures and dirty state, but no opened acknowledgement.
+      status.textContent = path+' · Ctrl+S to save changes';
       readyForWrites = true;
     } else if (action === 'opened') {
       readyForWrites = true;
       status.textContent = 'Opened '+path;
     } else if (action === 'dirty') {
       dirty = Boolean(msg.dirty) || Boolean(failedCopy);
+      if (manuscript && dirty && path && !busy && !failedCopy && readyForWrites)
+        status.textContent = 'Unsaved changes in '+path+' · Ctrl+S to save';
     } else if (action === 'failed') {
       if (!msg.id) readyForWrites = false;
       report(msg.error ?? 'The editor could not open the file.');
@@ -184,6 +212,7 @@ export function mountWorkspaceEditor(host, config, moduleUrl) {
       if (window.wasmBindings) deliver();
       else window.addEventListener('TrunkApplicationStarted',deliver,{once:true,signal:host.signal});
     },{signal:host.signal});
+    if (manuscript) unregisterWriter = files.registerFileWriter?.(pauseWriter);
     frame.src = url.href;
     controls();
   })().catch(error => { report(error); throw error; });
@@ -194,6 +223,6 @@ export function mountWorkspaceEditor(host, config, moduleUrl) {
       if (!dirty) return true;
       return host.ui.confirm('Close '+name+' with unsaved changes?', {confirmLabel:'Close',signal:host.signal});
     },
-    dispose() { stopped = true; frame.remove(); },
+    dispose() { stopped = true; unregisterWriter?.(); frame.remove(); },
   };
 }
