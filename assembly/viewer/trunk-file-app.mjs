@@ -20,23 +20,36 @@ export function mountWorkspaceEditor(host, config, moduleUrl) {
   let pending = Promise.resolve();
   let stopped = false;
   let failedCopy;
-  let unregisterWriter;
+  let unregisterWriter, revision = 0, paused = false, openFailed = false;
+  const unsaved = () => dirty || Boolean(failedCopy);
+  const lifecycle = {
+    snapshot: () => ({revision, dirty:unsaved(), pending:busy}),
+  };
+  async function settle() {
+    let current;
+    do {
+      current = pending;
+      await current;
+    } while (current !== pending);
+  }
   const manuscript = id === 'lovecraft';
   if (manuscript) {
     Object.assign(tools.style, {display:'flex', alignItems:'center', flexWrap:'wrap', gap:'8px', padding:'4px 8px'});
     Object.assign(status.style, {flex:'1 1 220px', minWidth:'0', overflowWrap:'anywhere'});
-    if (!source) status.textContent = 'Choose Export backup in the library to save a copy in Files.';
+    if (!source) status.textContent = 'This library is shared in this browser. Choose Export backup to copy your work to Files.';
   }
 
   async function pauseWriter() {
     check();
+    if (paused) throw Error('A file transfer is already in progress.');
     const wasInert = element.inert;
+    paused = true;
     element.inert = true;
-    const resume = () => { element.inert = wasInert; };
+    const resume = () => { paused = false; element.inert = wasInert; };
     try {
-      await pending;
+      await settle();
       check();
-      if (failedCopy || dirty) throw Error('Save your manuscript in LoveCraft before transferring your files.');
+      if (unsaved() || busy) throw Error('Save your manuscript in LoveCraft before transferring your files.');
       return resume;
     } catch (error) {
       resume();
@@ -123,13 +136,15 @@ export function mountWorkspaceEditor(host, config, moduleUrl) {
     const filename = String(packet.name ?? '').split(/[\\/]/).pop();
     if (!filename?.toLowerCase().endsWith(extension)) throw Error('Unexpected document type.');
     const body = new Blob([packet.bytes]);
-    dirty = true;
+    const backup = manuscript && copy;
+    if (!backup) dirty = true;
     try {
       const target = copy || !path ? await choose(filename) : path;
       check();
       if (!target) throw Error('Save canceled. Your work is still open.');
       // A backup of a browser library is an independent file. The native
       // library keeps its own autosave until the person reopens that backup.
+      if (backup && target === path) throw Error('Choose a different name for the backup. Use Ctrl+S to update this manuscript.');
       const savingBound = !copy || Boolean(source && target === path);
       const expected = target === path ? version : null;
       status.textContent = 'Saving '+target+'…';
@@ -138,11 +153,15 @@ export function mountWorkspaceEditor(host, config, moduleUrl) {
       if (savingBound) bind(target, receipt.sha256);
       if (packet.id && id === 'lovecraft') frame.contentWindow.postMessage({type:prefix+':saved',id:packet.id},origin);
       if (packet.id && id === 'freedawm') frame.contentWindow.wasmBindings.confirmWorkspaceSave(packet.id);
-      if (copy) dirty = false;
-      dismissRecovery();
-      status.textContent = 'Saved '+target;
+      if (copy && !manuscript) dirty = false;
+      // A library export is independent of the open document's versioned save.
+      if (!manuscript || !failedCopy || failedCopy.backup === backup) dismissRecovery();
+      status.textContent = backup
+        ? 'Backup saved '+target+(unsaved() ? '. The original still has unsaved changes.' : '')
+        : 'Saved '+target;
     } catch (error) {
-      failedCopy = {name:filename,body};
+      // Preserve the unsaved manuscript if a subsequent export also fails.
+      if (!backup || !failedCopy || failedCopy.backup) failedCopy = {name:filename,body,backup};
       download.hidden = false;
       throw error;
     }
@@ -153,23 +172,30 @@ export function mountWorkspaceEditor(host, config, moduleUrl) {
     if (!msg || typeof msg.type !== 'string' || !msg.type.startsWith(prefix+':')) return;
     try { check(); } catch { return; }
     const action = msg.type.slice(prefix.length+1);
+    if (manuscript && openFailed) return;
     if (action === 'ready' && initial && id === 'lovecraft') {
       frame.contentWindow.postMessage({type:prefix+':open',name:path.split('/').pop(),bytes:initial},origin,[initial]);
       initial = undefined;
       // LoveCraft sends failures and dirty state, but no opened acknowledgement.
-      status.textContent = path+' · Ctrl+S to save changes';
+      status.textContent = path+' · Ctrl+S to save editable files';
       readyForWrites = true;
-    } else if (action === 'opened') {
+    } else if (action === 'opened' && !manuscript) {
       readyForWrites = true;
       status.textContent = 'Opened '+path;
     } else if (action === 'dirty') {
-      dirty = Boolean(msg.dirty) || Boolean(failedCopy);
+      if (typeof msg.dirty !== 'boolean' && manuscript) return;
+      dirty = Boolean(msg.dirty) || (!manuscript && Boolean(failedCopy));
+      revision++;
       if (manuscript && dirty && path && !busy && !failedCopy && readyForWrites)
         status.textContent = 'Unsaved changes in '+path+' · Ctrl+S to save';
     } else if (action === 'failed') {
-      if (!msg.id) readyForWrites = false;
+      if (!msg.id) {
+        readyForWrites = false;
+        if (manuscript) { openFailed = true; initial = undefined; }
+      }
       report(msg.error ?? 'The editor could not open the file.');
     } else if (action === 'save' || action === 'save-as') {
+      revision++;
       busy = true;
       controls();
       const operation = pending.then(() => write(msg, action === 'save-as' || msg.saveAs === true));
@@ -217,10 +243,11 @@ export function mountWorkspaceEditor(host, config, moduleUrl) {
     controls();
   })().catch(error => { report(error); throw error; });
   return {
+    lifecycle: manuscript ? lifecycle : undefined,
     element, ready, focus:() => frame.focus(),
     async requestClose() {
-      await pending;
-      if (!dirty) return true;
+      await settle();
+      if (!unsaved() && !busy) return true;
       return host.ui.confirm('Close '+name+' with unsaved changes?', {confirmLabel:'Close',signal:host.signal});
     },
     dispose() { stopped = true; unregisterWriter?.(); frame.remove(); },

@@ -9,7 +9,7 @@ const path = 'Documents/Lighthouse.prosecraft';
 const encoder = new TextEncoder();
 const manuscript = encoder.encode('Original scene');
 
-function fixture({readVersion = original, conflict = false} = {}) {
+function fixture({readVersion = original, conflict = false, backup = 'Backup.prosecraft'} = {}) {
   const window = new EventTarget();
   const frameWindow = {messages:[], postMessage(message) { this.messages.push(message); }};
   const nodes = [];
@@ -31,17 +31,23 @@ function fixture({readVersion = original, conflict = false} = {}) {
     read:async () => ({data:manuscript, sha256:readVersion}),
     async write(name, bytes, expected) {
       writes.push({name, body:await bytes.text(), expected});
-      if (conflict) throw Error('File changed on another desktop');
+      if (conflict && name === path) throw Error('File changed on another desktop');
       return {sha256:updated};
     },
   };
   const session = {}, controller = new AbortController();
+  const writers = new Set();
+  const context = {valid:() => true, files, registerFileWriter(fn) {
+    writers.add(fn);
+    return () => writers.delete(fn);
+  }};
   const host = {
     document:doc, signal:controller.signal, session:() => session,
     w:{launchContext:{storage:'account',owner:'alice',path,sha256:original}},
-    storage:{workspaceOwner:() => 'alice', workspaceFileContext:async () => ({valid:() => true, files})},
+    storage:{workspaceOwner:() => 'alice', workspaceFileContext:async () => context,
+      pickWorkspaceFile:async () => '/Documents'},
     desktop:{updateAccountFileBinding:(_window, resource) => bindings.push(resource)},
-    ui:{confirm:async () => false},
+    ui:{confirm:async () => false, prompt:async () => backup},
   };
   const view = mountWorkspaceEditor(host, {
     id:'lovecraft',name:'LoveCraft',extension:'.prosecraft',prefix:'prosecraft-rs',title:'Editor',
@@ -50,7 +56,7 @@ function fixture({readVersion = original, conflict = false} = {}) {
     const event = Object.assign(new Event('message'), {source, origin:from, data:{type:'prosecraft-rs:'+type, ...payload}});
     window.dispatchEvent(event);
   }
-  return {view, frameWindow, nodes, writes, bindings, receive, controller};
+  return {view, frameWindow, nodes, writes, bindings, receive, controller, writers, files};
 }
 
 const save = {name:'Lighthouse.prosecraft',id:'revision-1',bytes:encoder.encode('Revised scene').buffer};
@@ -96,4 +102,72 @@ test('a stale Files selection or a native parse failure cannot replace the file'
   f.receive('save',save);
   await f.view.requestClose();
   assert.deepEqual(f.writes,[]);
+});
+
+const exportPacket = {name:'Backup.prosecraft',bytes:encoder.encode('A backup').buffer};
+
+test('the selected filename replaces Opening, even without an opened packet', async () => {
+  const f = fixture();
+  await f.view.ready;
+  const label = f.nodes.find(node => node.tag === 'span');
+  assert.equal(label.textContent,'Opening '+path);
+  f.receive('ready');
+  assert.ok(label.textContent.startsWith(path));
+  assert.match(label.textContent,/Ctrl\+S/);
+  f.receive('failed',{error:'Invalid manuscript'});
+  f.receive('ready');
+  f.receive('opened');
+  f.receive('save',save);
+  await f.view.requestClose();
+  assert.equal(label.textContent,'Invalid manuscript');
+  assert.deepEqual(f.writes,[]);
+});
+
+for (const conflict of [false,true]) {
+  test('export retains '+(conflict?'a failed save and its recovery copy':'unsaved manuscript edits'), async () => {
+    const f = fixture({conflict});
+    await f.view.ready;
+    const [pause] = f.writers;
+    f.receive('ready');
+    f.receive('dirty',{dirty:true});
+    if (conflict) f.receive('save',save);
+    f.receive('save-as',exportPacket);
+    assert.equal(f.view.lifecycle.snapshot().pending,true);
+    assert.equal(await f.view.requestClose(),false);
+    assert.deepEqual(f.writes.at(-1),{name:'Documents/Backup.prosecraft',body:'A backup',expected:null});
+    assert.equal(f.nodes.find(node => node.textContent === 'Download unsaved copy').hidden,!conflict);
+    assert.equal(f.view.lifecycle.snapshot().dirty,true);
+    await assert.rejects(pause(),/Save your manuscript/);
+    assert.ok(!f.view.element.inert);
+    f.view.dispose();
+    assert.equal(f.writers.size,0);
+  });
+}
+
+test('export cannot replace the bound manuscript', async () => {
+  const f = fixture({backup:'Lighthouse'});
+  await f.view.ready;
+  f.receive('ready');
+  f.receive('save-as',exportPacket);
+  assert.equal(await f.view.requestClose(),false);
+  assert.deepEqual(f.writes,[]);
+  assert.match(f.nodes.find(node => node.tag === 'span').textContent,/different name/);
+});
+
+test('a late save while guest Files are frozen remains recoverable and visible to the desktop', async () => {
+  const f = fixture();
+  await f.view.ready;
+  f.receive('ready');
+  const [pause] = f.writers;
+  const before = f.view.lifecycle.snapshot();
+  const resume = await pause();
+  assert.ok(f.view.element.inert);
+  f.files.write = async () => { throw Error('Files frozen'); };
+  f.receive('save',save);
+  assert.equal(await f.view.requestClose(),false);
+  const after = f.view.lifecycle.snapshot();
+  assert.ok(after.revision > before.revision && after.dirty && !after.pending);
+  assert.equal(f.nodes.find(node => node.textContent === 'Download unsaved copy').hidden,false);
+  resume();
+  assert.ok(!f.view.element.inert);
 });
