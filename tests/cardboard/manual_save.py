@@ -245,3 +245,31 @@ def windows(pw, stack, folder):
         assert verify_project(a, model(name, {0: {(names.index(name), 1)}}))[1] == 1
         a.metrics.update(cancelled=cancelled, completed=selected)
         a.close()
+
+
+def restart(pw, stack, folder):
+    """A connected student can finish unsaved work after the gateway returns."""
+    with Student(pw, stack, folder) as a:
+        who, name = "studiodraft", "Work in progress"
+        a.sign_in(who, True)
+        a.launch()
+        a.new(name)
+        a.click(a.cell(4, 7))
+        a.save()
+        original = model(name, {0: {(4, 7)}})
+        first, n = verify_project(a, original)
+        assert n == 1
+        a.click(a.cell(5, 7))
+        a.unsaved()
+        a.metrics["liveRestart"] = a.restart_desktop(who)
+        a.unsaved()
+        expect(a.cell(5, 7)).to_have_attribute("aria-pressed", "true")
+        assert verify_project(a, original) == (first, 1)
+        assert sum(op == "project-save" for op, code in a.metrics["operations"]) == 1
+        a.shot("kept-draft")
+        a.save()
+        updated = model(name, {0: {(4, 7), (5, 7)}})
+        second, n = verify_project(a, updated)
+        assert second["id"] == first["id"] and n == 2
+        a.close()
+        a.sign_out()

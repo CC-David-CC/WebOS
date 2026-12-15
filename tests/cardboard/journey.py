@@ -6,6 +6,7 @@ from pathlib import Path
 from playwright.sync_api import expect
 
 from browser import Student, midpoint, write_result
+from studies import browse
 from projects import (
     PAVILION,
     TERRAIN,
@@ -122,6 +123,7 @@ def construct(a):
     a.launch("01-cad")
     expect(a.l("projects").locator(".card")).to_have_count(0)
     a.shot("02-studies")
+    browse(a)
     build_pavilion(a)
     a.hit("home")
     a.ready()

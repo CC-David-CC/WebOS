@@ -210,7 +210,9 @@ def lifecycle(pw, stack, folder):
         copies = []
         for study in studies:
             doc = study["document"]
-            a.click(a.l("studies").get_by_text(doc["name"], exact=True))
+            a.library()
+            a.click(a.l("extra-studies").locator("summary"))
+            a.click(a.l("studies").get_by_role("button", name="Edit a copy of " + doc["name"], exact=True))
             expect(a.l("project-title")).to_have_text(doc["name"])
             a.unsaved()
             a.save()

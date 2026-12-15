@@ -227,10 +227,51 @@ class Student:
         self.metrics["appWindows"].append(box)
 
     def ready(self):
-        self.l("starters").wait_for()
+        self.l("study-link").wait_for()
         self.settled()
         expect(self.l("new")).to_be_enabled()
-        expect(self.ui.locator("#studies .card")).to_have_count(3)
+        expect(self.l("starters")).to_be_hidden()
+        expect(self.ui.locator("#shelf [data-study]")).to_have_count(0)
+        expect(self.l("browse")).to_be_enabled()
+
+    def library(self):
+        self.hit("browse")
+        self.l("starters").wait_for()
+        self.settled()
+        expect(self.l("personal")).to_be_hidden()
+        expect(self.ui.locator("#architecture .study-pair")).to_have_count(5)
+        expect(self.ui.locator("#architecture .model-card")).to_have_count(10)
+        expect(self.ui.locator("#studies .model-card")).to_have_count(3)
+        expect(self.l("studies")).to_be_hidden()
+        self.l("architecture").evaluate(
+            "grid => Promise.all([...grid.querySelectorAll('img')].map(i => i.decode()))"
+        )
+
+    def restart_desktop(self, name="Anon"):
+        """Watch the normal status poll and session recovery without forcing navigation."""
+        self.button("Session: " + name).wait_for()
+        p = self.page
+
+        def status(response):
+            return urlparse(response.url).path == "/api/v1/desktop-status"
+
+        prior = p.wait_for_event("response", predicate=status, timeout=15000)
+        assert prior.status == 200
+        old = prior.json()["epoch"]
+        before = self.stack.process.pid
+        with (
+            p.expect_response(
+                lambda response: urlparse(response.url).path == "/config.json", timeout=20000
+            ) as policy,
+            p.expect_response(status, timeout=15000) as next_status,
+        ):
+            after = self.stack.restart()
+        assert before != after
+        assert next_status.value.status == 200 and next_status.value.json()["epoch"] != old
+        assert policy.value.status == 200 and not policy.value.finished()
+        expect(p.locator("#desktop-recovery")).to_be_hidden(timeout=15000)
+        expect(self.button("Session: " + name)).to_be_enabled()
+        return before, after
 
     def settled(self):
         self.ui.locator("#app:not([inert])").wait_for()

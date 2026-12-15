@@ -28,7 +28,7 @@ BEDS = {"24x36": (36, 24), "36x48": (48, 36)}
 
 
 def bbox(points):
-    x, y = zip(*points)
+    x, y = zip(*points, strict=True)
     return min(x), min(y), max(x) + 1, max(y) + 1
 
 
@@ -69,7 +69,8 @@ def bounds(material):
 def segments(line, closed=True):
     points = list(map(tuple, line))
     assert len(points) >= (4 if closed else 2), points
-    return list(zip(points, points[1:] + points[: int(closed)]))
+    starts = points if closed else points[:-1]
+    return list(zip(starts, points[1:] + points[: int(closed)], strict=True))
 
 
 def intervals(edges):
@@ -213,7 +214,7 @@ def paper(pdf, doc, n, m):
     for t in m["cut_templates"]:
         assert f"Template {t['id']} | " in assembly
         assert f"repeat quantity {t['copies']} | NOT TO SCALE" in assembly
-    for z, group in doc["layers"].items():
+    for z in doc["layers"]:
         assert f"Layer {z}: {m['by_layer_pieces'][z]} cut piece" in assembly
         assert f"bottom {int(z) * doc['thickness_um'] / 1000:g} mm" in assembly
     return dict(pages=len(book), trueScalePages=len(jobs), posterPages=posters, calibrationPt=72)
@@ -319,8 +320,8 @@ def laser(z, job, parts, doc, n, bed, requested, cli, direct=None):
                 assert l - R >= MARGIN or L - r >= MARGIN or t - B >= MARGIN or T - b >= MARGIN
             placed.append((l, t, r, b))
 
-            def point(pt):
-                return (l + (pt[0] - x) * side, t + (pt[1] - y) * side)
+            def point(pt, x_offset=l - x * side, y_offset=t - y * side):
+                return (x_offset + pt[0] * side, y_offset + pt[1] * side)
 
             outlines = [(point(a), point(b)) for a, b in bounds(material)]
             scores = []

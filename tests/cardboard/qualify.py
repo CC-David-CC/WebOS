@@ -22,6 +22,7 @@ import manual_save
 import privacy
 import record
 import recovery
+import studies
 import vectorcraft
 import workshop
 from browser import SIZES, write_result
@@ -32,6 +33,7 @@ APP = "cardboard-studio"
 OWNER = "apps/" + APP
 SECTIONS = [
     *SIZES,
+    "studies",
     "fabrication",
     "editor",
     "manual",
@@ -102,7 +104,17 @@ def check_release(backend, site):
         "migrations/002_review.psql",
         *(
             "app/" + x + ".py"
-            for x in ("__init__", "model", "examples", "studies", "thumbnail", "pieces", "plans", "bundle", "fabrication")
+            for x in (
+                "__init__",
+                "model",
+                "examples",
+                "studies",
+                "thumbnail",
+                "pieces",
+                "plans",
+                "bundle",
+                "fabrication",
+            )
         ),
     }
     assert code == required, code.symmetric_difference(required)
@@ -155,6 +167,8 @@ def exercise(section, pw, stack, folder, args):
         sheets = list((folder / "reopen").glob("*.ai"))
         assert len(sheets) == 3
         vectorcraft.compare(pw, stack, folder / "vectorcraft", sheets, args.cli)
+    elif section == "studies":
+        studies.exercises(pw, stack, folder, args.cli)
     elif section == "fabrication":
         fabrication.exercises(pw, stack, folder, args.cli)
         fabrication.varied(pw, stack, folder / "scales", args.cli)
@@ -172,7 +186,7 @@ def exercise(section, pw, stack, folder, args):
     else:
         checks = {
             "editor": [workshop.editor, workshop.layout, workshop.gesture, workshop.limits],
-            "manual": [manual_save.saves, manual_save.settings, manual_save.windows],
+            "manual": [manual_save.saves, manual_save.settings, manual_save.windows, manual_save.restart],
             "privacy": [
                 privacy.direct,
                 privacy.lifecycle,

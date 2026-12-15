@@ -263,12 +263,8 @@ def show(pw, stack, folder, cli, pace=1):
         p.wait_for_load_state("networkidle")
         a.pause(750)
         a.chapter("Restart the local backend and sign back in")
-        before = stack.process.pid
-        after = stack.restart()
-        assert before != after
-        # A new WebOS load after restart uses the new desktop epoch.
-        # Keep recording on this page through the entire transition.
-        a.sign_student(who, load=True)
+        before, after = a.restart_desktop()
+        a.sign_student(who, load=False)
         a.launch()
         expect(a.l("projects").locator("img")).to_have_count(2)
         a.shot("12-reopened")
@@ -323,7 +319,9 @@ def show(pw, stack, folder, cli, pace=1):
     target = folder / "cardboard-studio.mp4"
     geometry = {
         "pavilion": verify_kit(folder / "pavilion.zip", pavilion(1), 2, "approved", cli, direct=True),
-        "terrain": verify_kit(folder / "terrain.zip", terrain(), 1, "approved", cli, bed="36x48", direct=True),
+        "terrain": verify_kit(
+            folder / "terrain.zip", terrain(), 1, "approved", cli, bed="36x48", direct=True
+        ),
     }
     assert (folder / "preserved.zip").read_bytes() == (folder / "pavilion.zip").read_bytes()
     write_result(folder / "geometry.json", geometry)
