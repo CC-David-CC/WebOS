@@ -9,6 +9,7 @@ from pathlib import Path
 import subprocess
 import shutil
 import tarfile
+import tempfile
 
 from component_sources import object_format, read_pins, release_provenance, verify_release
 
@@ -28,6 +29,7 @@ def cardboard_build_environment():
     options = flags.split('\x1f') if flags else env.get('RUSTFLAGS', '').split()
     cargo = Path(env.get('CARGO_HOME') or Path.home()/'.cargo').resolve()
     target = Path(env.get('CARGO_TARGET_DIR') or ROOT/'apps/cardboard-studio/laser/target').resolve()
+    env['CARGO_TARGET_DIR'] = str(target)
     for path, replacement in ((ROOT, '/webos'), (cargo, '/cargo'), (target, '/target')):
         options.append(f'--remap-path-prefix={path}={replacement}')
     env['CARGO_ENCODED_RUSTFLAGS'] = '\x1f'.join(options)
@@ -68,9 +70,22 @@ def package_cardboard(out, pins, versions):
         target = out / 'vectorcraft' / name
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(git(vector, 'show', versions[vector] + ':' + name))
-    build = subprocess.run(['cargo', 'build', '--release', '--locked', '--message-format=json-render-diagnostics'],
-                           cwd=ROOT / app / 'laser', stdout=subprocess.PIPE, text=True, check=True,
-                           env=cardboard_build_environment())
+    # Cargo hashes absolute paths into crate metadata for local dependencies
+    # outside the package root. rustc's path remapping only fixes diagnostics.
+    # Give both clean checkouts the same relative paths. Keep the sources and
+    # lockfile pinned and rebase only the sibling library paths in a scratch manifest.
+    env = cardboard_build_environment()
+    target = Path(env['CARGO_TARGET_DIR'])
+    target.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix='cardboard-', dir=target) as directory:
+        stage = Path(directory)
+        (stage / 'src').symlink_to(ROOT / app / 'laser' / 'src', target_is_directory=True)
+        (stage / 'vectorcraft').symlink_to(ROOT / vector, target_is_directory=True)
+        manifest = git(app, 'show', versions[app] + ':laser/Cargo.toml')
+        (stage / 'Cargo.toml').write_bytes(manifest.replace(b'"../../vectorcraft/', b'"vectorcraft/'))
+        (stage / 'Cargo.lock').write_bytes(git(app, 'show', versions[app] + ':laser/Cargo.lock'))
+        build = subprocess.run(['cargo', 'build', '--release', '--locked', '--message-format=json-render-diagnostics'],
+                               cwd=stage, stdout=subprocess.PIPE, text=True, check=True, env=env)
     artifacts = [json.loads(line) for line in build.stdout.splitlines()]
     binary, = (entry['executable'] for entry in artifacts if entry.get('executable')
                and entry['target']['name'] == 'cardboard-ai')
