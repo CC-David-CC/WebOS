@@ -4,7 +4,15 @@ const suffix = '.isuccess';
 const limit = 128 * 1024;
 let initialized;
 
+function practiceFile(content) {
+  const body = new Blob([content],{type:'text/plain;charset=utf-8'});
+  if (body.size > limit) throw Error('Practice files must be smaller than 128 KiB.');
+  return body;
+}
+
 export function mount(host) {
+  const session = host.session();
+  const guest = session.public.kind === 'anonymous';
   const element = document.createElement('section');
   element.className = 'window-content practice-workspace';
   const tools = document.createElement('div');
@@ -22,9 +30,17 @@ export function mount(host) {
     button.textContent = label;
     tools.append(button);
   }
+  let download;
+  if (guest) {
+    download = document.createElement('button');
+    download.type = 'button';
+    download.textContent = 'Download';
+    const notice = document.createElement('small');
+    notice.textContent = 'Guest saves disappear when you reload or close this tab. Download to keep a copy.';
+    tools.append(download, notice);
+  }
   tools.append(status);
   element.append(tools, canvas);
-  const session = host.session();
   const owner = session.public.sub;
   let releasePractice;
   let context, practice, binding, clean, disposed = false, pending = false;
@@ -41,6 +57,7 @@ export function mount(host) {
   }
   function buttons(disabled) {
     open.disabled = save.disabled = saveAs.disabled = disabled;
+    if (download) download.disabled = disabled;
   }
   function reportError(error) {
     if (!disposed) status.textContent = error instanceof Error ? error.message : String(error);
@@ -68,7 +85,7 @@ export function mount(host) {
   async function chooseSavePath() {
     const folder = await host.storage.pickWorkspaceFile({foldersOnly:true, signal:host.signal});
     if (!folder) return null;
-    const name = await host.ui.prompt('File name', {title:'Save practice session', value:binding?.path.split('/').pop() || 'Practice'+suffix, confirmLabel:'Save', signal:host.signal});
+    const name = await host.ui.prompt('File name', {title:guest ? 'Save temporary practice session' : 'Save practice session', value:binding?.path.split('/').pop() || 'Practice'+suffix, confirmLabel:'Save', signal:host.signal});
     if (name == null) return null;
     const trimmed = name.trim();
     if (!trimmed || trimmed === '.' || trimmed === '..' || /[\\/\u0000-\u001f]/.test(trimmed)) throw Error('Choose a file name without a folder separator.');
@@ -91,12 +108,25 @@ export function mount(host) {
     }
     check();
     const content = practice.document();
-    const body = new Blob([content],{type:'text/plain;charset=utf-8'});
-    if (body.size > limit) throw Error('Practice files must be smaller than 128 KiB.');
+    const body = practiceFile(content);
     const result = await context.files.write(path, body, expected, {signal:host.signal});
     check();
     bind(path,result.sha256,content);
-    status.textContent = 'Saved ' + path.split('/').pop();
+    status.textContent = (guest ? 'Saved temporarily: ' : 'Saved ') + path.split('/').pop();
+  }
+  async function downloadDocument() {
+    check();
+    const link = document.createElement('a');
+    link.download = binding?.path.split('/').pop() || 'Practice'+suffix;
+    const url = URL.createObjectURL(practiceFile(practice.document()));
+    try {
+      link.href = url;
+      link.click();
+      status.textContent = 'Download requested: ' + link.download;
+    } finally {
+      // Give the browser time to resolve the URL even if this window closes.
+      setTimeout(() => URL.revokeObjectURL(url), 30000);
+    }
   }
   function run(operation) {
     if (pending || !practice || disposed) return;
@@ -105,6 +135,7 @@ export function mount(host) {
     operation().catch(reportError)
       .finally(() => {pending=false;if (!disposed) buttons(false);});
   }
+  if (download) download.onclick = () => run(downloadDocument);
   open.onclick = () => run(openDocument);
   save.onclick = () => run(() => saveDocument(false));
   saveAs.onclick = () => run(() => saveDocument(true));
