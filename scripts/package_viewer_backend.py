@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Package test-server code without account data or dependency installation."""
 import argparse
+import gzip
 import hashlib
 import json
 import os
@@ -17,6 +18,35 @@ ACCOUNTS_BACKEND = 'c53a2f64b287b1f59bd90cdcd355766c5d713e63'
 
 def git(owner, *args):
     return subprocess.check_output(['git', '--no-optional-locks', '-c', 'core.hooksPath=/dev/null', '-C', str(ROOT / owner), *args])
+
+
+def cardboard_build_environment():
+    # rustc embeds absolute source paths in panic diagnostics. Preserve caller
+    # options and remove checkout and dependency-cache names from the adapter.
+    env = os.environ.copy()
+    flags = env.get('CARGO_ENCODED_RUSTFLAGS')
+    options = flags.split('\x1f') if flags else env.get('RUSTFLAGS', '').split()
+    cargo = Path(env.get('CARGO_HOME') or Path.home()/'.cargo').resolve()
+    target = Path(env.get('CARGO_TARGET_DIR') or ROOT/'apps/cardboard-studio/laser/target').resolve()
+    for path, replacement in ((ROOT, '/webos'), (cargo, '/cargo'), (target, '/target')):
+        options.append(f'--remap-path-prefix={path}={replacement}')
+    env['CARGO_ENCODED_RUSTFLAGS'] = '\x1f'.join(options)
+    return env
+
+
+def pinned_archive(archive, out):
+    # An identical pinned tree must produce the same transport bytes, even
+    # when built under another directory name or Unix account.
+    with archive.open('xb') as raw, gzip.GzipFile(filename='', mode='wb', fileobj=raw, mtime=0) as zipped:
+        with tarfile.open(fileobj=zipped, mode='w') as tar:
+            for file in sorted(out.rglob('*')):
+                if not file.is_file():
+                    continue
+                info = tar.gettarinfo(file, arcname=file.relative_to(out).as_posix())
+                info.uid = info.gid = info.mtime = 0
+                info.uname = info.gname = ''
+                with file.open('rb') as data:
+                    tar.addfile(info, data)
 
 
 def package_cardboard(out, pins, versions):
@@ -39,7 +69,8 @@ def package_cardboard(out, pins, versions):
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(git(vector, 'show', versions[vector] + ':' + name))
     build = subprocess.run(['cargo', 'build', '--release', '--locked', '--message-format=json-render-diagnostics'],
-                           cwd=ROOT / app / 'laser', stdout=subprocess.PIPE, text=True, check=True)
+                           cwd=ROOT / app / 'laser', stdout=subprocess.PIPE, text=True, check=True,
+                           env=cardboard_build_environment())
     artifacts = [json.loads(line) for line in build.stdout.splitlines()]
     binary, = (entry['executable'] for entry in artifacts if entry.get('executable')
                and entry['target']['name'] == 'cardboard-ai')
@@ -271,10 +302,13 @@ def main():
                 value[name] = running[name]
     value.update(release_provenance(value['components'], value['parentCommit'], pins))
     (out / 'backend-release.json').write_text(json.dumps(value, indent=2) + '\n')
-    with tarfile.open(archive, 'w:gz') as tar:
-        for file in sorted(out.rglob('*')):
-            if file.is_file():
-                tar.add(file, arcname=file.relative_to(out).as_posix(), recursive=False)
+    if args.pinned_components:
+        pinned_archive(archive, out)
+    else:
+        with tarfile.open(archive, 'w:gz') as tar:
+            for file in sorted(out.rglob('*')):
+                if file.is_file():
+                    tar.add(file, arcname=file.relative_to(out).as_posix(), recursive=False)
     print(json.dumps({'archiveSHA256': hashlib.sha256(archive.read_bytes()).hexdigest(), 'bytes': archive.stat().st_size, 'files': len(records) + 1}))
 
 
