@@ -166,8 +166,19 @@ def compute_gateway_type(directory, monitor, chat=None, mail=None, management=No
         raise ValueError('The PostgreSQL compute queue requires bound credit billing')
     if text_enabled and billing == 'legacy':
         raise ValueError('The text worker requires an explicit GPU billing mode')
-    if not (monitor_enabled or render_enabled or text_enabled or monitor or chat or mail or management or ledger or contracts or property_maintenance or cardboard or accounting or records or surveys or wiki or assets or hiring or shifts or fleet or crm or helpdesk or legal or time_tracking or invoicing or expenses or childcare or field_service or turnover or cap_table or point_of_sale or inventory or previews):
-        return FileGateway
+    # Keep the signed resource explicit even in a Files-only development
+    # stack. Absence of the PostgreSQL app migrations must never open a
+    # second store or look like an empty project list.
+    class ProjectGateway(FileGateway):
+        def _dispatch(self, principal, request):
+            if request.get('resource') == 'cardboard-studio':
+                if cardboard is None:
+                    raise web.HTTPServiceUnavailable(text='Cardboard Studio requires PostgreSQL project storage')
+                return cardboard(self.store, principal, request)
+            return super()._dispatch(principal, request)
+
+    if not (monitor_enabled or render_enabled or text_enabled or monitor or chat or mail or management or ledger or contracts or property_maintenance or accounting or records or surveys or wiki or assets or hiring or shifts or fleet or crm or helpdesk or legal or time_tracking or invoicing or expenses or childcare or field_service or turnover or cap_table or point_of_sale or inventory or previews):
+        return ProjectGateway
     from webos_compute.jobs import ComputeUnavailable, Jobs, QueueUnavailable
     queue_type = Jobs
     queue_options = {}
@@ -187,7 +198,7 @@ def compute_gateway_type(directory, monitor, chat=None, mail=None, management=No
         load_app('gpu_monitor_backend','gpu-monitor')
         from gpu_monitor_backend.fleet import FleetCache
 
-    class ComputeGateway(FileGateway):
+    class ComputeGateway(ProjectGateway):
         def __init__(self,*args,**kwargs):
             super().__init__(*args,**kwargs)
             self.jobs = queue_type(directory, render_image, text_render=render_text,
@@ -269,10 +280,6 @@ def compute_gateway_type(directory, monitor, chat=None, mail=None, management=No
                 return surveys(self.store, principal, request)
             if resource == 'records' and records is not None:
                 return records(self.store, principal, request)
-            if resource == 'cardboard-studio':
-                if cardboard is None:
-                    raise web.HTTPServiceUnavailable(text='Cardboard Studio requires PostgreSQL project storage')
-                return cardboard(self.store, principal, request)
             if resource == 'accounting' and accounting is not None:
                 return accounting(self.store, principal, request)
             if resource == 'property-management' and property_maintenance is not None:
