@@ -140,6 +140,15 @@ function savedGameApp(data) {
       if (save.appId === 'gravity-pinball' && save.kind === 'physics-checkpoint') return save.appId;
       if (save.appId === 'kinetic-relay' && save.kind === 'logical-snapshot') return save.appId;
     }
+    if (save.contentVersion === '1') {
+      const {payload} = save;
+      if (save.appId === 'lantern-leap' && save.kind === 'checkpoint' &&
+          Number.isInteger(payload.levelId) && Number.isInteger(payload.checkpoint) &&
+          Array.isArray(payload.collected)) return save.appId;
+      if (save.appId === 'garden-defense' && save.kind === 'logical-snapshot' &&
+          Number.isInteger(payload.mapId) && Number.isInteger(payload.wave) &&
+          Array.isArray(payload.towers) && Array.isArray(payload.enemies)) return save.appId;
+    }
     if (save.appId === 'pocket-golf' && save.kind === 'pocket-golf-checkpoint/1' && save.contentVersion === '1') {
       return 'pocket-golf';
     }

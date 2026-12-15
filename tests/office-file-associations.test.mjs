@@ -517,6 +517,24 @@ test('Files recognizes Memory Garden checkpoints and leaves other JSON in Text E
   assert.equal(accountFileApp('Documents/Garden.json', 'files', bytes(memoryGardenSave)), 'text');
 });
 
+const platformSaves = [
+  {...memoryGardenSave, appId:'lantern-leap', kind:'checkpoint', gameBuild:'unbound', payload:{levelId:1, checkpoint:0, collected:[]}},
+  {...memoryGardenSave, appId:'garden-defense', payload:{mapId:1, wave:1, towers:[], enemies:[]}},
+];
+
+test('Files distinguishes Lantern Leap and Garden Defense from unrelated JSON', () => {
+  for (const save of platformSaves) {
+    const path = 'Session.GAME.JSON';
+    assert.equal(accountFileApp(path,'files',bytes(save)),save.appId);
+    assert.equal(accountFileApp('Session.json','files',bytes(save)),'text');
+    for (const changes of [
+      {kind:'other'}, {contentVersion:'2'}, {payload:{}}, {format:'other'}, {schemaVersion:2},
+      {payload:platformSaves.find(other => other !== save).payload},
+      ...Object.keys(save.payload).map(key => ({payload:{...save.payload,[key]:null}})),
+    ]) assert.equal(accountFileApp(path,'files',bytes({...save,...changes})),'text');
+  }
+});
+
 const physicsSaves = [
   {...memoryGardenSave, appId:'gravity-pinball', kind:'physics-checkpoint'},
   {...memoryGardenSave, appId:'kinetic-relay', kind:'logical-snapshot'},
@@ -546,7 +564,7 @@ test('Files inspects game bytes before window activation and opens the selected 
   t.after(() => { delete globalThis.document; delete globalThis.HTMLElement; delete globalThis.window; });
   const path = 'Documents/Project.game.json';
   const sha256 = 'a'.repeat(64);
-  const scenarios = [pocketGolfSave, memoryGardenSave, ...physicsSaves].flatMap(save => ['account', 'anonymous'].map(kind => ({save, kind})));
+  const scenarios = [pocketGolfSave, memoryGardenSave, ...physicsSaves, ...platformSaves].flatMap(save => ['account', 'anonymous'].map(kind => ({save, kind})));
   for (const {save, kind} of scenarios) {
     const owner = 'test-owner';
     const session = {public: {kind, sub: owner, sid: 'test-session'}};
