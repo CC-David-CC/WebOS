@@ -145,6 +145,7 @@ def main():
         for app, package in (
             ('contracts', 'webos_contracts_backend'),
             ('accounting', 'webos_accounting_backend'),
+            ('cardboard-studio', 'webos_cardboard_backend'),
             ('property-management', 'webos_property_backend'),
             ('records', 'webos_records_backend'),
             ('surveys', 'webos_surveys_backend'),
@@ -172,6 +173,13 @@ def main():
             versions[component] = pin
             sources = ['server/__init__.py', *git(component, 'ls-tree', '-r', '--name-only', pin,
                                                   '--', 'server/migrations').decode().splitlines()]
+            if app == 'cardboard-studio':
+                # Share the physical model and renderers. Exclude standalone HTTP, SQLite and accounts.
+                core = out / package / 'app'
+                core.mkdir(parents=True)
+                for module in ('__init__', 'model', 'pieces', 'plans', 'examples', 'previews'):
+                    source = 'app/' + module + '.py'
+                    (core / (module + '.py')).write_bytes(git(component, 'show', pin + ':' + source))
             if app == 'webos-chat':
                 sources.append('server/postgres.py')
             for source in sources:

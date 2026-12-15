@@ -155,7 +155,7 @@ def renewal_status(timer):
     return {'scheduleState': state, 'nextRun': next_run, 'lastRun': last_run}
 
 
-def compute_gateway_type(directory, monitor, chat=None, mail=None, management=None, mail_control=None, ledger=None, contracts=None, property_maintenance=None, *, accounting=None, records=None, surveys=None, wiki=None, assets=None, hiring=None, shifts=None, fleet=None, crm=None, helpdesk=None, legal=None, time_tracking=None, invoicing=None, expenses=None, childcare=None, field_service=None, turnover=None, cap_table=None, point_of_sale=None, inventory=None, posting_delivery=None, accounts=None, previews=None, compute_queue_service=None):
+def compute_gateway_type(directory, monitor, chat=None, mail=None, management=None, mail_control=None, ledger=None, contracts=None, property_maintenance=None, *, cardboard=None, accounting=None, records=None, surveys=None, wiki=None, assets=None, hiring=None, shifts=None, fleet=None, crm=None, helpdesk=None, legal=None, time_tracking=None, invoicing=None, expenses=None, childcare=None, field_service=None, turnover=None, cap_table=None, point_of_sale=None, inventory=None, posting_delivery=None, accounts=None, previews=None, compute_queue_service=None):
     render_enabled = bool(os.environ.get('WEBOS_IMAGE_RENDER_COMMAND'))
     text_enabled = bool(os.environ.get('WEBOS_TEXT_RENDER_COMMAND'))
     monitor_enabled = os.environ.get('WEBOS_GPU_MONITOR') == '1'
@@ -166,7 +166,7 @@ def compute_gateway_type(directory, monitor, chat=None, mail=None, management=No
         raise ValueError('The PostgreSQL compute queue requires bound credit billing')
     if text_enabled and billing == 'legacy':
         raise ValueError('The text worker requires an explicit GPU billing mode')
-    if not (monitor_enabled or render_enabled or text_enabled or monitor or chat or mail or management or ledger or contracts or property_maintenance or accounting or records or surveys or wiki or assets or hiring or shifts or fleet or crm or helpdesk or legal or time_tracking or invoicing or expenses or childcare or field_service or turnover or cap_table or point_of_sale or inventory or previews):
+    if not (monitor_enabled or render_enabled or text_enabled or monitor or chat or mail or management or ledger or contracts or property_maintenance or cardboard or accounting or records or surveys or wiki or assets or hiring or shifts or fleet or crm or helpdesk or legal or time_tracking or invoicing or expenses or childcare or field_service or turnover or cap_table or point_of_sale or inventory or previews):
         return FileGateway
     from webos_compute.jobs import ComputeUnavailable, Jobs, QueueUnavailable
     queue_type = Jobs
@@ -269,6 +269,10 @@ def compute_gateway_type(directory, monitor, chat=None, mail=None, management=No
                 return surveys(self.store, principal, request)
             if resource == 'records' and records is not None:
                 return records(self.store, principal, request)
+            if resource == 'cardboard-studio':
+                if cardboard is None:
+                    raise web.HTTPServiceUnavailable(text='Cardboard Studio requires PostgreSQL project storage')
+                return cardboard(self.store, principal, request)
             if resource == 'accounting' and accounting is not None:
                 return accounting(self.store, principal, request)
             if resource == 'property-management' and property_maintenance is not None:
@@ -679,6 +683,13 @@ async def create_application(public_root, private_root, origin, *, account_trans
                 """).fetchone()
         if os.environ.get('WEBOS_PROPERTY_PROJECTS') == '1' and not native_projects:
             raise ValueError('Native Property Management requires its PostgreSQL Files migrations')
+        cardboard = None
+        if postgres_admission:
+            with store.connection() as db:
+                installed = db.execute("SELECT to_regprocedure('webos_cardboard.list_projects(uuid)') IS NOT NULL").fetchone()[0]
+            if installed:
+                load_app('webos_cardboard_backend', 'cardboard-studio')
+                from webos_cardboard_backend import dispatch as cardboard
         accounting = None
         project_readers = []
         if native_projects:
@@ -822,7 +833,7 @@ async def create_application(public_root, private_root, origin, *, account_trans
                 if db.execute("SELECT has_function_privilege(current_user, 'webos_files.preview_available(text)', 'EXECUTE')").fetchone() != (True,):
                     raise ValueError('The gateway requires the scoped app enrollment check')
         gateway_type = compute_gateway_type(private_root, monitor, chat, mail, management, mail_control,
-                                            ledger, contracts, property_maintenance, accounting=accounting, records=records, surveys=surveys, wiki=wiki, assets=assets, hiring=hiring, shifts=shifts, fleet=fleet, crm=crm, helpdesk=helpdesk, legal=legal, time_tracking=time_tracking, invoicing=invoicing, expenses=expenses, childcare=childcare, field_service=field_service, turnover=turnover, cap_table=cap_table, point_of_sale=point_of_sale, inventory=inventory, posting_delivery=posting_delivery, accounts=accounts, previews=previews, compute_queue_service=postgres_compute_queue_service)
+                                            ledger, contracts, property_maintenance, cardboard=cardboard, accounting=accounting, records=records, surveys=surveys, wiki=wiki, assets=assets, hiring=hiring, shifts=shifts, fleet=fleet, crm=crm, helpdesk=helpdesk, legal=legal, time_tracking=time_tracking, invoicing=invoicing, expenses=expenses, childcare=childcare, field_service=field_service, turnover=turnover, cap_table=cap_table, point_of_sale=point_of_sale, inventory=inventory, posting_delivery=posting_delivery, accounts=accounts, previews=previews, compute_queue_service=postgres_compute_queue_service)
         gateway = gateway_type(store, accounts.config()['identity'], quotas=quotas, max_requests_per_minute=4096, **gateway_options)
         app = web.Application(client_max_size=192 * 1024 * 1024)
         install_weather(app)
