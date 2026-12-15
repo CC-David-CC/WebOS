@@ -203,6 +203,31 @@ def exercises(pw, stack, folder, cli):
         new, n = verify_project(a, first["document"])
         assert new["id"] != original["id"] and n == 1
         assert not a.request("project-review", identity(new))["approvedRevision"]
+        a.library()
+        a.click(card(a, first["id"]).locator(".peek"))
+        expect(a.l("study-name")).to_have_text("Gable Cottage")
+        a.hit("edit-study")
+        a.unsaved()
+        numbered = dict(first["document"], name="Gable Cottage 2")
+        expect(a.l("project-title")).to_have_text(numbered["name"])
+        a.shot("numbered-copy")
+        a.save()
+        a.hit("home")
+        a.ready()
+        expect(a.l("projects").locator("img")).to_have_count(12)
+        second, n = verify_project(a, numbered)
+        assert second["id"] not in (new["id"], original["id"]) and n == 1
+        assert not a.request("project-review", identity(second))["approvedRevision"]
+        assert verify_project(a, first["document"]) == (new, 1)
+        assert verify_project(a, changed) == (edited, 3)
+        a.library()
+        a.click(card(a, first["id"]).locator(".use"))
+        a.unsaved()
+        expect(a.l("project-title")).to_have_text("Gable Cottage 3")
+        a.hit("home")
+        a.choose("Discard")
+        a.ready()
+        expect(a.l("projects").locator("img")).to_have_count(12)
         assert inventory(a) == entries
         a.close()
         a.sign_out()
@@ -218,7 +243,7 @@ def exercises(pw, stack, folder, cli):
         a.hit("back-library")
         a.ready()
         with a.faults("project-open", "project-export"):
-            for row in originals.values():
+            for row in [*originals.values(), new, second]:
                 a.request("project-open", identity(row), status=404)
                 params = dict(identity(row), version="approved", format="zip", bed="24x36", scores=[])
                 a.request("project-export", params, True, 404)
@@ -233,6 +258,9 @@ def exercises(pw, stack, folder, cli):
             projectsAfterCopy=11,
             rename=[original, renamed, edited],
             newCopy=new,
+            numberedCopy=second,
+            projectsAfterNumberedCopy=12,
+            nextNameDiscarded="Gable Cottage 3",
             backendRestart=[before, after],
             peerProjects=0,
         ),

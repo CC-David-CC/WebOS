@@ -469,3 +469,23 @@ def pagination(pw, stack, folder):
             "selected": labels[-1],
         }
         a.close()
+
+        # Restore the remaining archive to put the default title on page two.
+        # A name suggestion may read the index but must not open any document.
+        with runtime(stack, a.who) as db:
+            for key in ids[:-2]:
+                one(db, "SELECT webos_cardboard.set_archived(%s,%s,false)", key, f"{key}.1")
+            doc = model("Untitled study", {0: {(0, 0)}})
+            one(db, save, ids[-1], doc["name"], rev, canonical(doc))
+        a.launch()
+        expect(a.l("projects").locator(".card")).to_have_count(64)
+        expect(a.l("more")).to_be_visible()
+        expect(a.l("projects").get_by_text("Untitled study", exact=True)).to_have_count(0)
+        opens = sum(op == "project-open" for op, _ in a.metrics["operations"])
+        a.hit("new")
+        expect(a.l("name")).to_have_value("Untitled study 2")
+        assert sum(op == "project-open" for op, _ in a.metrics["operations"]) == opens
+        a.page.keyboard.press("Escape")
+        expect(a.l("settings")).to_be_hidden()
+        a.metrics["nextBlankTitle"] = "Untitled study 2"
+        a.close()
