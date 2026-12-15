@@ -4,13 +4,14 @@
 import {textRecovery} from './text-recovery.mjs';
 import {wordcraftRecovery} from './wordcraft-recovery.mjs';
 import {pdfcraftRecovery} from './pdfcraft-recovery.mjs';
-import {accountFileApp,accountFileOpenChoices,isPly,isFpgaSource,isMcraftPackage,isProjectJson,isTextCraftSource} from './file-associations.mjs';
+import {accountFileApp,accountFileOpenChoices,isPly,isFpgaSource,isMcraftPackage,isProjectJson,isSavedGamePath,isTextCraftSource} from './file-associations.mjs';
 
 const restoredOfficeApps = new Set(['document-editor','spreadsheet','data-explorer']);
 const mirrorFileEditors = new Set([
   ...restoredOfficeApps, 'pdf-viewer', 'pico-simulator', 'gcode-preview', 'calculator', 'jsketcher',
   'notebook', 'image-editor', 'svg-editor', 'excalidraw', 'diagrams-net', 'replicad', 'embroidery-studio',
-  'stitch-converter', 'arduino-simulator', 'digital-logic', 'circuitjs', 'electronics-design', 'kiri-moto', 'mesh-tool'
+  'stitch-converter', 'arduino-simulator', 'digital-logic', 'circuitjs', 'electronics-design', 'kiri-moto', 'mesh-tool',
+  'pocket-golf'
 ]);
 const appSpecificFileOpeners = new Set(['analog-workbench','scene-viewer','splat-studio','robot-workbench','bimcraft','accounting','expenses','invoicing','contracts','help-desk','crm','inventory','time-tracking','point-of-sale','cap-table','field-service','legal-case-management','childcare','property-management','asset-register','fleet','shifts','hiring','workspace-wiki','surveys','records','honeydew','stitch-converter','firecraft','pixelcraft','lemon-studio','chromaforge','procraft','oxybrush','humanmotioncraft','align','mixstudio','retake','suhina','pro-wave','earthcraft','picasso-suite','lovecraft','freedawm','oxiguitar','circuit-lab','pico-simulator','esp32sim','riscv-rust','projectcraft','metriccraft','gcode-preview','opencadstudio','sewing-pattern-drafter','prosecraft','chiralcraft','fashioncraft','clothcraft','fontcraft','diacraft']);
 
@@ -89,7 +90,7 @@ export function mountAccountApp(mount, host, kind, officeRecovery = null, appAge
           return !!host.desktop.activateAccountFile({path: file.path, owner: context.owner}, 'text');
         }
         const target = accountFileApp(file.path, kind);
-        if (/[.]doc$/i.test(file.path) || isPly(file.path) || isProjectJson(file.path) || isFpgaSource(file.path) || isMcraftPackage(file.path) || appSpecificFileOpeners.has(target) || restoredOfficeApps.has(target)) return false;
+        if (isSavedGamePath(file.path) || /[.]doc$/i.test(file.path) || isPly(file.path) || isProjectJson(file.path) || isFpgaSource(file.path) || isMcraftPackage(file.path) || appSpecificFileOpeners.has(target) || restoredOfficeApps.has(target)) return false;
       }
       return !!host.desktop.activateAccountFile({path: file.path, owner: context.owner});
     };
@@ -108,10 +109,15 @@ export function mountAccountApp(mount, host, kind, officeRecovery = null, appAge
     };
     const activateBeforeRead = async file => {
       if (activateFile(file)) return true;
-      if (guest || !mirrorFileEditors.has(accountFileApp(file.path, kind))) return false;
+      const checkpoint = kind === 'files' && isSavedGamePath(file.path);
+      if (guest || (!checkpoint && !mirrorFileEditors.has(accountFileApp(file.path, kind)))) return false;
       // A mirror editor can close as soon as its local save is durable. Let that
       // save reach the account before Files selects the revision to reopen.
-      const mirror = await host.storage.workspaceMirrorContext();
+      const mirror = await host.storage.workspaceMirrorContext().catch(error => {
+        if (!checkpoint || !valid() || !context.valid()) throw error;
+        return null;
+      });
+      if (!mirror) return false;
       const check = () => {
         if (!valid() || !context.valid() || !mirror.valid() || mirror.owner !== context.owner) {
           throw new DOMException('Account view closed.', 'AbortError');
@@ -153,7 +159,8 @@ export function mountAccountApp(mount, host, kind, officeRecovery = null, appAge
         return {status:'opened'};
       }
       if (mirrorFileEditors.has(target)) {
-        if (!window.CODI_VIEWER_PROFILE?.apps.includes(target)) throw Error('The editor for this file is unavailable. Use Download to keep a copy.');
+        const available = target === 'pocket-golf' ? appAvailable(target) : window.CODI_VIEWER_PROFILE?.apps.includes(target);
+        if (!available) throw Error('The editor for this file is unavailable. Use Download to keep a copy.');
         const path = '/' + file.path;
         const mirror = await host.storage.workspaceMirrorContext();
         const current = async () => {
@@ -176,7 +183,7 @@ export function mountAccountApp(mount, host, kind, officeRecovery = null, appAge
         return {status: 'opened'};
       }
       host.desktop.openAccountFile(target, {path: file.path, sha256: file.sha256, ...(file.acceptedRevision && {acceptedRevision:file.acceptedRevision}), owner: context.owner},
-        {matchAppOnly: file.openWith!==undefined || (kind==='files' && isTextCraftSource(file.path)) || isFpgaSource(file.path) || isMcraftPackage(file.path) || appSpecificFileOpeners.has(target)});
+        {matchAppOnly: file.openWith!==undefined || (kind==='files' && (isTextCraftSource(file.path) || isSavedGamePath(file.path))) || isFpgaSource(file.path) || isMcraftPackage(file.path) || appSpecificFileOpeners.has(target)});
       return {status: 'opened'};
     };
     view = mount({instanceId, sessionId, resource, files: context.files, authority, authorize,

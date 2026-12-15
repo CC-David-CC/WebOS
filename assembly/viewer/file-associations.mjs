@@ -5,6 +5,7 @@ const stitchArtwork = /[.]stitch[.]svg$/i;
 const stitchMachineFile = /[.](?:pes|dst|jef|exp|vp3|xxx)$/i;
 export const isTextCraftSource = path => /[.](?:txt|md|markdown)$/i.test(path);
 export const isMcraftPackage = path => /[.]mcraft$/i.test(path);
+export const isSavedGamePath = path => /[.]game[.]json$/i.test(path);
 export const isProjectJson = path => /[.]project[.]json$/i.test(path);
 export const isFpgaSource = path => /[.](?:v|cst|pcf)$/i.test(path);
 // MetricCraft and MaterialCraft share .mcraft. Inspect the ZIP directory without
@@ -127,8 +128,24 @@ export function accountFileOpenChoices(path, data) {
   return [];
 }
 
+// Pocket Golf matches this envelope before it validates gameplay state.
+function isPocketGolfCheckpoint(data) {
+  if (!(data instanceof ArrayBuffer) && !ArrayBuffer.isView(data)) return false;
+  if (data.byteLength > 2 * 1024 * 1024) return false;
+  try {
+    const save = JSON.parse(new TextDecoder('utf-8', {fatal: true}).decode(data));
+    return !!save && !Array.isArray(save) && save.format === 'ksu.game.save' &&
+      save.schemaVersion === 1 && save.appId === 'pocket-golf' &&
+      save.kind === 'pocket-golf-checkpoint/1' && save.contentVersion === '1' &&
+      !!save.payload && typeof save.payload === 'object' && !Array.isArray(save.payload);
+  } catch {
+    return false;
+  }
+}
+
 export function accountFileApp(path, sourceApp, data) {
   if(sourceApp==='files'){
+    if (isSavedGamePath(path) && isPocketGolfCheckpoint(data)) return 'pocket-golf';
     if (/[.](glb|gltf)$/i.test(path) || (isPly(path) && isGaussianPly(data))) return 'scene-viewer';
     if (/[.]ssproj$/i.test(path)) return 'splat-studio';
     if (/[.]robotbench$/i.test(path)) return 'robot-workbench';

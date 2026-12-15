@@ -119,7 +119,7 @@ test('Files opens Picasso Suite edits and preserves unrelated file associations'
 });
 
 test('Files opens the selected diagram revision after upload or reports a stale or conflicting mirror', async t => {
-  class Element {
+  class Element extends EventTarget {
     style = {};
     replaceChildren() {}
     remove() {}
@@ -455,4 +455,105 @@ test('Files opens 3D models and projects while restricting splat choices to Gaus
   assert.deepEqual(accountFileOpenChoices('Room.ply',gaussian).map(app=>app.id),['scene-viewer','splat-studio']);
   assert.equal(accountFileApp('Mesh.ply','files',ordinary),'text');
   assert.deepEqual(accountFileOpenChoices('Mesh.ply',ordinary),[]);
+});
+
+const pocketGolfSave = {
+  format: 'ksu.game.save',
+  schemaVersion: 1,
+  appId: 'pocket-golf',
+  kind: 'pocket-golf-checkpoint/1',
+  gameBuild: 'babylon-havok-9.33.1',
+  contentVersion: '1',
+  payload: {
+    mode: 'holes',
+    holeIndex: 0,
+    strokes: [2, 0, 0, 0, 0, 0],
+    completed: [null, null, null, null, null, null],
+    ball: {x: 0, z: 0},
+    lastSafe: {x: 0, z: 0},
+    paused: true,
+    finished: false,
+    settings: {sound: true, volume: 0.5, reducedMotion: false, highContrast: false},
+  },
+};
+const bytes = value => new TextEncoder().encode(JSON.stringify(value));
+
+test('Files matches only a bounded Pocket Golf save envelope on the compound extension', () => {
+  const path = 'Documents/Pocket Golf.GAME.JSON';
+  assert.equal(accountFileApp(path, 'files', bytes(pocketGolfSave)), 'pocket-golf');
+  assert.equal(accountFileApp(path, 'files', bytes(pocketGolfSave).buffer), 'pocket-golf');
+  for (const data of [
+    bytes({hello: 'world'}), bytes([pocketGolfSave]), bytes({...pocketGolfSave, appId: 'snake-garden'}),
+    bytes({...pocketGolfSave, schemaVersion: 2}), bytes({...pocketGolfSave, kind: 'other'}),
+    bytes({...pocketGolfSave, contentVersion: '2'}), bytes({...pocketGolfSave, payload: []}),
+    Uint8Array.of(255), bytes(pocketGolfSave).subarray(1), new Uint8Array(2 * 1024 * 1024 + 1),
+  ]) {
+    assert.equal(accountFileApp(path, 'files', data), 'text');
+  }
+  assert.equal(accountFileApp('Documents/Pocket Golf.json', 'files', bytes(pocketGolfSave)), 'text');
+  assert.equal(accountFileApp('Documents/Math Run.fraction-farm.json', 'files'), 'fraction-farm');
+});
+
+test('Files inspects game bytes before window activation and opens the selected current revision', async t => {
+  class Element extends EventTarget {
+    style = {};
+    replaceChildren() {}
+    remove() {}
+  }
+  globalThis.HTMLElement = Element;
+  globalThis.document = {createElement: () => new Element()};
+  globalThis.window = {CODI_VIEWER_PROFILE: {apps: ['pocket-golf', 'text']}};
+  t.after(() => { delete globalThis.document; delete globalThis.HTMLElement; delete globalThis.window; });
+  const path = 'Documents/Pocket Golf.game.json';
+  const sha256 = 'a'.repeat(64);
+  for (const kind of ['account', 'anonymous']) {
+    const owner = 'test-owner';
+    const session = {public: {kind, sub: owner, sid: 'test-session'}};
+    const ctx = {owner, valid: () => true, files: {}};
+    const win = {id: 1, title: 'Files'};
+    const calls = [];
+    let item = {sha256, status: kind === 'account' ? 'pending' : 'synced'};
+    let available = true;
+    let view;
+    const host = {
+      w: win, session: () => session, signal: new AbortController().signal,
+      desktop: {
+        windows: [win], activateAccountFile() { assert.fail('Premature window activation'); },
+        appAvailable: () => available,
+        open: (...args) => calls.push(['game', ...args]),
+        openAccountFile: (...args) => calls.push(['text', ...args]),
+      },
+      storage: {
+        workspaceFileContext: async () => ctx, workspaceOwner: () => owner,
+        workspaceMirrorContext: async () => ({...ctx, files: {
+          stat: async key => { assert.equal(key, '/' + path); return item; },
+          sync: async () => { calls.push(['sync']); if (item.status === 'pending') item = {...item, status: 'synced'}; },
+        }}),
+      },
+    };
+    const mounted = mountAccountApp(props => {
+      view = props;
+      return {element: new Element(), dispose() {}};
+    }, host, 'files');
+    await mounted.ready;
+    assert.equal(await view.activateFile({path}), false);
+    assert.deepEqual(calls.splice(0), kind === 'account' ? [['sync']] : []);
+    const selection = {path, sha256, data: bytes(pocketGolfSave)};
+    await view.openFile(selection);
+    assert.deepEqual(calls.splice(0), [['game', 'pocket-golf', {
+      version: 1, storage: kind === 'anonymous' ? 'temporary' : 'mirror', path: '/' + path, sha256, owner,
+    }]]);
+    await view.openFile({...selection, data: bytes({hello: 'world'})});
+    assert.deepEqual(calls.splice(0), [['text', 'text', {path, sha256, owner}, {matchAppOnly: true}]]);
+    item = {...item, sha256: 'b'.repeat(64)};
+    await assert.rejects(view.openFile(selection), /changed or has a conflict/);
+    assert.deepEqual(calls.splice(0), kind === 'account' ? [['sync']] : []);
+    item = {sha256, status: 'conflict'};
+    await assert.rejects(view.openFile(selection), /changed or has a conflict/);
+    assert.deepEqual(calls.splice(0), kind === 'account' ? [['sync']] : []);
+    available = false;
+    await assert.rejects(view.openFile(selection), /unavailable/);
+    assert.deepEqual(calls, []);
+    mounted.dispose();
+  }
 });
