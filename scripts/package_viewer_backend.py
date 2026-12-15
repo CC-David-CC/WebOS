@@ -62,7 +62,7 @@ def package_cardboard(out, pins, versions):
         versions[component] = pin
     core = out / 'app'
     core.mkdir(parents=True)
-    for module in ('__init__', 'model', 'pieces', 'plans', 'examples', 'thumbnail', 'fabrication', 'bundle'):
+    for module in ('__init__', 'model', 'pieces', 'plans', 'examples', 'studies', 'thumbnail', 'fabrication', 'bundle'):
         source = 'app/' + module + '.py'
         (core / (module + '.py')).write_bytes(git(app, 'show', versions[app] + ':' + source))
     for name in git(vector, 'ls-tree', '-r', '--name-only', versions[vector], '--',

@@ -102,7 +102,7 @@ def check_release(backend, site):
         "migrations/002_review.psql",
         *(
             "app/" + x + ".py"
-            for x in ("__init__", "model", "examples", "thumbnail", "pieces", "plans", "bundle", "fabrication")
+            for x in ("__init__", "model", "examples", "studies", "thumbnail", "pieces", "plans", "bundle", "fabrication")
         ),
     }
     assert code == required, code.symmetric_difference(required)

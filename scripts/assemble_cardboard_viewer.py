@@ -38,7 +38,7 @@ def hash_bytes(data):
 
 
 def desktop_overlay(archive, base, selected):
-    """Replay only Cardboard insertions. Preserve every existing launcher.
+    """Replay the reviewed studio and signed-out recovery changes only.
 
     The public archive extended three account lists since the selected
     desktop base. Each addition has one unique surrounding line or prefix.
@@ -47,8 +47,18 @@ def desktop_overlay(archive, base, selected):
     old, new = base.splitlines(keepends=True), selected.splitlines(keepends=True)
     output = archive.splitlines(keepends=True)
     count = 0
+    guest_fixed = False
     for tag, i, j, a, b in difflib.SequenceMatcher(None, old, new, autojunk=False).get_opcodes():
         if tag == 'equal':
+            continue
+        if tag == 'insert' and old[i-1].strip() == b'await refreshRecoveryPolicy(identityConfig);':
+            require(not guest_fixed and new[a:b] == [
+                b'    // The signed-out desktop is local. It has no server session to renew.\n',
+                b"    if(currentSession?.public.kind==='anonymous'&&currentSession.trust?.level==='local')return;\n",
+            ], 'Unexpected session recovery change')
+            pos, = [n for n, row in enumerate(output) if row == old[i-1] and output[n+1] == old[i]]
+            output[pos+1:pos+1] = new[a:b]
+            guest_fixed = True
             continue
         require(b == a + 1 and b"'cardboard-studio'" in new[a], 'Unreviewed desktop changes')
         if tag == 'insert':
@@ -63,7 +73,7 @@ def desktop_overlay(archive, base, selected):
             pos, = [n for n, row in enumerate(output) if row.startswith(left) and row.endswith(right)]
             output[pos] = left + key + output[pos][len(left):]
         count += 1
-    require(count == 6, 'Check the Cardboard desktop insertions')
+    require(count == 6 and guest_fixed, 'Check the studio and signed-out recovery insertions')
     return b''.join(output)
 
 
