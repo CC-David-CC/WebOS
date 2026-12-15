@@ -14,7 +14,7 @@
     "apps/splat-studio": {
       "url": "https://github.com/CC-David-CC/splat-studio.git",
       "objectFormat": "sha256",
-      "commit": "7622eb659b9176031f797ea150960e309322ef68aab907c661bb6f5d31864057"
+      "commit": "aa3f021ec95778bd476f54b4b06c87a5a0a5d49c2e115dcc973be835c1674677"
     },
     "apps/town-clerk": {
       "url": "https://github.com/CC-David-CC/Town-Clerk.git",
