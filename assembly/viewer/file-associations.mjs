@@ -142,6 +142,14 @@ function savedGameApp(data) {
     }
     if (save.contentVersion === '1') {
       const {payload} = save;
+      if (save.kind === 'checkpoint' && save.gameBuild === 'unbound') {
+        if (save.appId === 'sky-courier' && payload.kind === 'checkpoint' &&
+            Number.isInteger(payload.stage) && Number.isFinite(payload.checkpointRoute) &&
+            Number.isFinite(payload.route) && Array.isArray(payload.upgradeChoices)) return save.appId;
+        if (save.appId === 'pocket-rally' && Number.isInteger(payload.trackId) &&
+            [1, 2].includes(payload.handlingPreset) && Number.isInteger(payload.nextCheckpoint) &&
+            payload.bestLaps && typeof payload.bestLaps === 'object' && !Array.isArray(payload.bestLaps)) return save.appId;
+      }
       if (save.appId === 'lantern-leap' && save.kind === 'checkpoint' &&
           Number.isInteger(payload.levelId) && Number.isInteger(payload.checkpoint) &&
           Array.isArray(payload.collected)) return save.appId;

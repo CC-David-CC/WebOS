@@ -518,18 +518,20 @@ test('Files recognizes Memory Garden checkpoints and leaves other JSON in Text E
 });
 
 const platformSaves = [
+  {...memoryGardenSave, appId:'sky-courier', kind:'checkpoint', gameBuild:'unbound', payload:{kind:'checkpoint', stage:1, checkpointRoute:300, route:350, upgradeChoices:[]}},
+  {...memoryGardenSave, appId:'pocket-rally', kind:'checkpoint', gameBuild:'unbound', payload:{trackId:1, handlingPreset:1, nextCheckpoint:2, bestLaps:{}}},
   {...memoryGardenSave, appId:'lantern-leap', kind:'checkpoint', gameBuild:'unbound', payload:{levelId:1, checkpoint:0, collected:[]}},
   {...memoryGardenSave, appId:'garden-defense', payload:{mapId:1, wave:1, towers:[], enemies:[]}},
 ];
 
-test('Files distinguishes Lantern Leap and Garden Defense from unrelated JSON', () => {
+test('Files distinguishes Sky Courier, Pocket Rally, Lantern Leap and Garden Defense from unrelated JSON', () => {
   for (const save of platformSaves) {
     const path = 'Session.GAME.JSON';
     assert.equal(accountFileApp(path,'files',bytes(save)),save.appId);
     assert.equal(accountFileApp('Session.json','files',bytes(save)),'text');
     for (const changes of [
       {kind:'other'}, {contentVersion:'2'}, {payload:{}}, {format:'other'}, {schemaVersion:2},
-      {payload:platformSaves.find(other => other !== save).payload},
+      ...platformSaves.filter(other => other !== save).map(other => ({payload:other.payload})),
       ...Object.keys(save.payload).map(key => ({payload:{...save.payload,[key]:null}})),
     ]) assert.equal(accountFileApp(path,'files',bytes({...save,...changes})),'text');
   }
