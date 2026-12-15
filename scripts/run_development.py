@@ -558,7 +558,9 @@ async def create_application(public_root, private_root, origin, *, account_trans
                     from webos_ledger.ledger import SIGNUP_AMOUNT
                     value['codiCoin'] = {'signupAmount': str(SIGNUP_AMOUNT)}
                     if hasattr(credit_lifetime, 'public_offer') and (offer := credit_lifetime.public_offer()):
-                        value['codiCoin']['signupTerms'] = offer
+                        # The accepted PostgreSQL offer is authoritative, including
+                        # during a staged rollout with an earlier offer still active.
+                        value['codiCoin'] = {'signupAmount': offer['welcome'], 'signupTerms': offer}
                 return value
         accounts = DevelopmentAccounts(Config(identity_root, public_root, origin=origin, rate_per_minute=1000), **issuer_options)
         if postgres_guest_network_reader is not None:
