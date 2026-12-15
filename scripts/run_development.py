@@ -686,7 +686,7 @@ async def create_application(public_root, private_root, origin, *, account_trans
         cardboard = None
         if postgres_admission:
             with store.connection() as db:
-                installed = db.execute("SELECT to_regprocedure('webos_cardboard.list_projects(uuid)') IS NOT NULL").fetchone()[0]
+                installed = db.execute("SELECT to_regprocedure('webos_cardboard.admit()') IS NOT NULL").fetchone()[0]
             if installed:
                 load_app('webos_cardboard_backend', 'cardboard-studio')
                 from webos_cardboard_backend import dispatch as cardboard

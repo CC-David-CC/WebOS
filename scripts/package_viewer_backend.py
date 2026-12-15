@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import shutil
 import tarfile
 
 from component_sources import object_format, read_pins, release_provenance, verify_release
@@ -16,6 +17,34 @@ ACCOUNTS_BACKEND = 'c53a2f64b287b1f59bd90cdcd355766c5d713e63'
 
 def git(owner, *args):
     return subprocess.check_output(['git', '--no-optional-locks', '-c', 'core.hooksPath=/dev/null', '-C', str(ROOT / owner), *args])
+
+
+def package_cardboard(out, pins, versions):
+    """Build only the print adapter and its two selected source trees."""
+    app, vector = 'apps/cardboard-studio', 'apps/vectorcraft'
+    for component, paths in ((app, ['laser']), (vector, [])):
+        pin = pins[component]['commit']
+        if (git(component, 'rev-parse', 'HEAD').decode().strip() != pin or
+                git(component, 'status', '--porcelain', '--untracked-files=all', '--', *paths)):
+            raise SystemExit(f'Check out the clean {component} pin before building Illustrator support')
+        versions[component] = pin
+    core = out / 'app'
+    core.mkdir(parents=True)
+    for module in ('__init__', 'model', 'pieces', 'plans', 'examples', 'thumbnail', 'fabrication', 'bundle'):
+        source = 'app/' + module + '.py'
+        (core / (module + '.py')).write_bytes(git(app, 'show', versions[app] + ':' + source))
+    for name in git(vector, 'ls-tree', '-r', '--name-only', versions[vector], '--',
+                    'LICENSE-APACHE', 'LICENSE-MIT', 'NOTICE', 'licenses').decode().splitlines():
+        target = out / 'vectorcraft' / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(git(vector, 'show', versions[vector] + ':' + name))
+    build = subprocess.run(['cargo', 'build', '--release', '--locked', '--message-format=json-render-diagnostics'],
+                           cwd=ROOT / app / 'laser', stdout=subprocess.PIPE, text=True, check=True)
+    artifacts = [json.loads(line) for line in build.stdout.splitlines()]
+    binary, = (entry['executable'] for entry in artifacts if entry.get('executable')
+               and entry['target']['name'] == 'cardboard-ai')
+    shutil.copyfile(binary, out / 'cardboard-ai')
+    (out / 'cardboard-ai').chmod(0o700)
 
 
 def main():
@@ -174,12 +203,7 @@ def main():
             sources = ['server/__init__.py', *git(component, 'ls-tree', '-r', '--name-only', pin,
                                                   '--', 'server/migrations').decode().splitlines()]
             if app == 'cardboard-studio':
-                # Share the physical model and renderers. Exclude standalone HTTP, SQLite and accounts.
-                core = out / package / 'app'
-                core.mkdir(parents=True)
-                for module in ('__init__', 'model', 'pieces', 'plans', 'examples', 'previews'):
-                    source = 'app/' + module + '.py'
-                    (core / (module + '.py')).write_bytes(git(component, 'show', pin + ':' + source))
+                package_cardboard(out / package, pins, versions)
             if app == 'webos-chat':
                 sources.append('server/postgres.py')
             for source in sources:
