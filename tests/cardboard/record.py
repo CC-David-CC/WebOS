@@ -53,10 +53,26 @@ class Presenter(Student):
         self.page.add_init_script(POINTER)
         self.pace = pace
         self.chapters = []
+        self.events = []
         self.started = time.monotonic()
 
     def pause(self, ms):
         self.page.wait_for_timeout(ms * self.pace)
+
+    def mark(self, action, label):
+        # Timeline for optional instructional captions. Do not record
+        # form values, keys, browser state or credentials.
+        self.events.append(
+            {"seconds": round(time.monotonic() - self.started, 2), "action": action, "label": label}
+        )
+
+    def hit(self, key):
+        self.mark("control", key)
+        super().hit(key)
+
+    def tab(self, target):
+        self.mark("page", target)
+        super().tab(target)
 
     def chapter(self, name):
         when = round(time.monotonic() - self.started, 2)
@@ -107,6 +123,7 @@ class Presenter(Student):
         self.unsaved()
 
     def tool(self, tool, height=None, sill=None):
+        self.mark("tool", tool)
         super().tool(tool)
         for key, val in [("height", height), ("sill", sill)]:
             if val is not None and self.l(key).input_value() != str(val):
@@ -122,9 +139,11 @@ class Presenter(Student):
 
     def shot(self, name, delay=270):
         if name:
+            self.mark("frame", name)
             super().shot(name, delay=max(120, int(max(delay, 975) * self.pace)))
 
     def download(self, kind, prefix):
+        self.mark("download", prefix + "." + kind)
         result = super().download(kind, prefix)
         self.pause(830)
         return result
@@ -311,6 +330,6 @@ def show(pw, stack, folder, cli, pace=1):
     print("Transcoding continuous video", flush=True)
     summary = transcode(source, target)
     assert a.chapters[-1]["seconds"] < summary["mp4"]["seconds"]
-    summary.update(chapters=a.chapters, backend=[before, after], pace=pace, webm=source.name)
+    summary.update(chapters=a.chapters, events=a.events, backend=[before, after], pace=pace, webm=source.name)
     write_result(folder / "recording.json", summary)
     return summary

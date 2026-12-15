@@ -157,6 +157,7 @@ def exercise(section, pw, stack, folder, args):
         vectorcraft.compare(pw, stack, folder / "vectorcraft", sheets, args.cli)
     elif section == "fabrication":
         fabrication.exercises(pw, stack, folder, args.cli)
+        fabrication.varied(pw, stack, folder / "scales", args.cli)
         sheets = list(folder.glob("*.ai"))
         assert len(sheets) == 6
         vectorcraft.compare(pw, stack, folder / "vectorcraft", sheets, args.cli)
@@ -171,7 +172,7 @@ def exercise(section, pw, stack, folder, args):
     else:
         checks = {
             "editor": [workshop.editor, workshop.layout, workshop.gesture, workshop.limits],
-            "manual": [manual_save.saves, manual_save.settings],
+            "manual": [manual_save.saves, manual_save.settings, manual_save.windows],
             "privacy": [
                 privacy.direct,
                 privacy.lifecycle,

@@ -188,3 +188,60 @@ def settings(pw, stack, folder):
         assert a.metrics["downloads"]["renamed.ai"]["suggested"] == "Garden-on-paper-history-r2-sheet-01.ai"
         a.close()
         a.metrics.update(unsavedSettingsCovered=True, priorFilenamePreserved=True)
+
+
+def windows(pw, stack, folder):
+    """Cancelling a later exit decision must leave both windows intact."""
+    who = "twoworkshops"
+    with Student(pw, stack, folder) as a:
+        a.sign_in(who, True)
+        owner = subject(stack, who)
+        names = ["Room A", "Room B"]
+        for i, name in enumerate(names):
+            a.launch()
+            a.new(name)
+            a.click(a.cell(i, 1))
+            a.unsaved()
+        page = a.page
+        expect(page.locator(FRAME)).to_have_count(2)
+        dialog = page.get_by_test_id("cardboard-save-prompt")
+
+        def exit_with(first, second):
+            a.click(a.button("Session: " + who))
+            a.click(a.button("Sign out"))
+            decisions = {}
+            for action in (first, second):
+                dialog.wait_for()
+                (project,) = [name for name in names if name in dialog.inner_text()]
+                decisions[project] = action
+                a.click(dialog.get_by_role("button", name=action, exact=True))
+            expect(dialog).to_have_count(0)
+            assert set(decisions) == set(names)
+            return decisions
+
+        cancelled = exit_with("Discard", "Cancel")
+        a.button("Session: " + who).wait_for()
+        expect(page.locator(FRAME)).to_have_count(2)
+        for i, name in enumerate(names):
+            frame = page.frame_locator(FRAME).nth(i)
+            expect(frame.locator("#project-title")).to_have_text(name)
+            expect(frame.locator("#save-status")).to_have_text("Unsaved")
+            expect(frame.get_by_test_id(f"cell-{i}-1")).to_have_attribute("aria-pressed", "true")
+        assert counts(stack, owner)["webos_cardboard.design"] == 0
+        a.click(
+            page.locator(".status-popup[data-status-type=account]").get_by_role(
+                "button", name="Close", exact=True
+            )
+        )
+        selected = exit_with("Save", "Discard")
+        a.button("Session: Anon").wait_for()
+        expect(page.locator(FRAME)).to_have_count(0)
+        assert counts(stack, owner)["webos_cardboard.design"] == 1
+        a.sign_in(who, load=False)
+        name = next(key for key, choice in selected.items() if choice == "Save")
+        a.launch()
+        expect(a.l("projects").locator(".card")).to_have_count(1)
+        a.open(name)
+        assert verify_project(a, model(name, {0: {(names.index(name), 1)}}))[1] == 1
+        a.metrics.update(cancelled=cancelled, completed=selected)
+        a.close()

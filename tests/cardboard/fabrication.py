@@ -135,3 +135,63 @@ def exercises(pw, stack, folder, cli):
     assert not results["empty"]["laser"] and not results["empty"]["pieces"]
     write_result(folder / "geometry.json", results)
     return results
+
+
+def varied(pw, stack, folder, cli):
+    """Verify mixed-topology and non-round physical scales beyond the demo designs."""
+    from base64 import b64decode
+    from hashlib import sha256
+    from random import Random
+
+    seed = 25400
+    rng = Random(seed)
+    results = {}
+    with Student(pw, stack, folder) as a:
+        a.sign_in("printscale", True)
+        # Vary occupancy and the location of the 8 × 10 inch poster seams.
+        # The fourth and sixth copies of the pattern share a template.
+        for i, side in enumerate(
+            [6350, 6351, 9700, 12700, 15343, 18221, 20000, 25400, 25401, 38100, 101600, 304800]
+        ):
+            key = f"scale-{side}"
+            print("Checking mixed geometry", side, "µm", flush=True)
+            size = min(304800 // side, 24)
+            field = sorted(rectangle(0, 0, size - 1, size - 1))
+            perimeter = set(field) - rectangle(1, 1, size - 2, size - 2)
+            shape = {xy for xy in field if rng.random() < 0.45} | {(0, 0), (size - 1, size - 1)}
+            holes = {xy for xy in field if rng.random() < 0.7} | perimeter
+            layers = {0: shape, 3: holes, 5: holes}
+            name = f"Plate {i + 1} · {side} µm"
+            doc = model(name, layers, width=size, depth=size, side=side, thickness=1125)
+            bed = "36x48" if i % 2 else "24x36"
+            # Score a sample of edges between occupied neighbors only.
+            seams = [
+                [z, x, y, axis]
+                for z, cells in layers.items()
+                for x, y in sorted(cells)
+                for axis, other in [("h", (x, y - 1)), ("v", (x - 1, y))]
+                if other in cells
+            ]
+            marks = rng.sample(seams, min(len(seams), 9))
+            row = a.request("project-save", save_fields(doc))
+            a.request("project-approve", identity(row))
+            assert verify_project(a, doc, approved=True) == (row, 1)
+            fields = dict(identity(row), version="approved", bed=bed, scores=marks, format="zip")
+            data = a.page.evaluate(
+                """async fields=>{
+                const {files}=await serverFileContext();
+                const r=await files.request('project-export',{resource:'cardboard-studio',...fields},null,true);
+                let result='';
+                for(let i=0;i<r.data.length;i+=8192) result+=String.fromCharCode(...r.data.slice(i,i+8192));
+                return {body:btoa(result),revision:r.acceptedRevision,hash:r.sha256};
+            }""",
+                fields,
+            )
+            kit = folder / (key + ".zip")
+            kit.write_bytes(b64decode(data["body"], validate=True))
+            assert data["revision"] == row["acceptedRevision"]
+            assert data["hash"] == sha256(kit.read_bytes()).hexdigest()
+            results[key] = verify_kit(kit, doc, 1, "approved", cli, bed=bed, scores=marks)
+        a.metrics["seed"] = seed
+        write_result(folder / "geometry.json", results)
+    return results

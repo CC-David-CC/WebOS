@@ -433,6 +433,7 @@ def late_preview(pw, stack, folder):
         a.new("Temporary draft")
         route, response = held.pop()
         route.fulfill(response=response)
+        response.dispose()
         p.wait_for_timeout(200)
         expect(a.l("projects").locator(".card,img")).to_have_count(0)
         a.hit("home")
@@ -446,6 +447,12 @@ def late_preview(pw, stack, folder):
         with a.faults("project-preview"):
             a.sign_out()
             assert ["project-preview", "net::ERR_ABORTED"] in a.metrics["faults"]
+            # Chromium has already cancelled the owner request. Complete
+            # Playwright's held handler too, so the next context cannot
+            # inherit a pending route when Python collects this one.
+            stopped, response = held.pop()
+            stopped.abort("aborted")
+            response.dispose()
             p.unroute(pattern, retain)
         a.sign_in("lateclassmate", True, load=False)
         a.launch()
