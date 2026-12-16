@@ -68,6 +68,33 @@ def check(editor):
             assert side in result['value' if sheet else 'text']
             return snapshot
 
+        def date_validation():
+            cell = dict(sheet=0, row=0, column=2)
+
+            def approved(name, **fields):
+                execute(listing(), name, {**cell, **fields})
+                for label in ('Costs','C1','/South/Budget.codisheet'):
+                    expect(dialog).to_contain_text(label)
+                if 'value' in fields:
+                    expect(dialog).to_contain_text(fields['value'])
+                click('Run')
+                return reply()
+
+            before = approved('read-cell')
+            assert (before['value'],before['display']) == ('46374','2026-12-18')
+            revision = before['revision']
+            rejected = approved('set-cell',value='2026-02-29',revision=revision)
+            assert rejected == {
+                'status':'rejected', 'code':'invalid_date', 'revision':revision,
+                'error':'Cell unchanged. Use a real date in YYYY-MM-DD format.'
+            }, rejected
+            assert approved('read-cell',revision=revision) == before
+            # A correction gets a separate listing and an independent trusted click.
+            saved = approved('set-cell',value='2028-02-29',revision=revision)
+            assert saved['revision'] == revision+1 and saved['dirty'] is True
+            after = approved('read-cell',revision=revision+1)
+            assert after['display']=='2028-02-29' and after['value']!=before['value']
+
         initial = listing()
         assert 'documentConsent' not in initial
         evaluate('app=>desktop.launch(app).id',editor)
@@ -90,6 +117,8 @@ def check(editor):
         expect(dialog).to_contain_text('/North/Budget')
         open_file('South',during=True)
         current('South')
+        if sheet:
+            date_validation()
         assert evaluate('state.writes')==0
         expect(frame.locator('textarea')).to_have_value('Keep this unsent draft')
 

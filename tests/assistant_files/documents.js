@@ -12,7 +12,10 @@ window.officeFixture = {
       const name = '/'+key+'/Budget';
       const report = {format:'codi-document/1',document:{type:'doc',content:[
         {type:'paragraph',content:[{type:'text',text:'Report '+key}]}]}};
-      const workbook = {format:'codi-spreadsheet/1',sheets:[{name:'Costs',data:[['Expense '+key,4]]}]};
+      const workbook = {format:'codi-spreadsheet/1',sheets:[{
+        name:'Costs',data:[['Expense '+key,4,46374]],
+        xlsx:{date1904:false,cells:[{row:0,column:2,type:'n',format:'yyyy-mm-dd'}]}
+      }]};
       for (const [ext,item] of [['.codidoc',report],['.codisheet',workbook]]) {
         put(name+ext, new TextEncoder().encode(JSON.stringify(item)));
       }
