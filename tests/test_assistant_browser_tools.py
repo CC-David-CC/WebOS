@@ -113,6 +113,220 @@ class DesktopRPC(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.bridge.waiters,{})
 
 
+    async def draft_listing(self, result=None, pending=False):
+        self.policy.update(applications=True)
+        draft = str(uuid.uuid4())
+        actor = dict(self.actor, tool_draft=draft)
+        socket = await self.client.ws_connect('/tools?draft='+draft, headers={
+            'Origin':'https://desktop.invalid', 'Cookie':'test-cookie=fixture'})
+        future = asyncio.create_task(asyncio.to_thread(self.bridge.discover, actor))
+        message = await socket.receive_json(timeout=2)
+        self.assertNotIn('listingProof', message)
+        command = dict(appId='files', id='inspect-folder', windowId='new',
+                       parameters=dict(type='object', properties={'query':dict(type='string')}))
+        await socket.send_json(dict(id=message['id'], result=dict(id='snapshot', commands=[command])))
+        (_, invoke), = (await future).values()
+        future = asyncio.create_task(asyncio.to_thread(invoke, dict(query='private')))
+        execute = await socket.receive_json(timeout=2)
+        self.assertIs(execute['listingProof'], True)
+        self.assertRegex(execute['id'], '^[0-9a-f]{32}$')
+        claim = dict(type='claim-listing', id=execute['id'], draft='draft/'+draft)
+        answer = dict(id=execute['id'], result=result if result is not None else
+                      dict(directory='', revision=7, total=1, entries=[
+                          dict(path='private.txt', name='private.txt', directory=False)]))
+        if pending:
+            return claim, socket, answer, future
+        await socket.send_json(answer)
+        response = await asyncio.wait_for(future, 2)
+        await socket.close()
+        if result is None:
+            self.assertIn('private.txt',response)
+            self.assertNotIn('private',repr(vars(self.bridge._listings[claim['id']])))
+        return claim
+
+    async def claim(self, socket, claim, accepted):
+        await socket.send_json(claim)
+        ack = await socket.receive_json(timeout=2)
+        self.assertEqual(ack,dict(type='listing-claim', id=claim['id'], thread=self.thread,
+                                  accepted=accepted, revision='v1' if accepted else ''))
+
+    async def test_draft_listing_once_only_then_new_commands(self):
+        claim = await self.draft_listing()
+        saved = await self.connect()
+        await self.claim(saved, claim, True)
+        await self.claim(saved, claim, False)
+        self.assertEqual(self.bridge._listings,{})
+        self.assertTrue(await self.list_actions(saved))
+        await saved.close()
+        saved = await self.connect()
+        await self.claim(saved, claim, False)
+        await saved.close()
+
+    async def test_wrong_redirect_or_draft_burns_proof(self):
+        for wrong in ('thread','draft','id','late','ambiguous','expired','cookie','grant','subject','sid'):
+            with self.subTest(wrong=wrong):
+                claim = await self.draft_listing()
+                original = self.thread
+                gateway = self.bridge.gateway
+                grant = gateway.sessions['fixture']
+                token = 'fixture'
+                if wrong == 'thread':
+                    self.thread = str(uuid.uuid4())
+                elif wrong == 'expired':
+                    self.bridge._listings[claim['id']].expires = time.monotonic()
+                elif wrong == 'cookie':
+                    token = 'alias'
+                    gateway.sessions[token] = grant
+                elif wrong in ('grant','subject','sid'):
+                    gateway.sessions[token] = SimpleNamespace(**vars(grant))
+                    if wrong != 'grant':
+                        setattr(gateway.sessions[token], wrong, 'different')
+                socket = await self.connect(token=token)
+                if wrong == 'ambiguous':
+                    other = await self.connect()
+                if wrong == 'late':
+                    await self.list_actions(socket)
+                request = dict(claim,draft='draft/'+str(uuid.uuid4())) if wrong=='draft' else claim
+                if wrong == 'id':
+                    request = dict(claim,id='a'*32)
+                await self.claim(socket, request, False)
+                self.assertNotIn(claim['id'], self.bridge._listings)
+                await socket.close()
+                if wrong == 'ambiguous':
+                    await other.close()
+                self.thread = original
+                gateway.sessions['fixture'] = grant
+                again = await self.connect()
+                await self.claim(again, claim, False)
+                await again.close()
+
+    async def test_listing_grant_rechecked_at_both_scopes(self):
+        gateway = self.bridge.gateway
+        original = gateway.assistant.tools
+        for key in ('default',self.thread,'session','removed'):
+            with self.subTest(key=key):
+                claim = await self.draft_listing()
+                saved = await self.connect()
+                grant = gateway.sessions['fixture']
+                if key == 'session':
+                    gateway.active = lambda grant:False
+                elif key == 'removed':
+                    gateway.sessions.clear()
+                else:
+                    gateway.assistant.tools = lambda sub,app,scope: dict(
+                        self.policy, revision='v2' if scope==key else 'v1')
+                await self.claim(saved,claim,False)
+                await saved.close()
+                gateway.sessions['fixture'] = grant
+                gateway.active = lambda grant:True
+                gateway.assistant.tools = original
+
+    async def test_failed_listing_never_authorizes(self):
+        row = dict(path='private.txt', name='private.txt', directory=False)
+        for failed in [dict(status='cancelled'),dict(error='Files request cancelled.'),
+                       dict(directory='', revision=7, total=0, entries=[]),
+                       dict(directory='', revision=7, total=2, entries=[row,row]),
+                       dict(directory='', revision=7, total=1, entries=[row], status='denied'),
+                       dict(directory='', revision=7, total=1, entries=[
+                           dict(path='other.txt', name='other.txt', directory=False)])]:
+            claim = await self.draft_listing(result=failed)
+            self.assertNotIn(claim['id'],self.bridge._listings)
+            saved = await self.connect()
+            await self.claim(saved, claim, False)
+            await saved.close()
+        claim, socket, _, future = await self.draft_listing(pending=True)
+        saved = await self.connect()
+        await self.claim(saved,claim,False)
+        await socket.close()
+        self.assertIn('interrupted', await future)
+        await saved.close()
+
+    async def test_reconnected_draft_discards_previous_listing(self):
+        claim = await self.draft_listing()
+        nonce = claim['draft'].split('/')[1]
+        replacement = await self.client.ws_connect('/tools?draft='+nonce, headers={
+            'Origin':'https://desktop.invalid', 'Cookie':'test-cookie=fixture'})
+        saved = await self.connect()
+        await self.claim(saved,claim,False)
+        await replacement.close()
+        await saved.close()
+
+    async def test_saved_disconnect_or_transient_ambiguity_burns_unused_claim(self):
+        for overlap in (False, True):
+            with self.subTest(overlap=overlap):
+                claim = await self.draft_listing()
+                first = await self.connect()
+                if overlap:
+                    other = await self.connect()
+                    await other.close()
+                    await self.claim(first, claim, False)
+                await first.close()
+                second = await self.connect()
+                await self.claim(second, claim, False)
+                await second.close()
+                self.assertFalse(self.bridge._listings)
+
+    async def test_unrelated_sockets_do_not_consume_first_saved_connection(self):
+        claim = await self.draft_listing()
+        self.bridge.gateway.sessions['other'] = SimpleNamespace(
+            subject='other', sid='s2', expires=time.monotonic()+60)
+        other = await self.connect(token='other')
+        await other.close()
+        destination = self.thread
+        self.thread = str(uuid.uuid4())
+        unrelated = await self.connect()
+        await unrelated.close()
+        self.thread = destination
+        saved = await self.connect()
+        await self.claim(saved, claim, True)
+        await saved.close()
+
+    async def test_listing_bound_and_shutdown(self):
+        self.bridge.loop = asyncio.get_running_loop()
+        for i in range(513):
+            self.bridge._reserve(str(i), str(i), b'target', b'fixture')
+            if i % 32 == 0:
+                await asyncio.sleep(0)
+        self.assertEqual(len(self.bridge._listings),512)
+        self.assertNotIn('0',self.bridge._listings)
+        latest = self.bridge._listings['512']
+        await self.bridge.close(None)
+        self.assertEqual(self.bridge._listings,{})
+        self.assertTrue(latest.timer.cancelled())
+        self.assertFalse(await latest.approved)
+
+    async def test_close_during_final_authorization(self):
+        for revoked in (False, True):
+            with self.subTest(revoked=revoked):
+                self.policy['revision'] = 'v1'
+                claim, socket, answer, future = await self.draft_listing(pending=True)
+                entered, release = threading.Event(), threading.Event()
+                def tools(sub, app, key):
+                    if key == 'default' and not entered.is_set():
+                        entered.set()
+                        release.wait(3)
+                    return dict(self.policy)
+                self.bridge.gateway.assistant.tools = tools
+                try:
+                    await socket.send_json(answer)
+                    self.assertTrue(await asyncio.to_thread(entered.wait,2))
+                    await socket.close()
+                    saved = await self.connect()
+                    await saved.send_json(claim)
+                    async with asyncio.timeout(1):
+                        while not self.bridge._listings[claim['id']].claimed:
+                            await asyncio.sleep(0.005)
+                    if revoked:
+                        self.policy['revision']='revoked'
+                finally:
+                    release.set()
+                ack = await saved.receive_json(timeout=2)
+                self.assertIs(ack['accepted'],not revoked)
+                self.assertEqual(ack['revision'],'' if revoked else 'v1')
+                await future
+                await saved.close()
+
+
 class ExplicitPlot(unittest.TestCase):
     def test_unique_graph_target(self):
         from webos_compute.browser_tools import requested_plot

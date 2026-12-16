@@ -22,9 +22,13 @@ METHODS = SHELL[SHELL.index('function accountRevision('):SHELL.index('const refe
 FIXTURE = Path(__file__).with_name('assistant_files') / 'host.js'
 CATALOG = json.loads((VIEWER/'assets/desktop/apps.json').read_text())['apps']
 PATH = 'Lantern-775.txt'
+OTHER = 'dddd1111-2222-4333-8555-123456789abc'
+HANDOFF = ('direct','delayed','wrong-id','wrong-thread','wrong-revision','denied','timeout',
+           'unrelated','intervening','refresh','interrupted','revoke','expiry','stale','legacy','new-policy',
+           'workspace','closed-files','pending-review','folder-refresh')
 
 
-def exercise(browser, app, phone=False, draft=False, final_race=False, takeover=False, interrupt=None, conflict=None):
+def exercise(browser, app, phone=False, draft=False, final_race=False, takeover=False, interrupt=None, conflict=None, handoff=None):
     page = browser.new_page(service_workers='block', viewport={'width':390 if phone else 1450,'height':900},
                             has_touch=True)
     page.set_default_timeout(4500)
@@ -51,6 +55,8 @@ def exercise(browser, app, phone=False, draft=False, final_race=False, takeover=
             return route.fulfill(path=modules[path],content_type='text/javascript')
         if path == '/ai-chat/webos-session':
             return route.fulfill(headers={'X-WebOS-WordCraft':'2'},body='ok')
+        if handoff and path == '/ai-chat/c/'+THREAD:
+            return route.fulfill(content_type='text/html',body='<textarea data-testid="text-input"></textarea>')
         if path == '/ai-chat/c/new':
             history = '' if draft else f"<script>history.replaceState(null,'','/ai-chat/c/{THREAD}')</script>"
             return route.fulfill(content_type='text/html',body=history+'<textarea data-testid="text-input"></textarea>')
@@ -72,7 +78,8 @@ def exercise(browser, app, phone=False, draft=False, final_race=False, takeover=
         page.add_script_tag(path=VIEWER/'desktop-apps.js')
         page.add_script_tag(content=METHODS)
         page.add_script_tag(path=FIXTURE)
-        evaluate('([app,thread,phone])=>setup(app,thread,phone)',[app,'default' if draft else THREAD,phone])
+        transition = dict(mode=handoff,saved=THREAD,other=OTHER) if handoff else None
+        evaluate('args=>setup(...args)',[app,'default' if draft else THREAD,phone,transition])
         ai = app=='ai-chat'
         page.locator('iframe').wait_for()
         frame = page.frames[1]
@@ -127,6 +134,164 @@ def exercise(browser, app, phone=False, draft=False, final_race=False, takeover=
             click('Review in Files')
             expect(page.locator('dialog[open]')).to_contain_text(PATH)
             expect(page.locator('dialog[open]').get_by_role('button',name='Open',exact=True)).to_be_visible()
+
+        if handoff:
+            assert draft and ai and handoff in HANDOFF
+
+            def navigate(thread):
+                frame.evaluate("to=>history.replaceState(null,'','/ai-chat/c/'+to)",thread)
+                page.wait_for_function("to=>socket.readyState===1&&socket.thread===to",arg=thread)
+
+            def unavailable():
+                assert 'review-open' not in offers('d'*32)
+                assert evaluate('!state.reads.length&&!state.writes&&state.lists===state.initialLists')
+                expect(page.locator('dialog[open]')).to_have_count(0)
+
+            def recovery():
+                notice=page.get_by_text(re.compile(r'list .*again',re.I)).last
+                expect(notice).to_be_visible()
+
+            if handoff in ('legacy','new-policy'):
+                inspect()
+                evaluate('state.initialLists=state.lists')
+                if handoff=='new-policy':
+                    evaluate("state.policyRevision='r2'")
+                navigate(THREAD)
+                unavailable()
+                assert not evaluate('state.claims.length')
+                recovery()
+            elif handoff=='interrupted':
+                begin('execute',**offers()['inspect-folder'],args={'query':'Lantern'})
+                expect(page.get_by_role('button',name='List files',exact=True)).to_be_visible()
+                evaluate('state.initialLists=state.lists')
+                navigate(THREAD)
+                expect(page.get_by_role('button',name='List files',exact=True)).to_have_count(0)
+                assert evaluate('!state.claims.length&&!state.proof&&!state.lists')
+                unavailable()
+            else:
+                args=inspect()
+                old=offers()['review-open']
+                proof=evaluate('state.initialLists=state.lists;state.proof')
+                assert proof['draft']=='draft/'+tickets[0]
+                if handoff=='pending-review':
+                    review(args)
+                if handoff=='expiry':
+                    evaluate('clockOffset+=110000')
+                target=OTHER if handoff=='unrelated' else THREAD
+                navigate(target)
+                page.wait_for_function('state.claims.length===1')
+                assert evaluate('state.claims[0]')==dict(thread=target, first=True, message={
+                    'type':'claim-listing','id':proof['id'],'draft':proof['draft']})
+                assert evaluate('state.draftSocket.readyState===3')
+                if handoff=='pending-review':
+                    expect(page.locator('dialog[open]')).to_have_count(0)
+                    unavailable()
+                elif handoff=='folder-refresh':
+                    page.locator('[data-app=files]').get_by_role('button',name='Refresh',exact=True).click()
+                    page.wait_for_function('''async revision=>{
+                      const files=await view('files').inspect();
+                      return !files.busy&&files.hasListing&&files.revision!==revision;
+                    }''',arg=args['revision'])
+                    assert evaluate('state.lists===state.initialLists+1')
+                    evaluate('state.initialLists=state.lists;focusChat();state.deliver()')
+                    recovery()
+                    unavailable()
+                elif handoff in ('workspace','closed-files'):
+                    if handoff=='workspace':
+                        evaluate('desktop.current++')
+                    else:
+                        evaluate("desktop.requestWindowClose(desktop.windows.find(w=>w.app==='files'))")
+                    evaluate('state.deliver()')
+                    recovery()
+                    if handoff=='workspace':
+                        evaluate('desktop.current--')
+                    else:
+                        assert evaluate('desktop.windows.length===1')
+                    unavailable()
+                elif handoff=='intervening':
+                    navigate(OTHER)
+                    navigate(THREAD)
+                    evaluate('state.deliver()')
+                    unavailable()
+                elif handoff=='revoke':
+                    evaluate('''()=>{
+                      state.applications=false;
+                      window.dispatchEvent(new Event('webos:assistant-tools-changed'));
+                    }''')
+                    page.wait_for_function('socket.readyState===3')
+                    evaluate('''()=>{
+                      state.deliver();
+                      state.applications=true;
+                      window.dispatchEvent(new Event('webos:assistant-tools-changed'));
+                    }''')
+                    page.wait_for_function('socket.readyState===1')
+                    unavailable()
+                elif handoff=='unrelated':
+                    unavailable()
+                    navigate(THREAD)
+                    unavailable()
+                elif handoff in ('wrong-id','wrong-thread','wrong-revision','denied','timeout'):
+                    unavailable()
+                    recovery()
+                    if handoff=='timeout':
+                        evaluate('state.deliver()')
+                        unavailable()
+                    if handoff=='denied':
+                        # A fresh human-approved inspection remains available.
+                        assert inspect()['path']==PATH
+                        assert 'review-open' in offers()
+                else:
+                    if handoff=='delayed':
+                        begin('list',turn='c'*32)
+                        page.wait_for_timeout(75)
+                        assert not evaluate('window.reply')
+                        evaluate('state.deliver()')
+                        listing=reply()
+                        assert any(c['id']=='review-open' for c in listing['commands'])
+                    fresh=offers('b'*32)['review-open']
+                    assert fresh['id']!=old['id']
+                    begin('execute',**old,args=args)
+                    refused=reply()
+                    assert refused is None or refused.get('error')
+                    assert evaluate('state.lists===state.initialLists&&!state.reads.length')
+                    if handoff=='expiry':
+                        evaluate('clockOffset+=10001')
+                        begin('execute',**fresh,args=args)
+                        assert reply()['error']
+                        unavailable()
+                    elif handoff=='refresh':
+                        evaluate('window.previousSocket=socket')
+                        frame.evaluate('location.reload()')
+                        page.wait_for_function('socket!==previousSocket&&socket.readyState===1')
+                        unavailable()
+                    else:
+                        for invalid in [dict(args,path='Unlisted.txt'),dict(args,path='Lantern.xlsx'),
+                                        dict(args,revision=args['revision']+1)]:
+                            begin('execute',**offers()['review-open'],args=invalid)
+                            assert reply()['error']
+                        assert evaluate('!state.reads.length&&state.lists===state.initialLists')
+                        review(args)
+                        assert evaluate('!state.reads.length')
+                        if handoff=='stale':
+                            evaluate('state.replaceAt=1')
+                        click('Open')
+                        result=reply()
+                        if handoff=='stale':
+                            assert result is None and evaluate('desktop.windows.length===2')
+                        else:
+                            assert result==dict(status='opened',path=PATH)
+                            assert evaluate('currentDocumentMatches()')
+                            # A duplicate ack cannot recreate the consumed page.
+                            evaluate('state.deliver();focusChat()')
+                            assert 'review-open' not in offers()
+                        assert evaluate('state.lists===state.initialLists')
+                assert evaluate('state.claims.length===1')
+            if handoff!='refresh':
+                expect(frame.locator('textarea')).to_have_value('Keep this unsent draft')
+            assert evaluate('checkPrivacy()&&!state.errors.length&&!state.writes')
+            assert not errors,errors
+            print('PASS',app,'phone' if phone else 'wide','draft listing transition',handoff)
+            return
 
         assert list(offers())==['inspect-folder']
         begin('execute',**offers()['inspect-folder'],args={'path':'Lantern-775.txt'})
@@ -453,6 +618,9 @@ if __name__=='__main__':
         print(asset,sha256((VIEWER/asset).read_bytes()).hexdigest())
     with sync_playwright() as pw:
         browser=pw.chromium.launch(executable_path=os.getenv('CHROMIUM'))
+        for mode in HANDOFF:
+            exercise(browser,'ai-chat',draft=True,handoff=mode)
+        exercise(browser,'ai-chat',draft=True,handoff='direct',phone=True)
         exercise(browser,'ai-chat')
         exercise(browser,'open-webui')
         exercise(browser,'ai-chat',draft=True)

@@ -1,6 +1,7 @@
 """Foreground browser RPC. Only the owning desktop has a command registry."""
 import asyncio
 import concurrent.futures
+import hashlib
 import json
 import re
 import secrets
@@ -95,6 +96,28 @@ def files_json(result):
                   json.dumps(result,ensure_ascii=False))
 
 
+def _reviewable_listing(args, result):
+    # Match Desktop's approved listing shape. It only keeps a page when at
+    # least one non-directory .txt row can be reviewed.
+    if not isinstance(result, dict) or set(result) != {'directory', 'revision', 'total', 'entries'}:
+        return False
+    rows = files_result('inspect-folder', args, result).get('entries', ())
+    return (len({r['path'] for r in rows}) == len(rows) and
+            any(not r['directory'] and r['path'].lower().endswith('.txt') for r in rows))
+
+
+class _ListingProof:
+    """Ephemeral broker state. No request, query, names, results or credentials."""
+    def __init__(self, source, target, binding):
+        self.source = source
+        self.target = target
+        self.receiver = None
+        self.binding = binding
+        self.received = self.claimed = False
+        self.approved = asyncio.get_running_loop().create_future()
+        self.expires = time.monotonic() + 120
+
+
 class BrowserTools:
     def __init__(self, gateway, cookie):
         self.gateway = gateway
@@ -102,6 +125,32 @@ class BrowserTools:
         self.connections = {}
         self.loop = None
         self.waiters = {}
+        self._listings = {}
+        self._secret = secrets.token_bytes(32)
+
+    def _digest(self, *parts):
+        data = json.dumps(parts, sort_keys=True, separators=(',', ':')).encode()
+        return hashlib.blake2b(data, key=self._secret, digest_size=32).digest()
+
+    def _forget(self, key):
+        proof = self._listings.pop(key, None)
+        if proof:
+            proof.timer.cancel()
+            if not proof.approved.done():
+                proof.approved.set_result(False)
+
+    def _invalidate(self, source):
+        for key, proof in list(self._listings.items()):
+            if proof.source == source:
+                self._forget(key)
+
+    def _reserve(self, key, source, target, binding):
+        self._invalidate(source)
+        if len(self._listings) >= 512:
+            self._forget(next(iter(self._listings)))
+        proof = self._listings[key] = _ListingProof(source, target, binding)
+        proof.timer = self.loop.call_later(120, self._forget, key)
+        return proof
 
     @staticmethod
     def identity(actor):
@@ -152,7 +201,10 @@ class BrowserTools:
         key = 'draft/' + str(thread) if draft else str(thread)
         identity = grant.subject, grant.sid, key
 
-        async def authorized(saved=None):
+        def binding(nonce, saved, policy):
+            return self._digest(token, id(grant), grant.subject, grant.sid, nonce, saved, policy)
+
+        async def authorized(saved=None, *, claim=False):
             if grant.expires <= time.monotonic() or not await asyncio.to_thread(gateway.active, grant):
                 return None
             policy = await asyncio.to_thread(gateway.assistant.tools, grant.subject, 'ai-chat',
@@ -160,19 +212,63 @@ class BrowserTools:
             if draft and saved and policy != await asyncio.to_thread(
                     gateway.assistant.tools, grant.subject, 'ai-chat', saved):
                 return None
+            if claim and policy != await asyncio.to_thread(
+                    gateway.assistant.tools, grant.subject, 'ai-chat', 'default'):
+                return None
             with gateway.lock:
-                if gateway.sessions.get(token) is not grant:
+                if (gateway.sessions.get(token) is not grant or grant.expires <= time.monotonic()
+                        or identity[:2] != (grant.subject, grant.sid)):
                     return None
             return policy if policy['calculator'] or policy['applications'] else None
 
-        if not await authorized():
+        initial = await authorized()
+        if not initial:
             raise web.HTTPForbidden()
         socket = web.WebSocketResponse(heartbeat=20, max_msg_size=131072, compress=False)
         await socket.prepare(request)
         self.loop = asyncio.get_running_loop()
         pending = {}
 
-        async def call(action, payload, revision=None, saved=None):
+        source = self._digest(identity)
+        receiver = object()
+        if draft:
+            self._invalidate(source)
+
+        def unique():
+            return not socket.closed and len(group) == 1 and socket in group
+
+        async def claim_listing(request, first):
+            key = request.get('id')
+            nonce = request.get('draft')
+            proof = self._listings.get(key) if isinstance(key, str) and re.fullmatch('[0-9a-f]{32}', key) else None
+            if not proof:
+                # A mistyped receipt still consumes this session's named draft.
+                if isinstance(nonce, str) and nonce.startswith('draft/'):
+                    self._invalidate(self._digest((*identity[:2], nonce)))
+                return ''
+            if proof.claimed:
+                return ''
+            # Consume before awaiting anything, including for a wrong redirect.
+            proof.claimed = True
+            try:
+                if (draft or not first or not unique() or proof.receiver is not receiver or not proof.received or
+                        set(request) != {'id', 'type', 'draft'} or not isinstance(nonce, str) or
+                        not secrets.compare_digest(proof.binding, binding(nonce, identity[2], initial))):
+                    return ''
+                async with asyncio.timeout(1.15):
+                    if not await asyncio.shield(proof.approved):
+                        return ''
+                    if (await authorized(claim=True) != initial or not unique() or
+                            self._listings.get(key) is not proof or time.monotonic() >= proof.expires):
+                        return ''
+                    return initial['revision']
+            except Exception:
+                # An unavailable policy store cannot authorize a handoff.
+                return ''
+            finally:
+                self._forget(key)
+
+        async def call(action, payload, revision=None, saved=None, inspect_folder=False):
             if draft and not saved:
                 return None
             policy = await authorized(saved)
@@ -180,21 +276,49 @@ class BrowserTools:
                 return None
             key = secrets.token_hex(16)
             pending[key] = future = self.loop.create_future()
+            proof = None
             try:
-                await socket.send_json(dict(id=key, action=action, request=payload, thread=identity[2],
-                                            revision=policy['revision']))
+                envelope = dict(id=key, action=action, request=payload, thread=identity[2],
+                                revision=policy['revision'])
+                destination = (*identity[:2], saved)
+                if (draft and inspect_folder and action == 'execute' and revision and
+                        policy == initial and policy['applications'] and unique() and
+                        destination not in self.connections):
+                    proof = self._reserve(key, source, self._digest(destination),
+                                          binding(identity[2], saved, policy))
+                    envelope['listingProof'] = True
+                await socket.send_json(envelope)
                 value = await asyncio.wait_for(future, 3 if action == 'list' else 35)
-                if socket.closed or await authorized(saved) != policy:
+                # A navigation can close the old socket just after a complete
+                # answer. Finish authorizing that answer, never pending work.
+                if proof and not _reviewable_listing(payload['args'], value):
+                    self._forget(key)
+                    proof = None
+                if (socket.closed and not proof) or await authorized(saved) != policy:
                     return None
+                if proof and self._listings.get(key) is proof and time.monotonic() < proof.expires:
+                    proof.approved.set_result(True)
                 return policy, value
             except (TimeoutError, ConnectionError, asyncio.CancelledError):
                 await socket.close()
                 return None
             finally:
                 pending.pop(key, None)
+                if proof and not proof.approved.done():
+                    self._forget(key)
 
         group = self.connections.setdefault(identity, {})
         group[socket] = call
+        # Only the first unique connection after the completed listing may
+        # claim it. A disconnect or even temporary ambiguity burns the receipt.
+        if not draft:
+            for key, proof in list(self._listings.items()):
+                if proof.target == source:
+                    if not unique() or not proof.received or proof.receiver is not None:
+                        self._forget(key)
+                    else:
+                        proof.receiver = receiver
+        first = True
         for event in self.waiters.get(identity, ()):
             event.set()
         try:
@@ -203,12 +327,29 @@ class BrowserTools:
                     break
                 try:
                     reply = message.json()
+                    if not isinstance(reply, dict):
+                        break
+                    if reply.get('type') == 'claim-listing':
+                        revision = await claim_listing(reply, first)
+                        first = False
+                        await socket.send_json(dict(type='listing-claim', id=reply.get('id'),
+                                                    accepted=bool(revision), thread=identity[2],
+                                                    revision=revision))
+                        continue
+                    first = False
                     future = pending.get(reply['id'])
                 except (ValueError, TypeError, KeyError):
                     break
                 if future and not future.done():
+                    proof = self._listings.get(reply['id'])
+                    if proof and unique():
+                        proof.received = True
                     future.set_result(reply.get('result'))
         finally:
+            if not draft:
+                for key, proof in list(self._listings.items()):
+                    if proof.receiver is receiver:
+                        self._forget(key)
             group.pop(socket, None)
             if not group:
                 self.connections.pop(identity, None)
@@ -219,9 +360,11 @@ class BrowserTools:
         return socket
 
     async def close(self, app):
+        for key in list(self._listings):
+            self._forget(key)
         await asyncio.gather(*(ws.close() for group in self.connections.values() for ws in group))
 
-    async def exchange(self, identity, action, payload=None, ticket=None, saved=None):
+    async def exchange(self, identity, action, payload=None, ticket=None, saved=None, inspect_folder=False):
         group = self.connections.get(identity, {})
         # Two visible copies of a thread are ambiguous. Never pick an arbitrary window.
         if len(group) != 1:
@@ -229,7 +372,7 @@ class BrowserTools:
         socket, call = next(iter(group.items()))
         if ticket and socket is not ticket[0]:
             return None
-        reply = await call(action, payload, ticket[1] if ticket else None, saved)
+        reply = await call(action, payload, ticket[1] if ticket else None, saved, inspect_folder)
         if not reply or len(group) != 1 or socket not in group:
             return None
         policy, result = reply
@@ -297,7 +440,11 @@ class BrowserTools:
                     raise ValueError('Invalid browser command arguments.')
                 if app == 'files' and not valid_file_args(command,args):
                     return 'Use the advertised Files arguments and a listed .txt path with its numeric revision.'
-                result = self.rpc(identity, 'execute', dict(id=listing['id'], index=index, args=args, turn=turn), ticket, saved)
+                request = dict(id=listing['id'], index=index, args=args, turn=turn)
+                if identity[2].startswith('draft/') and app == 'files' and command == 'inspect-folder':
+                    result = self.rpc(identity, 'execute', request, ticket, saved, True)
+                else:
+                    result = self.rpc(identity, 'execute', request, ticket, saved)
                 if not result or result[2] is None:
                     return 'Browser action interrupted. Check the app before retrying.'
                 if app == 'files':

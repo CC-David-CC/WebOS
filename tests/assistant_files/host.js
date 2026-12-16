@@ -15,7 +15,10 @@ const marker='private-'+crypto.randomUUID(),bytes=new TextEncoder().encode(marke
 const now=performance.now.bind(performance);
 let clockOffset=0;
 performance.now=()=>now()+clockOffset;
-const setup=async(app,thread,phone)=>{
+const setup=async(app,thread,phone,handoff)=>{
+  state.handoff=handoff;
+  state.claims=[];
+  state.policyRevision='r1';
   const {createCommandRegistry}=await import('/registry.mjs');
   const hash=async data=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',data)),
     n=>n.toString(16).padStart(2,'0')).join('');
@@ -59,8 +62,9 @@ const setup=async(app,thread,phone)=>{
     async request(op,data){
       if(op==='launch')return {ticket:'x'.repeat(43),origin:'https://chat.invalid'};
       if(op==='list-chat-files')return {files:[]};
-      if(op==='assistant-tools'&&data.resource===app&&data.thread===thread)
-        return {revision:'r1',calculator:false,applications:state.applications};
+      if(op==='assistant-tools'&&data.resource===app&&
+        (data.thread===thread||handoff&&[handoff.saved,handoff.other].includes(data.thread)))
+        return {revision:state.policyRevision,calculator:false,applications:state.applications};
       throw Error('Unexpected request '+op);
     }
   };
@@ -110,23 +114,63 @@ const setup=async(app,thread,phone)=>{
     !JSON.stringify(state.replies).includes(originalDigest)&&!JSON.stringify(state.replies).includes('Unsaved local edits')&&
     (!window.latestMarker||!JSON.stringify(state.replies).includes(latestMarker));
 };
+// Model the broker's envelope and one-shot ack. Never involve a real socket.
 window.WebSocket=class {
   constructor(url){
     const params=new URL(url).searchParams;
     this.thread=params.get('thread')||'draft/'+params.get('draft');
-    this.readyState=1;window.socket=this;
+    this.revision=state.policyRevision;
+    this.readyState=0;
+    window.socket=this;
+    if(params.has('draft'))state.draftSocket=this;
+    queueMicrotask(()=>{
+      if(this.readyState!==0)return;
+      this.readyState=1;
+      this.onopen?.();
+    });
   }
   close(){this.readyState=3}
   pending=new Map();
+  commands=new Map();
+  messages=0;
   send(text){
-    const {id,result}=JSON.parse(text);state.replies.push(result);
-    this.pending.get(id)(result);this.pending.delete(id);
+    const message=JSON.parse(text);
+    const {id,result}=message;
+    this.messages++;
+    if(message.type==='claim-listing'){
+      state.claims.push({message,thread:this.thread,first:this.messages===1});
+      const {mode,saved,other}=state.handoff;
+      const receipt=state.proof;
+      state.proof=null;
+      const accepted=!!receipt&&this.messages===1&&id===receipt.id&&saved===this.thread&&
+        message.draft===receipt.draft&&this.revision===receipt.revision&&mode!=='denied';
+      const ack={type:'listing-claim',id,accepted,thread:this.thread,revision:accepted?this.revision:''};
+      if(mode==='wrong-id')ack.id='f'.repeat(32);
+      if(mode==='wrong-thread')ack.thread=other;
+      if(mode==='wrong-revision')ack.revision='r2';
+      state.ack=ack;
+      state.deliver=()=>this.onmessage({data:JSON.stringify(ack)});
+      if(!['delayed','intervening','revoke','timeout','workspace','closed-files','folder-refresh'].includes(mode))queueMicrotask(state.deliver);
+      return;
+    }
+    state.replies.push(result);
+    const pending=this.pending.get(id);
+    if(!pending){state.errors.push('Unexpected socket response');return;}
+    if(pending.action==='list'&&result)this.commands.set(result.id,result.commands);
+    if(pending.proof&&result?.entries?.length)
+      state.proof={id,draft:this.thread,revision:this.revision};
+    pending.resolve(result);
+    this.pending.delete(id);
   }
   rpc(action,request){
     return new Promise(resolve=>{
-      const id=crypto.randomUUID();
-      this.pending.set(id,resolve);
-      this.onmessage({data:JSON.stringify({id,action,thread:this.thread,revision:'r1',request})});
+      const id=crypto.randomUUID().replaceAll('-','');
+      const command=this.commands.get(request.id)?.[request.index];
+      const proof=!!state.handoff&&state.handoff.mode!=='legacy'&&this.thread.startsWith('draft/')&&action==='execute'&&
+        command?.appId==='files'&&command.id==='inspect-folder';
+      this.pending.set(id,{resolve,action,proof});
+      this.onmessage({data:JSON.stringify({id,action,thread:this.thread,revision:this.revision,
+        request,...(proof?{listingProof:true}:{})})});
     });
   }
 };
