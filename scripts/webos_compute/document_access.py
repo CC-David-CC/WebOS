@@ -50,7 +50,10 @@ class DocumentAccess:
             rows = self.context({'subject':owner,'scope':owner+'/'+thread,'sid':principal.sid})
             return self.retrieval.resolve(owner, 'ai-chat', thread, chat_sources(rows), label)
         with self.transaction(owner,thread) as db:
-            if action == 'share-chat-file':
+            if action == 'pause-chat-files':
+                db.execute('''UPDATE webos_chat_files.file_grant SET mode='off',permission_id=gen_random_uuid()
+                              WHERE owner=%s AND thread=%s''', (owner,thread))
+            elif action == 'share-chat-file':
                 path = request.get('path')
                 if not isinstance(path,str):
                     raise ValueError('Choose a file.')
@@ -87,7 +90,7 @@ class DocumentAccess:
                 if version['acceptedRevision'].split('.')[0] != str(row[0]):
                     raise ValueError('This file is no longer in My Files.')
                 return dict(version,path=row[1])
-            if self.retrieval and action in ('share-chat-file','change-chat-access'):
+            if self.retrieval and action in ('share-chat-file','change-chat-access','pause-chat-files'):
                 self.retrieval.invalidate(db, owner, 'ai-chat', thread)
             return {'files':[{'fileId':str(r['file_id']),'path':r['path'],'mode':r['mode']}
                              for r in self.rows(db,owner,thread)]}

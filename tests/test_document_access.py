@@ -71,6 +71,8 @@ class DocumentAccessTest(unittest.TestCase):
         access.commit(actor,edit_turn(),files,principal)
         self.assertEqual(dispatch('open-chat-report',turn=first)['acceptedRevision'],files.identity+'.2')
         self.assertIn('ponds',access.context(actor)[0]['excerpt'])
+        self.assertEqual(dispatch('pause-chat-files')['files'][0]['mode'], 'off')
+        dispatch('change-chat-access',fileId=files.identity,mode='edit')
         stale = edit_turn()
         dispatch('change-chat-access',fileId=files.identity,mode='remove')
         self.assertEqual(dispatch('list-chat-files')['files'],[])

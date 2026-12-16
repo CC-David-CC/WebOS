@@ -349,7 +349,7 @@ def compute_gateway_type(directory, monitor, chat=None, mail=None, management=No
                 return ai_chat.open_webui.issue(principal, request)
             if resource == 'ai-chat' and ai_chat is not None:
                 if (ai_chat.wordcraft and ai_chat.wordcraft.access and request.get('operation') in
-                        ('list-chat-files','share-chat-file','change-chat-access','open-chat-report','open-chat-source')):
+                        ('list-chat-files','pause-chat-files','share-chat-file','change-chat-access','open-chat-report','open-chat-source')):
                     return ai_chat.wordcraft.access.dispatch(principal, request, self.store)
                 if request.get('operation') == 'select-wordcraft-file' and ai_chat.wordcraft:
                     return ai_chat.wordcraft.select(principal, request, self.store)

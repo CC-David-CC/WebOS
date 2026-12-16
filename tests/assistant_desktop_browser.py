@@ -19,7 +19,8 @@ def request(operation, params):
 with sync_playwright() as playwright:
     browser = playwright.chromium.launch()
     page = browser.new_page()
-    page.on('pageerror', lambda error:print(error))
+    errors=[]
+    page.on('pageerror', lambda error:errors.append(str(error)))
     page.expose_function('accountRequest', request)
     page.route('http://127.0.0.1:5189/',lambda route:route.fulfill(content_type='text/html',body='<body></body>'))
     page.goto('http://127.0.0.1:5189/')
@@ -38,7 +39,12 @@ with sync_playwright() as playwright:
         const host={signal:new AbortController().signal,desktop:{launch:id=>launches.push(id)}};
         const thread=crypto.randomUUID();
         for(const app of ['ai-chat','open-webui']){
-          document.body.append(chatAssistantBar(host,{files:{request:accountRequest}},()=>active,app,
+          document.body.append(chatAssistantBar(host,{files:{request:(op,data)=>{
+            if(window.delayRead && op==='assistant-read')return new Promise(resolve=>{
+              window.resumeRead=async()=>resolve(await accountRequest(op,data));
+            });
+            return accountRequest(op,data);
+          }}},()=>active,app,
             ()=>({thread,selection:'Scale 1:100'})));
         }
     }""")
@@ -57,9 +63,13 @@ with sync_playwright() as playwright:
         page.evaluate("""async () => {
           const loader=await import('/assets/desktop/apps.mjs');
           const module=await loader.loadApp('assistant');
-          const session={}, host={ui:{make,textButton},session:()=>session,w:{ownerSub:'member'},
+          window.failRead=false;
+          const session={}, host={browserTools,ui:{make,textButton},session:()=>session,w:{ownerSub:'member'},
             assistantEditor,storage:{signedInSubject:()=>null,
-              accountFileContext:async()=>({valid:()=>true,files:{request:accountRequest}})}};
+              accountFileContext:async()=>({valid:()=>true,files:{request:(op,args)=>{
+                if(window.failRead && op==='assistant-read')throw Error('Offline');
+                return accountRequest(op,args);
+              }}})}};
           let denied=false;
           try{loader.mountApp(module,host);}catch(e){denied=e.message.includes('Sign in');}
           if(!denied)throw Error('Guest admitted');
@@ -70,6 +80,10 @@ with sync_playwright() as playwright:
         }""")
         panel=page.locator('.window-content')
         assert panel.evaluate('el=>el.scrollWidth<=el.clientWidth')
+        page.evaluate('window.failRead=true')
+        panel.get_by_text('Reload saved settings').click()
+        panel.get_by_text('Offline',exact=True).wait_for()
+        page.evaluate('window.failRead=false')
         panel.get_by_label('Assistant name').fill('Robin')
         panel.get_by_text('Save profile').click()
         panel.get_by_text('Saved for both chats.').wait_for()
@@ -102,6 +116,18 @@ with sync_playwright() as playwright:
         assert panel.inner_text()==''
         print('PASS packaged Assistant, guest denial, shared controls, independent defaults and disposal')
     for index in (0,1):
+        toolbar=page.locator('.chat-assistant-bar').nth(index)
+        toolbar.get_by_text('Assistant',exact=True).click()
+        page.locator('dialog[open]').wait_for()
+        toolbar.evaluate('el=>el.clearContext()')
+        assert not page.locator('dialog[open]').count()
+        page.evaluate('window.delayRead=true;window.resumeRead=null')
+        toolbar.get_by_text('Assistant',exact=True).click()
+        page.wait_for_function("typeof window.resumeRead==='function'")
+        toolbar.evaluate('el=>el.clearContext()')
+        page.evaluate('async()=>{window.delayRead=false;await window.resumeRead()}')
+        page.wait_for_timeout(80)
+        assert not page.locator('dialog[open]').count()
         bar=page.locator('.chat-assistant-bar').nth(index)
         bar.get_by_label('App name').fill('open Calculator')
         bar.get_by_text('Open', exact=True).click()
@@ -128,5 +154,6 @@ with sync_playwright() as playwright:
             dialog.get_by_text('Forget',exact=True).wait_for(state='detached')
         dialog.get_by_text('Close',exact=True).click()
     assert account.read(member.sub)['memories']==[]
+    assert not errors, errors
     browser.close()
     print('PASS Chromium launch confirmation, cancellation, profile, remember and forget')

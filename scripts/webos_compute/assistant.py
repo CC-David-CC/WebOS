@@ -30,6 +30,9 @@ class Assistant:
         if principal.kind != 'registered':
             raise ValueError('Sign in to manage your assistant.')
         subject = principal.sub
+        if request['operation'] in ('assistant-tools', 'assistant-set-tools'):
+            return self.tools(subject, request['resource'], request['thread'],
+                              request if request['operation'] == 'assistant-set-tools' else None)
         if request['operation'] in ('assistant-options', 'assistant-set-options'):
             return self.options(subject, request['resource'], request['thread'],
                                 request if request['operation']=='assistant-set-options' else None)
@@ -119,3 +122,33 @@ class Assistant:
                                 ORDER BY (thread=%s) DESC LIMIT 1""", (*key, default, key[2])).fetchone()
         preferences, search = row or (True, True)
         return dict(preferences=preferences, search=search)
+
+    def tools(self, subject, app, thread, update=None):
+        import uuid
+        if app not in ('ai-chat', 'open-webui'):
+            raise ValueError('Invalid chat application.')
+        default = uuid.UUID(int=0)
+        target = default if thread == 'default' else uuid.UUID(thread)
+        if target == default and thread != 'default':
+            raise ValueError('Invalid conversation.')
+        with psycopg.connect(service=self.service, connect_timeout=4) as db:
+            if update is not None:
+                db.execute('SELECT pg_advisory_xact_lock(hashtextextended(%s,0))', (subject + '/' + app,))
+            row = db.execute('''SELECT calculator, applications, revision FROM webos_assistant.browser_tools
+                                WHERE subject=%s AND app=%s AND thread IN (%s,%s)
+                                ORDER BY (thread=%s) DESC LIMIT 1''',
+                             (subject, app, default, target, target)).fetchone()
+            calculator, applications, revision = row or (False, False, default)
+            if update is not None:
+                if update.get('revision') != str(revision):
+                    raise ValueError('Tool access changed. Reopen settings.')
+                calculator, applications = update.get('calculator'), update.get('applications')
+                if type(calculator) is not bool or type(applications) is not bool:
+                    raise ValueError('Choose valid browser tools.')
+                revision = uuid.uuid4()
+                db.execute('''INSERT INTO webos_assistant.browser_tools
+                    (subject,app,thread,calculator,applications,revision) VALUES (%s,%s,%s,%s,%s,%s)
+                    ON CONFLICT(subject,app,thread) DO UPDATE SET calculator=excluded.calculator,
+                    applications=excluded.applications, revision=excluded.revision''',
+                    (subject, app, target, calculator, applications, revision))
+            return dict(calculator=calculator, applications=applications, revision=str(revision))

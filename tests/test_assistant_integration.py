@@ -13,6 +13,22 @@ SERVICE = os.getenv('TEST_CHAT_FILES_SERVICE')
 
 @unittest.skipUnless(SERVICE, 'requires disposable assistant schema')
 class AccountTests(unittest.TestCase):
+    def test_browser_grant_precedence_and_revocation(self):
+        subject, other, thread = (str(uuid.uuid4()) for _ in range(3))
+        tools = Assistant(SERVICE).tools
+        initial = tools(subject, 'open-webui', thread)
+        self.assertFalse(initial['calculator'] or initial['applications'])
+        allowed = tools(subject, 'open-webui', 'default', dict(initial, calculator=True))
+        self.assertEqual(tools(subject, 'open-webui', thread), allowed)
+        self.assertEqual(tools(subject, 'ai-chat', thread), initial)
+        self.assertEqual(tools(other, 'open-webui', thread), initial)
+        revoked = tools(subject, 'open-webui', thread, dict(allowed, calculator=False))
+        self.assertNotEqual(allowed['revision'], revoked['revision'])
+        with self.assertRaises(ValueError):
+            tools(subject, 'open-webui', thread, allowed)
+        self.assertEqual(tools(subject, 'open-webui', thread), revoked)
+        self.assertEqual(tools(subject, 'open-webui', 'default'), allowed)
+
     def test_shared_preferences(self):
         assistant = Assistant(SERVICE)
         a, b = [SimpleNamespace(kind='registered', sub=str(uuid.uuid4())) for _ in range(2)]
