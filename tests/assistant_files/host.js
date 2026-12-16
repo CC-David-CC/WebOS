@@ -44,10 +44,16 @@ const setup=async(app,thread,phone,handoff)=>{
       if(folder!=='')throw Error('Unexpected folder');
       state.lists++;
       if(state.holdList)await new Promise(r=>state.listReady=r);
-      return {entries:[path,hidden,book].map(name=>({name,directory:false,bytes:saved.length}))};
+      const names=[path,hidden,book];
+      if(state.audio)names.push('Lantern.wav','Private.flac');
+      return {entries:names.map(name=>({name,directory:false,bytes:saved.length}))};
     },
     async version(name){
       state.versions.push(name);
+      if(state.audio&&name==='Lantern.wav'){
+        if(state.holdVersion)await new Promise(resolve=>state.releaseVersion=resolve);
+        return accountFile();
+      }
       if(name!==path)throw Error('Unexpected path');
       return accountFile();
     },
@@ -98,6 +104,10 @@ const setup=async(app,thread,phone,handoff)=>{
               guardDocumentResults:w.app==='text'||!!window.officeFixture?.supports(w.app)});
             const host={w,commands,desktop:this,session:()=>currentSession,storage,signal:node.controller.signal,
               assistantCommands,chatAssistantBar,ui:{confirm:confirmDesktop}};
+            if(state.audio&&w.app==='files'){
+              host.audioReview=signal=>assistantAudioReview(this,w,signal);
+              host.tools={createFFmpeg(){state.errors.push('Worker started without consent');throw Error();}};
+            }
             if(window.officeFixture?.supports(w.app))officeFixture.attach(host);
             const view=node.appView=mount(host);
             view.element.style.cssText+=';min-height:0;flex:1;display:flex;flex-direction:column;overflow:hidden';

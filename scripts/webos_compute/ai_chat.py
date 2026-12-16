@@ -64,6 +64,8 @@ def render(payload, *, wordcraft=None):
     body = normalize(payload)
     actor = payload.get('_wordcraft')
     blank_live = payload.get('_blank_live')
+    conversion_live = payload.get('_conversion_live')
+    conversion = None
     documents = {}
     browser_actions = {}
     plot_tool = review_tool = blank_target = None
@@ -72,12 +74,34 @@ def render(payload, *, wordcraft=None):
     hits, notice = [], ''
     retrieval = getattr(getattr(wordcraft, 'access', None), 'retrieval', None)
     references = []
+    if conversion_live or actor:
+        from .browser_tools import requested_conversion, structured_conversion, CONVERSION_GUIDANCE, NO_CONVERSION
+        latest = body['messages'][-1]
+        if latest['role'] == 'user':
+            conversion = requested_conversion(latest['content'])
     if blank_live or actor:
         from .browser_tools import blank_enabled, requested_blank, structured_blank, NO_BLANK
         latest = body['messages'][-1]
         if latest['role'] == 'user':
             blank_target = requested_blank(latest['content'])
-    if blank_target or blank_live:
+    if conversion or conversion_live:
+        access = getattr(wordcraft, 'access', None)
+        bridge = getattr(access,'browser_tools',None)
+        chat = payload.get('_chat')
+        if (not conversion or not callable(conversion_live) or blank_live or blank_target or not bridge
+                or not actor or not isinstance(chat,dict) or chat.get('owner') != actor['subject']
+                or chat.get('id') != actor['scope'].rsplit('/',1)[1]
+                or any(row['mode'] != 'off' for row in access.context(actor))):
+            return {'text':NO_CONVERSION,'finish':'stop','usage':{}}
+        browser_actions = bridge.conversion_action(actor,conversion,conversion_live)
+        if len(browser_actions) != 1:
+            return {'text':NO_CONVERSION,'finish':'stop','usage':{}}
+        retrieval = None
+        name, = browser_actions
+        body.update(messages=[dict(role='system',content=CONVERSION_GUIDANCE),latest],
+                    tools=[browser_actions[name][0]],parallel_tool_calls=False,
+                    tool_choice={'type':'function','function':{'name':name}})
+    elif blank_target or blank_live:
         # Do not prepare, read or charge for a document-writing fallback.
         # Only this instruction and the fixed schema are needed by the model.
         access = getattr(wordcraft, 'access', None)
@@ -187,7 +211,8 @@ def render(payload, *, wordcraft=None):
             tools = []
         if bridge and not required_tool and not hits and not references and not tools:
             from .browser_tools import instruction as browser_instruction, requested_plot
-            browser_actions = bridge.discover(actor)
+            review = payload.get('_editor_review')
+            browser_actions = bridge.discover(actor, review) if review and not marker else bridge.discover(actor)
             if review_target is not None:
                 review_tool = review_choice(review_target,browser_actions)
                 if not review_tool:
@@ -229,16 +254,17 @@ def render(payload, *, wordcraft=None):
     if len(raw) > 2 * 1024 * 1024:
         raise ValueError('Reply is too large.')
     result = json.loads(raw)
-    if blank_target:
+    if blank_target or conversion:
         if not isinstance(result, dict):
             result = {}
         choices = result.get('choices')
-        text = NO_BLANK
+        text = NO_CONVERSION if conversion else NO_BLANK
         if (isinstance(choices, list) and len(choices) == 1 and isinstance(choices[0], dict)
                 and isinstance(choices[0].get('message'), dict) and result.get('error') is None
                 and result.get('type') != 'error' and result.get('status') in (None, 'completed')
                 and result.get('incomplete_details') is None):
-            text = structured_blank(choices[0], browser_actions)
+            parse = structured_conversion if conversion else structured_blank
+            text = parse(choices[0], browser_actions)
         # The public meter already owns settlement. Only the numeric token
         # counters are needed in the private chat response.
         raw_usage = result.get('usage')
@@ -258,7 +284,15 @@ def render(payload, *, wordcraft=None):
         if len(calls) != 1 or calls[0]['function']['name'] not in browser_actions:
             raise ValueError('Choose one permitted browser command.')
         function = calls[0]['function']
-        text = browser_actions[function['name']][1](json.loads(function['arguments']))
+        action = browser_actions[function['name']]
+        if getattr(action[1], 'editor_review', False) is True:
+            from .browser_tools import NO_EDITOR, structured_conversion
+            text = NO_EDITOR
+            if (len(result['choices']) == 1 and result.get('error') is None and result.get('type') != 'error'
+                    and result.get('status') in (None, 'completed') and result.get('incomplete_details') is None):
+                text = structured_conversion(choice, {function['name']: action}, NO_EDITOR)
+        else:
+            text = action[1](json.loads(function['arguments']))
     elif calls:
         if not body.get('tools'):
             raise ValueError('No file operation was requested.')
