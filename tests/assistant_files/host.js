@@ -4,7 +4,7 @@ const currentSession = {public:{name:'fixture',kind:'account',sub:'fixture',sid:
 const owner = currentSession.public.sub, signedInSubject=()=>owner;
 const make=(tag,cls='',text='')=>Object.assign(document.createElement(tag),{className:cls,textContent:text});
 const textButton=(text,onclick)=>Object.assign(make('button','',text),{onclick});
-const enabledApp=id=>['ai-chat','open-webui','files','text'].includes(id);
+const enabledApp=id=>['ai-chat','open-webui','files','text'].includes(id)||!!window.officeFixture?.supports(id);
 const integratedEditorNames={},drakonApps={},learningGames={},accountDocumentNames={text:'Text Editor'};
 const accountWindow=w=>!w.ownerSub||w.ownerSub===owner,accountApp=()=>null,isAccountApp=()=>false;
 const applicationName=id=>id,displayedWindowTitle=w=>w.title,windowHasChanges=()=>false;
@@ -58,7 +58,11 @@ const setup=async(app,thread,phone,handoff)=>{
       if(state.replaceAt===state.reads.length)state.revision++;
       return {...accountFile(),data:saved.slice()};
     },
-    async write(){state.writes++;throw Error('Unexpected write')},
+    async write(target,data,base,opt){
+      if(!state.allowCopy||target!=='Approved.txt'||base!==null||opt.previousRevision||new TextDecoder().decode(data)!=='Unsaved local edits')throw Error('Unexpected write');
+      state.writes++;
+      return {sha256:await hash(data),acceptedRevision:crypto.randomUUID()+'.1'};
+    },
     async request(op,data){
       if(op==='launch')return {ticket:'x'.repeat(43),origin:'https://chat.invalid'};
       if(op==='list-chat-files')return {files:[]};
@@ -90,9 +94,11 @@ const setup=async(app,thread,phone,handoff)=>{
           void (async()=>{
             const {mount}=await import('/'+w.app+'.mjs');
             if(!this.windows.includes(w))return;
-            const commands=registry.scope({windowId:String(w.id),appId:w.app,owner,isOpen:()=>this.windows.includes(w)});
+            const commands=registry.scope({windowId:String(w.id),appId:w.app,owner,isOpen:()=>this.windows.includes(w),
+              guardDocumentResults:w.app==='text'||!!window.officeFixture?.supports(w.app)});
             const host={w,commands,desktop:this,session:()=>currentSession,storage,signal:node.controller.signal,
               assistantCommands,chatAssistantBar,ui:{confirm:confirmDesktop}};
+            if(window.officeFixture?.supports(w.app))officeFixture.attach(host);
             const view=node.appView=mount(host);
             view.element.style.cssText+=';min-height:0;flex:1;display:flex;flex-direction:column;overflow:hidden';
             node.append(view.element);

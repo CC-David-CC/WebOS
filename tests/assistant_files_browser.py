@@ -16,13 +16,17 @@ from playwright.sync_api import sync_playwright, expect
 from assistant_calculator_browser import ROOT, DESKTOP, CHAT, THREAD, TURN, FRAME
 
 VIEWER = Path(os.environ.get('FILES_VIEWER', ROOT.parent / 'files-viewer'))
-DESKTOP_APPS = Path(os.environ.get('FILES_DESKTOP_APPS', VIEWER/'desktop-apps.js'))
-SHELL = (VIEWER/'app.js').read_text()
+OVERLAY = Path(os.environ.get('FILES_OVERLAY', VIEWER))
+def asset(name):
+    return OVERLAY/name if (OVERLAY/name).is_file() else VIEWER/name
+
+DESKTOP_APPS = Path(os.environ.get('FILES_DESKTOP_APPS', asset('desktop-apps.js')))
+SHELL = asset('app.js').read_text()
 CLASS = SHELL.index('class Desktop {')
 METHODS = SHELL[SHELL.index('function accountRevision('):SHELL.index('const reference =')] + \
           SHELL[CLASS:SHELL.index('\n}\n', CLASS)+2]
 FIXTURE = Path(__file__).with_name('assistant_files') / 'host.js'
-CATALOG = json.loads((VIEWER/'assets/desktop/apps.json').read_text())['apps']
+CATALOG = json.loads(asset('assets/desktop/apps.json').read_text())['apps']
 PATH = 'Lantern-775.txt'
 OTHER = 'dddd1111-2222-4333-8555-123456789abc'
 HANDOFF = ('direct','delayed','wrong-id','wrong-thread','wrong-revision','denied','timeout',
@@ -31,21 +35,28 @@ HANDOFF = ('direct','delayed','wrong-id','wrong-thread','wrong-revision','denied
 
 
 def exercise(browser, app, phone=False, draft=False, final_race=False, takeover=False, interrupt=None, conflict=None,
-             handoff=None, reload_case=None):
+             handoff=None, reload_case=None, document_check=None):
     page = browser.new_page(service_workers='block', viewport={'width':390 if phone else 1450,'height':900},
                             has_touch=True)
     page.set_default_timeout(4500)
     errors, tickets = [], []
     page.on('pageerror', lambda error: errors.append(str(error)))
-    modules = {'/registry.mjs': VIEWER/'assets/desktop/command-registry.mjs'}
-    for name in ('files','text',app):
+    modules = {'/registry.mjs': asset('assets/desktop/command-registry.mjs')}
+    editors = ('document-editor','spreadsheet') if document_check else ()
+    for name in ('files','text',app,*editors):
         meta=next(m for m in CATALOG if m['id']==name)
-        code=VIEWER / meta['path']
+        code=asset(meta['path'])
         assert sha256(code.read_bytes()).hexdigest()==meta['sha256']
         modules['/'+name+'.mjs']=code
-        if name in ('files','text'):
+        if name in ('files','text',*editors):
             css=code.with_suffix('.css')
             assert sha256(css.read_bytes()).hexdigest()==meta['files']['index.css']['sha256']
+        if name in editors:
+            for filename,entry in meta['files'].items():
+                if filename.startswith(('chunks/','workers/')) and filename.endswith('.mjs'):
+                    dependency=code.parent/filename
+                    assert sha256(dependency.read_bytes()).hexdigest()==entry['sha256']
+                    modules['/'+filename]=dependency
 
     def serve(route):
         url = route.request.url
@@ -80,11 +91,13 @@ def exercise(browser, app, phone=False, draft=False, final_race=False, takeover=
     evaluate=page.evaluate
     try:
         page.goto(DESKTOP+'/')
-        for name in ('files','text'):
+        for name in ('files','text',*editors):
             page.add_style_tag(path=modules['/'+name+'.mjs'].with_suffix('.css'))
         page.add_script_tag(path=DESKTOP_APPS)
         page.add_script_tag(content=METHODS)
         page.add_script_tag(path=FIXTURE)
+        if editors:
+            page.add_script_tag(path=FIXTURE.with_name('documents.js'))
         transition = dict(mode=handoff,saved=THREAD,other=OTHER) if handoff else None
         evaluate('args=>setup(...args)',[app,'default' if draft else THREAD,phone,transition])
         ai = app=='ai-chat'
@@ -137,6 +150,11 @@ def exercise(browser, app, phone=False, draft=False, final_race=False, takeover=
 
         def click(label):
             page.get_by_role('button',name=label,exact=True).last.click()
+
+        if document_check:
+            document_check(page,frame,begin,reply,click)
+            assert not errors and not evaluate('state.errors'),errors
+            return
 
         def inspect(focus=True):
             if focus:evaluate('focusChat()')
@@ -584,13 +602,18 @@ def exercise(browser, app, phone=False, draft=False, final_race=False, takeover=
         editor.press_sequentially('Unsaved local edits')
         page.wait_for_function("async()=>(await view('text').inspect()).dirty")
         if reload_case:
-            assert app=='open-webui'
+            assert app=='open-webui' or reload_case=='copy'
             inspect()
             begin('list',turn=TURN)
             listing=reply()
+            assert type(listing.get('documentConsent')) is int and listing['documentConsent']==1 and PATH not in str(listing) and 'documentToken' not in str(listing),listing.keys()
             commands={c['id']:dict(id=listing['id'],index=i,turn=TURN)
                       for i,c in enumerate(listing['commands']) if c['appId']=='text'}
+            assert not any(PATH in str(item) for item in listing['commands'])
             begin('execute',**commands['inspect-document'],args={})
+            expect(page.locator('dialog[open]')).to_contain_text('Share document details?')
+            expect(page.locator('dialog[open]')).to_contain_text(PATH)
+            expect(page.locator('dialog[open]')).to_contain_text('Unsaved changes')
             click('Run')
             token=reply()['editToken']
             copy=commands['review-save-copy']
@@ -598,6 +621,21 @@ def exercise(browser, app, phone=False, draft=False, final_race=False, takeover=
             click('Run')
             dialog=page.locator('dialog.webos-text-dialog[open]')
             expect(dialog).to_contain_text('requested a copy')
+            if reload_case=='copy':
+                evaluate('state.allowCopy=true')
+                dialog.locator('input').first.fill('Approved.txt')
+                dialog.get_by_role('button',name='Save',exact=True).click()
+                result=reply()
+                assert result=={'committed':True},result
+                assert evaluate('state.writes===1')
+                begin('execute',**commands['inspect-document'],args={})
+                denied=reply()
+                assert denied is None or denied.get('error'),denied
+                expect(page.locator('dialog[open]')).to_have_count(0)
+                assert evaluate('checkPrivacy()')
+                assert not errors,errors
+                print('PASS Text actual app',app,'commit marker retained, stale list rejected')
+                return
             evaluate("window.oldCopy=document.querySelector('dialog.webos-text-dialog[open] form')")
             with page.expect_event('framenavigated',predicate=lambda f:f==frame):
                 frame.evaluate('location.reload()')
@@ -669,9 +707,9 @@ def exercise(browser, app, phone=False, draft=False, final_race=False, takeover=
 
 
 if __name__=='__main__':
-    for asset in ('desktop-apps.js','app.js','assets/desktop/apps.json','assets/desktop/command-registry.mjs'):
-        source=DESKTOP_APPS if asset=='desktop-apps.js' else VIEWER/asset
-        print(asset,sha256(source.read_bytes()).hexdigest())
+    for name in ('desktop-apps.js','app.js','assets/desktop/apps.json','assets/desktop/command-registry.mjs'):
+        source=DESKTOP_APPS if name=='desktop-apps.js' else asset(name)
+        print(name,sha256(source.read_bytes()).hexdigest())
     with sync_playwright() as pw:
         browser=pw.chromium.launch(executable_path=os.getenv('CHROMIUM'))
         for mode in HANDOFF:
