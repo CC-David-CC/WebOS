@@ -9,7 +9,7 @@ import {accountFileApp,accountFileOpenChoices,isPly,isFpgaSource,isMcraftPackage
 const restoredOfficeApps = new Set(['document-editor','spreadsheet','data-explorer']);
 const checkpointEditors = new Set(['pocket-golf','memory-garden','gravity-pinball','kinetic-relay','lantern-leap','garden-defense','sky-courier','pocket-rally','sling-targets','stack-balance','physics-playground','tabletop-bot-arena']);
 const mirrorFileEditors = new Set([
-  ...restoredOfficeApps, 'pdf-viewer', 'pico-simulator', 'gcode-preview', 'calculator', 'jsketcher',
+  ...restoredOfficeApps, 'audio-editor', 'pdf-viewer', 'pico-simulator', 'gcode-preview', 'calculator', 'jsketcher',
   'notebook', 'image-editor', 'svg-editor', 'excalidraw', 'diagrams-net', 'replicad', 'embroidery-studio',
   'stitch-converter', 'arduino-simulator', 'digital-logic', 'circuitjs', 'electronics-design', 'kiri-moto', 'mesh-tool',
   ...checkpointEditors
@@ -99,7 +99,7 @@ export function mountAccountApp(mount, host, kind, officeRecovery = null, appAge
         const target = accountFileApp(file.path, kind);
         // The pre-read activation carries a path only. A WordCraft draft may
         // still belong to a previous file at that path.
-        if (guest && target === 'wordcraft') return false;
+        if (target === 'audio-editor' || (guest && target === 'wordcraft')) return false;
         if (isSavedGamePath(file.path) || /[.]doc$/i.test(file.path) || isPly(file.path) || isProjectJson(file.path) || isFpgaSource(file.path) || isMcraftPackage(file.path) || appSpecificFileOpeners.has(target) || restoredOfficeApps.has(target)) return false;
       }
       return !!host.desktop.activateAccountFile({path: file.path, owner: context.owner});
@@ -193,9 +193,13 @@ export function mountAccountApp(mount, host, kind, officeRecovery = null, appAge
         const path = '/' + file.path;
         const mirror = await host.storage.workspaceMirrorContext();
         // A copy can have the same path and bytes as the selected temporary file.
-        const selected = guest && (target === 'document-editor' || target === 'spreadsheet') && file.acceptedRevision;
+        const audio = target === 'audio-editor';
+        const selected = guest && (audio || target === 'document-editor' || target === 'spreadsheet') && file.acceptedRevision;
+        if (audio && guest && !selected) throw Error('Refresh Files and select the audio file again.');
+        let mirrorVersion;
         const current = async () => {
           const item = await mirror.files.stat(path).catch(() => null);
+          if (audio && !guest) mirrorVersion = item?.version;
           return item?.sha256 === file.sha256 && item.status !== 'conflict' &&
             (!selected || item.acceptedRevision === selected);
         };
@@ -207,13 +211,8 @@ export function mountAccountApp(mount, host, kind, officeRecovery = null, appAge
         if (!valid() || !mirror.valid() || mirror.owner !== context.owner) throw new DOMException('Account view closed.', 'AbortError');
         if (!matched) throw Error('The selected file changed or has a conflict. Refresh Files and select it again.');
         host.desktop.open(target,{version:1,storage:guest ? 'temporary' : 'mirror',path,sha256:file.sha256,
-          ...(selected && {acceptedRevision:selected}),owner:context.owner});
+          ...(selected && {acceptedRevision:selected}), ...(audio && !guest && {mirrorVersion}),owner:context.owner});
         return {status:'opened'};
-      }
-      if (target === 'audio-editor') {
-        if (!window.CODI_VIEWER_PROFILE?.apps.includes(target)) throw Error('Audio Editor is unavailable in this desktop. Use Download to keep a copy.');
-        host.desktop.open(target, {version: 1, storage: 'mirror', path: '/' + file.path, owner: context.owner});
-        return {status: 'opened'};
       }
       host.desktop.openAccountFile(target, {path: file.path, sha256: file.sha256, ...(file.acceptedRevision && {acceptedRevision:file.acceptedRevision}), owner: context.owner},
         {matchAppOnly: file.openWith!==undefined || (kind==='files' && (isTextCraftSource(file.path) || isSavedGamePath(file.path))) || isFpgaSource(file.path) || isMcraftPackage(file.path) || appSpecificFileOpeners.has(target)});
