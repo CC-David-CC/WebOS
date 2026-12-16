@@ -44,7 +44,7 @@ class DesktopRPC(unittest.IsolatedAsyncioTestCase):
 
     async def test_conversion_requires_live_unique_grant_and_withdraws_one_offer(self):
         from hashlib import sha256
-        from webos_compute.browser_tools import NO_CONVERSION, _conversion_schema
+        from webos_compute.browser_tools import ConversionReview, NO_CONVERSION, _conversion_schema
         self.policy.update(applications=True)
         socket = await self.connect()
         target = ('Audio/test.wav','flac')
@@ -52,7 +52,7 @@ class DesktopRPC(unittest.IsolatedAsyncioTestCase):
         for fault in ('ok','revoke','stop','changed','lost','revoked-reply'):
             live = True
             pending = asyncio.create_task(asyncio.to_thread(
-                self.bridge.conversion_action,self.actor,target,lambda:live))
+                self.bridge.conversion_action,self.actor,target,ConversionReview(lambda:live,time.monotonic()+90,100)))
             query = await socket.receive_json(timeout=2)
             self.assertEqual(query['action'],'list')
             key = str(uuid.uuid4())
@@ -61,7 +61,7 @@ class DesktopRPC(unittest.IsolatedAsyncioTestCase):
                            description='PRIVATE',parameters=_conversion_schema())
             snapshot = dict(id=key,conversionConsent=1,conversionWrapper=1,commands=[command],
                             convertOffers=[dict(index=0,revision=7,digest=digest)])
-            await socket.send_json(dict(id=query['id'],result=snapshot))
+            await socket.send_json(dict(id=query['id'],conversionGeneration=100,result=snapshot))
             (_,invoke), = (await pending).values()
             if fault == 'changed':
                 self.policy['revision'] += 'x'
@@ -80,8 +80,8 @@ class DesktopRPC(unittest.IsolatedAsyncioTestCase):
                 live = False
             if fault in ('stop','revoke'):
                 cancel = await socket.receive_json(timeout=3)
-                self.assertEqual(cancel,dict(type='cancel-convert',id=sent['id'],revision=sent['revision'],thread=self.thread))
-            await socket.send_json(dict(id=sent['id'],result={'status':'prepared'}))
+                self.assertEqual(cancel,dict(type='cancel-convert',conversionGeneration=100,id=sent['id'],revision=sent['revision'],thread=self.thread))
+            await socket.send_json(dict(id=sent['id'],conversionGeneration=100,result={'status':'prepared'}))
             self.assertEqual('options are ready' in await answer,fault=='ok')
             self.policy.update(applications=True)
             self.assertEqual(await asyncio.to_thread(invoke,args),NO_CONVERSION)

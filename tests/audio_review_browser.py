@@ -1,7 +1,7 @@
 """Run the packaged Files and chat bridges in the offline assistant_files_browser fixture."""
 from hashlib import sha256
 from playwright.sync_api import expect, sync_playwright
-from assistant_files_browser import exercise, TURN
+from assistant_files_browser import exercise, THREAD, TURN
 
 
 def scenario(mode):
@@ -28,6 +28,16 @@ def scenario(mode):
             page.evaluate('clockOffset+=120001')
         elif mode=='refresh':
             page.evaluate("view('files').execute('list')")
+        if ai:
+            # Model a fresh saved turn through the wrapper's real start observer.
+            page.route('**/ai-chat/api/agents/chat/Qwen', lambda route: route.fulfill(json={
+                'status':'started', 'conversationId':THREAD, 'streamId':THREAD, 'generationCreatedAt':101}))
+            frame.evaluate("""async()=>{const response=await fetch('/ai-chat/api/agents/chat/Qwen',{method:'POST'});
+                             await response.json();}""")
+            page.evaluate("""()=>{
+              const receive=socket.onmessage;
+              socket.onmessage=({data})=>receive({data:JSON.stringify({conversionGeneration:101,...JSON.parse(data)})});
+            }""")
         data,commands=catalog('b'*32)
         if mode in ('refresh','expired'):
             assert set(commands)=={'inspect-folder'} and 'convertOffers' not in data
@@ -53,8 +63,12 @@ def scenario(mode):
             expect(approve).to_be_visible()
             expect(page.get_by_role('dialog').last).to_contain_text('Lantern.wav')
             expect(page.get_by_role('dialog').last).to_contain_text('FLAC')
-            if mode=='stop':
-                if ai:
+            if mode in ('stop','user-stop'):
+                if mode=='user-stop':
+                    page.route('**/ai-chat/api/agents/chat/abort', lambda route: route.fulfill(json={'status':'stopped'}))
+                    frame.evaluate("""conversationId=>fetch('/ai-chat/api/agents/chat/abort',{method:'POST',
+                        body:JSON.stringify({conversationId,generationCreatedAt:101})}).then(r=>r.json())""",THREAD)
+                elif ai:
                     page.evaluate("""socket.onmessage({data:JSON.stringify({type:'cancel-convert',
                         id:[...socket.pending.keys()].at(-1),thread:socket.thread,revision:socket.revision})})""")
                 else:
@@ -89,6 +103,9 @@ if __name__=='__main__':
     with sync_playwright() as pw:
         browser=pw.chromium.launch()
         for app in ('ai-chat','open-webui'):
+            if app=='ai-chat':
+                exercise(browser,app,audio_check=scenario('user-stop'))
+                print('PASS',app,'user-stop',flush=True)
             for name in ('handoff','same-bytes','expired','refresh','wrong','options','stop','late','phone'):
                 exercise(browser,app,phone=name=='phone',audio_check=scenario(name))
                 print('PASS',app,name,flush=True)

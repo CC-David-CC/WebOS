@@ -358,6 +358,16 @@ def _editor_result(command, args, result):
              and result['revision'] == args['revision'] + 1)))
 
 
+class ConversionReview:
+    """The saved generation must match on both sides before inviting Files review."""
+    def __init__(self, live, expires, generation):
+        self.live, self.expires, self.generation = live, expires, generation
+        self.withdrawn = False
+
+    def __call__(self):
+        return not self.withdrawn and self.live()
+
+
 class EditorReview:
     """Only a direct saved generation and its authenticated socket can mark an offer."""
     def __init__(self, live, expires, generation):
@@ -585,6 +595,9 @@ class BrowserTools:
             try:
                 envelope = dict(id=key, action=action, request=payload, thread=identity[2],
                                 revision=policy['revision'])
+                if conversion:
+                    envelope['conversionGeneration'] = conversion[0].generation
+                    review_replies[key] = None
                 if review:
                     envelope['reviewGeneration'] = review.generation
                     review_replies[key] = None
@@ -635,6 +648,14 @@ class BrowserTools:
                     proof = None
                 if (socket.closed and not proof) or await authorized(saved) != policy:
                     return None
+                if conversion:
+                    response = review_replies[key] or {}
+                    epoch = response.get('conversionGeneration')
+                    if type(epoch) is not int or epoch != conversion[0].generation:
+                        return None
+                    if response.get('reviewWithdrawn') is True:
+                        conversion[0].withdrawn = True
+                        return None
                 if review:
                     response = review_replies[key] or {}
                     matched = (live() and type(response.get('reviewGeneration')) is int
@@ -672,6 +693,8 @@ class BrowserTools:
                     try:
                         cancel = dict(type='cancel-convert' if conversion else 'cancel-blank', id=key,
                                       thread=identity[2], revision=policy['revision'])
+                        if conversion:
+                            cancel['conversionGeneration'] = conversion[0].generation
                         if review:
                             cancel.update(type='cancel-review', reviewGeneration=review.generation)
                         await socket.send_json(cancel)
@@ -816,14 +839,15 @@ class BrowserTools:
         return {name: (dict(type='function', function=dict(name=name, **spec)), invoke)}
 
     def conversion_action(self, actor, target, live):
-        if not callable(live) or actor.get('tool_draft') or actor.get('draft'):
+        if (not isinstance(live, ConversionReview) or type(live.generation) is not int
+                or not 0 < live.generation < 2**53 or actor.get('tool_draft') or actor.get('draft')):
             return {}
         identity = self.identity(actor)
         saved = identity[2]
         if not re.fullmatch(r'[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}',saved):
             return {}
         turn = secrets.token_hex(16)
-        expires = time.monotonic() + 90
+        expires = min(live.expires, time.monotonic() + 90)
         guard = (False, None, (live,expires))
         reply = self.rpc(identity,'list',dict(turn=turn),None,saved,*guard)
         if not reply:
