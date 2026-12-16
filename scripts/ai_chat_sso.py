@@ -17,7 +17,7 @@ from webos_storage.policy import Denied
 from webos_storage.transfers import AllowanceExceeded
 from webos_compute.ai_chat import normalize
 from webos_compute import chat_control as control
-from webos_compute.chat_router import MODEL, LEGACY, selection
+from webos_compute.chat_router import MODEL, selection
 from webos_compute.jobs import ComputeUnavailable, QueueUnavailable
 
 PREFIX = '/ai-chat'
@@ -196,13 +196,10 @@ class AIChat:
         if request.method == 'POST' and re.fullmatch(r'/api/agents/chat(?:/Qwen)?/?', path, re.I):
             try:
                 start = json.loads(data)
-                # Old conversations have no spec or still name a retired deployment.
                 try:
-                    selected = selection(start.get('model') or MODEL)
+                    selected = selection(start.get('model'))
                 except ValueError:
-                    if not re.fullmatch(r'qwen4-[a-z0-9-]+-gpu', str(start.get('model'))):
-                        raise
-                    selected = MODEL
+                    raise web.HTTPBadRequest(text='Choose a current Qwen model or start a new chat.') from None
                 record=control.thread(owner,start.get('conversationId'))
                 if record.get('original') and selected!=record['model']:
                     raise web.HTTPConflict(text='Use Return to GPU to exit this read-only branch.')
@@ -279,7 +276,7 @@ class AIChat:
             raise web.HTTPBadRequest(text='Invalid model request size.')
         try:
             body = await request.json()
-            compact = body.get('model') in [name + '-compact' for name in LEGACY | {MODEL}]
+            compact = body.get('model') == MODEL + '-compact'
             if compact:
                 # LibreChat selects this private alias only for its summarization call.
                 digest = hmac.digest(self.key, ('compact\n'+job).encode(), 'sha256')

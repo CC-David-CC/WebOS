@@ -1,6 +1,7 @@
 """Resolve WebOS Chat's stable model group to existing LiteLLM admission slots."""
 import json
 import os
+import re
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
@@ -9,7 +10,6 @@ from threading import Lock
 from urllib.request import urlopen
 
 MODEL = 'qwen4-chat'
-LEGACY = {'qwen4-' + tier for tier in ('xslow', 'slow', 'fast', 'xfast')}
 CATALOG = Path(os.environ.get('WEBOS_CHAT_ROUTES', '/etc/qwen4-router/chat-routes.json'))
 _lock = Lock()
 _active = Counter()
@@ -24,8 +24,8 @@ def catalog():
 def selection(name):
     if not isinstance(name, str):
         raise ValueError('Invalid Chat model')
-    if name in LEGACY:
-        return MODEL
+    if name != MODEL and not re.fullmatch(r'qwen4-[a-z0-9-]+-(?:cpu|gpu)', name):
+        raise ValueError('Choose a current Chat model or start a new chat.')
     if name not in catalog()['models']:
         raise ValueError('Unavailable Chat model')
     return name
@@ -48,11 +48,14 @@ def route(name):
     global _sequence
     config = catalog()
     if name == MODEL:
+        if any(worker not in config['models'] or not re.fullmatch(r'qwen4-[a-z0-9-]+-gpu', worker)
+               for worker in config['auto']):
+            raise ValueError('Invalid automatic Chat route')
         with ThreadPoolExecutor(max_workers=8) as pool:
             ready = list(filter(None, pool.map(healthy, config['auto'].items())))
         if not ready:
             raise ValueError('No healthy Chat worker')
-    elif name in config['models']:
+    elif name in config['models'] and re.fullmatch(r'qwen4-[a-z0-9-]+-(?:cpu|gpu)', name):
         ready = [name]
     else:
         raise ValueError('Chat model removed')

@@ -138,8 +138,8 @@ class TurnTests(unittest.IsolatedAsyncioTestCase):
                                   'model':'qwen4-chat-compact',
                                   'messages':[{'role':'user','content':'Compress history.'}]}))
         with patch('webos_compute.chat_router.catalog', return_value={
-                'base':'http://127.0.0.1:19135/v1', 'models':['qwen4-chat'], 'auto':{'test-gpu':19136}}), \
-             patch('webos_compute.chat_router.healthy', return_value='test-gpu'), \
+                'base':'http://127.0.0.1:19135/v1', 'models':['qwen4-chat','qwen4-test-gpu'], 'auto':{'qwen4-test-gpu':19136}}), \
+             patch('webos_compute.chat_router.healthy', return_value='qwen4-test-gpu'), \
              patch('webos_compute.chat_control.generate', return_value={
                  'choices':[{'message':{'content':'Summary'}}]}) as generate:
             replies = [json.loads((await ai_chat_sso.AIChat.complete(gateway, req)).text) for _ in range(2)]

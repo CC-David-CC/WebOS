@@ -12,9 +12,9 @@ from webos_compute import ai_chat
 class SamplingTest(unittest.TestCase):
     def setUp(self):
         self.enterContext(patch('webos_compute.chat_router.catalog', return_value={
-            'base': 'http://127.0.0.1:28149/v1', 'models': [ai_chat.MODEL],
-            'auto': {'test-gpu': 28149}}))
-        self.enterContext(patch('webos_compute.chat_router.healthy', return_value='test-gpu'))
+            'base': 'http://127.0.0.1:28149/v1', 'models': [ai_chat.MODEL,'qwen4-test-gpu'],
+            'auto': {'qwen4-test-gpu': 28149}}))
+        self.enterContext(patch('webos_compute.chat_router.healthy', return_value='qwen4-test-gpu'))
         self.turn = {'model': ai_chat.MODEL, 'messages': [{'role': 'user', 'content': 'Hello'}]}
 
     def worker_request(self, **overrides):
