@@ -458,6 +458,15 @@ class BrowserTools:
                 # Never interpret returned text as instructions, markup or another action.
                 data = json.dumps(result[2], ensure_ascii=False)[:8192]
                 return 'Browser result\n\n    ' + data.replace('\n', '\n    ')
+            # Retain only the opaque commitment in this turn's local callable.
+            # Never serialize it into a tool schema or model instruction.
+            offer = listing.get('reviewOffer')
+            if (entry['appId']=='files' and entry['id']=='review-open' and isinstance(offer,dict)
+                    and file_number(offer.get('index')) and offer['index']==i
+                    and file_number(offer.get('revision')) and isinstance(offer.get('digest'),str)
+                    and re.fullmatch('[a-f0-9]{64}',offer['digest'])
+                    and re.fullmatch('[a-f0-9-]{36}',listing['id'])):
+                invoke.review_offer = (listing['id'],offer['digest'],offer['revision'])
             found[name] = (spec, invoke)
         return found
 
@@ -514,6 +523,81 @@ def instruction(actions):
             if set(schema.get('required', [])) <= {'expression'}:
                 prompt += f' For “plot sin(x)”, call {name} with {{"expression":"sin(x)"}} and wait for confirmation.'
     return prompt
+
+
+NO_REVIEW = ('No file was opened. Ask Files to list the exact .txt file again, '
+             'then ask to open it in Text Editor.')
+
+
+def requested_review(text):
+    """Match one direct instruction, never snippets in examples or prior messages.
+
+    Empty string denotes the uniquely listed text file. A named target must
+    subsequently match the complete, case-sensitive path in the live offer.
+    """
+    if not isinstance(text, str) or len(text)>2048:
+        return None
+    match = re.fullmatch(
+        r'(?:(?:can|could|would) you )?(?:please )?open '
+        r'(?:(?:the )?(?:(?:single|only|one|listed|last listed) (?:\.txt|text) file'
+        r'(?: (?:you (?:just )?listed|from (?:the|that) (?:last )?list(?:ing)?))?'
+        r'|(?:\.txt|text) file you (?:just )?listed)'
+        r'|(?P<path>[\w][\w./ -]*\.txt))'
+        r'(?: in (?:the )?text editor)?[.!?]?'
+        r'(?: use (?:the )?files review-open(?: command)?'
+        r'(?: with (?:that|the|its) (?:exact )?path and (?:numeric )?revision)?[.!]?)?'
+        r'(?: do not read (?:its|the) contents, modify it, or list again[.!]?)?'
+        r'(?: tell me (?:if|whether) it opened[.!?]?)?', text.strip(), re.I)
+    if not match:
+        return None
+    path = match['path'] or ''
+    if path and (not file_path(path) or re.search(
+            r'\b(if|unless|when|or|and|then|possibly|maybe|never|not|instead|except|without)\b', path, re.I)
+            or '.txt' in path[:-4].lower()):
+        return None
+    return path
+
+
+def _review_matches(offer, path):
+    snapshot, digest, _ = offer
+    return secrets.compare_digest(hashlib.sha256((snapshot+'\0'+path).encode()).hexdigest(),digest)
+
+
+def review_choice(target, actions):
+    matches = [(name, getattr(run,'review_offer',None)) for name, (_,run) in actions.items()
+               if re.fullmatch(r'browser_files_review-open_[0-9]+',name)]
+    if len(matches)!=1:
+        return None
+    name, offer = matches[0]
+    return name if offer and (not target or _review_matches(offer,target)) else None
+
+
+def structured_review(choice, name, actions):
+    """The message content is never executable. Fail closed on malformed arguments."""
+    calls = choice['message'].get('tool_calls')
+    if (choice.get('finish_reason') not in (None,'tool_calls','stop') or not isinstance(calls,list)
+            or len(calls)!=1 or not isinstance(calls[0],dict) or calls[0].get('type')!='function'):
+        return NO_REVIEW
+    function = calls[0].get('function')
+    if not isinstance(function,dict) or function.get('name')!=name:
+        return NO_REVIEW
+    arguments = function.get('arguments')
+    if not isinstance(arguments,str) or len(arguments)>2000:
+        return NO_REVIEW
+    def unique(pairs):
+        if len(dict(pairs))!=len(pairs):
+            raise ValueError()
+        return dict(pairs)
+    try:
+        args = json.loads(arguments,object_pairs_hook=unique)
+    except (ValueError,RecursionError):
+        return NO_REVIEW
+    run = actions[name][1]
+    offer = run.review_offer
+    if (not isinstance(args,dict) or len(json.dumps(args))>2000 or not valid_file_args('review-open',args)
+            or args['revision']!=offer[2] or not _review_matches(offer,args['path'])):
+        return NO_REVIEW
+    return run(args)
 
 
 def requested_plot(text, actions):

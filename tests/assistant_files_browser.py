@@ -2,6 +2,7 @@
 
 Run python -B tests/assistant_files_browser.py with Playwright installed.
 FILES_VIEWER defaults to the files-viewer directory beside this checkout. The
+FILES_DESKTOP_APPS override selects a candidate desktop-apps.js. The
 renderer, in-memory account and chat transports are fixtures. All HTTP and
 WebSocket traffic is intercepted. No account access or generation is needed.
 """
@@ -15,6 +16,7 @@ from playwright.sync_api import sync_playwright, expect
 from assistant_calculator_browser import ROOT, DESKTOP, CHAT, THREAD, TURN, FRAME
 
 VIEWER = Path(os.environ.get('FILES_VIEWER', ROOT.parent / 'files-viewer'))
+DESKTOP_APPS = Path(os.environ.get('FILES_DESKTOP_APPS', VIEWER/'desktop-apps.js'))
 SHELL = (VIEWER/'app.js').read_text()
 CLASS = SHELL.index('class Desktop {')
 METHODS = SHELL[SHELL.index('function accountRevision('):SHELL.index('const reference =')] + \
@@ -80,7 +82,7 @@ def exercise(browser, app, phone=False, draft=False, final_race=False, takeover=
         page.goto(DESKTOP+'/')
         for name in ('files','text'):
             page.add_style_tag(path=modules['/'+name+'.mjs'].with_suffix('.css'))
-        page.add_script_tag(path=VIEWER/'desktop-apps.js')
+        page.add_script_tag(path=DESKTOP_APPS)
         page.add_script_tag(content=METHODS)
         page.add_script_tag(path=FIXTURE)
         transition = dict(mode=handoff,saved=THREAD,other=OTHER) if handoff else None
@@ -119,6 +121,17 @@ def exercise(browser, app, phone=False, draft=False, final_race=False, takeover=
             begin('list',turn=turn)
             listing=reply()
             assert listing
+            review=[i for i,c in enumerate(listing['commands'])
+                    if c['appId']=='files' and c['id']=='review-open']
+            if review and ai:
+                assert len(review)==1
+                metadata=listing['reviewOffer']
+                digest=sha256((listing['id']+'\0'+PATH).encode()).hexdigest()
+                assert metadata['digest']==digest and metadata['index']==review[0]
+                assert metadata['revision']==evaluate("async()=>(await view('files').inspect()).revision")
+                assert digest not in str(listing['commands']) and PATH not in str(listing)
+            else:
+                assert 'reviewOffer' not in listing
             return {c['id']:dict(id=listing['id'],index=i,turn=turn)
                     for i,c in enumerate(listing['commands']) if c['appId']=='files'}
 
@@ -657,7 +670,8 @@ def exercise(browser, app, phone=False, draft=False, final_race=False, takeover=
 
 if __name__=='__main__':
     for asset in ('desktop-apps.js','app.js','assets/desktop/apps.json','assets/desktop/command-registry.mjs'):
-        print(asset,sha256((VIEWER/asset).read_bytes()).hexdigest())
+        source=DESKTOP_APPS if asset=='desktop-apps.js' else VIEWER/asset
+        print(asset,sha256(source.read_bytes()).hexdigest())
     with sync_playwright() as pw:
         browser=pw.chromium.launch(executable_path=os.getenv('CHROMIUM'))
         for mode in HANDOFF:

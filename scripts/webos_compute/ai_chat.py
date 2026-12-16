@@ -65,13 +65,16 @@ def render(payload, *, wordcraft=None):
     actor = payload.get('_wordcraft')
     documents = {}
     browser_actions = {}
-    plot_tool = None
+    plot_tool = review_tool = None
     edits = {}
     required_tool = None
     hits, notice = [], ''
     retrieval = getattr(getattr(wordcraft, 'access', None), 'retrieval', None)
     references = []
     if wordcraft and actor:
+        from .browser_tools import requested_review, review_choice, structured_review, NO_REVIEW
+        latest = body['messages'][-1]
+        review_target = requested_review(latest['content']) if latest['role']=='user' else None
         documents, messages, tool = wordcraft.prepare(actor['scope'], body['messages'])
         edits = wordcraft.selections_for(actor, body['messages'])
         if getattr(wordcraft,'access',None):
@@ -155,14 +158,23 @@ def render(payload, *, wordcraft=None):
         if references:
             messages.insert(-1, {'role':'user','content':'Files shared with this chat:\n'+json.dumps(references)})
         bridge = getattr(getattr(wordcraft, 'access', None), 'browser_tools', None)
+        if review_target is not None:
+            if not bridge or required_tool or references or hits:
+                return {'text':NO_REVIEW,'finish':'stop','usage':{}}
+            tools = []
         if bridge and not required_tool and not hits and not references and not tools:
             from .browser_tools import instruction as browser_instruction, requested_plot
             browser_actions = bridge.discover(actor)
+            if review_target is not None:
+                review_tool = review_choice(review_target,browser_actions)
+                if not review_tool:
+                    return {'text':NO_REVIEW,'finish':'stop','usage':{}}
             if browser_actions:
                 plot_tool = requested_plot(instruction, browser_actions)
-                if plot_tool:
-                    browser_actions = {plot_tool: browser_actions[plot_tool]}
-                    body['tool_choice'] = {'type':'function','function':{'name':plot_tool}}
+                selected = review_tool or plot_tool
+                if selected:
+                    browser_actions = {selected: browser_actions[selected]}
+                    body['tool_choice'] = {'type':'function','function':{'name':selected}}
                 messages[0]['content'] += '\n' + browser_instruction(browser_actions)
                 tools = [spec for spec, _ in browser_actions.values()]
         body['messages'] = messages
@@ -198,7 +210,9 @@ def render(payload, *, wordcraft=None):
     calls = choice['message'].get('tool_calls')
     if required_tool and not (calls and len(calls) == 1 and calls[0]['function']['name'] == required_tool):
         raise ValueError('The requested save was not executed.')
-    if plot_tool and not calls:
+    if review_tool:
+        text = structured_review(choice, review_tool, browser_actions)
+    elif plot_tool and not calls:
         text = 'Calculator did not receive a plot command. No curve was added.'
     elif calls and browser_actions:
         if len(calls) != 1 or calls[0]['function']['name'] not in browser_actions:
