@@ -97,6 +97,8 @@ class ConversionStart:
     origin: object
     expires: float
     claimed: bool = False
+    generation: int | None = None
+    stopped: bool = False
     domain = b'convert-v1\0'
 
     @classmethod
@@ -147,13 +149,6 @@ class ConversionStart:
                 and isinstance(content, str)
                 and hmac.compare_digest(self.digest, hmac.digest(key, self.domain + content.encode(), 'sha256')))
 
-
-class GraphicsStart(ConversionStart):
-    """A direct saved request is eligible only after its own start receipt."""
-    domain = b'editor-review-v1\0'
-    generation = None
-    stopped = False
-
     def started(self, data):
         try:
             receipt = json.loads(data)
@@ -165,6 +160,11 @@ class GraphicsStart(ConversionStart):
         if (receipt.get('status') == 'started' and receipt.get('conversationId') == self.thread
                 and receipt.get('streamId') == self.thread and type(epoch) is int and 0 < epoch < 2**53):
             self.generation = epoch
+
+
+class GraphicsStart(ConversionStart):
+    """A direct saved request is eligible only after its own start receipt."""
+    domain = b'editor-review-v1\0'
 
 
 class AIChat:
@@ -312,7 +312,7 @@ class AIChat:
                 params.update(option='directPath',excludeFiles=True,splitAtTarget=False)
                 fork=(source,cpu,params['messageId'])
                 data=bytearray(json.dumps(params).encode())
-        conversion_start = graphics_start = None
+        direct = conversion_start = graphics_start = None
         headers = {k: request.headers[k] for k in ('Content-Type', 'Authorization', 'Accept', 'User-Agent',
                                                    'Last-Event-ID', 'X-LibreChat-Generation-Protocol')
                    if k in request.headers}
@@ -392,7 +392,7 @@ class AIChat:
                 with self.lock:
                     for previous in self.turns.values():
                         proof = previous[5]
-                        if (previous[0] is grant and isinstance(proof, GraphicsStart)
+                        if (previous[0] is grant and isinstance(proof, ConversionStart)
                                 and proof.generation == withdrawal['generationCreatedAt']
                                 and proof.thread == withdrawal.get('conversationId')):
                             proof.stopped = True
@@ -402,8 +402,6 @@ class AIChat:
         try:
             async with self.http.request(request.method, URL(UPSTREAM + suffix, encoded=True), headers=headers,
                                          data=bytes(data) if data else None, allow_redirects=False) as upstream:
-                if conversion_start and not 200 <= upstream.status < 300:
-                    conversion_start.origin = None
                 if upstream.status==200 and fork:
                     result=await upstream.json()
                     await asyncio.to_thread(control.fork,owner,*fork,result)
@@ -426,7 +424,7 @@ class AIChat:
                 await out.prepare(request)
                 # Observe only the small private JSON acknowledgment. Keep the
                 # upstream stream and every unrelated response unmodified.
-                receipt = (bytearray() if graphics_start and graphics_start.origin and upstream.status == 200
+                receipt = (bytearray() if direct and direct.origin and upstream.status == 200
                            and upstream.content_type == 'application/json' else None)
                 async for chunk in upstream.content.iter_any():
                     if receipt is not None:
@@ -437,16 +435,14 @@ class AIChat:
                     await out.write(chunk)
                 await out.write_eof()
                 forwarded = True
-                if receipt and graphics_start.origin:
-                    graphics_start.started(receipt)
+                if receipt and direct.origin:
+                    direct.started(receipt)
                 return out
         except (ClientError, asyncio.TimeoutError):
             raise web.HTTPBadGateway(text='AI Chat is unavailable.') from None
         finally:
-            if graphics_start and (not forwarded or not graphics_start.generation):
-                graphics_start.origin = None
-            if conversion_start and not forwarded:
-                conversion_start.origin = None
+            if direct and (not forwarded or not direct.generation):
+                direct.origin = None
 
     async def complete(self, request):
         from webos_compute.ai_chat import render
@@ -514,7 +510,8 @@ class AIChat:
         conversion = (not compact and latest['role'] == 'user' and requested_conversion(latest['content']))
         reviewing = bool(conversion_start or conversion)
         if reviewing:
-            refused = not (conversion_start and first and conversion and not draft and not tool_draft
+            refused = not (conversion_start and first and conversion and conversion_start.generation
+                           and not draft and not tool_draft
                            and '_wordcraft' in payload and conversion_start.matches(self.key, body, payload, conversation))
         graphics = (graphics_start and first and graphics_start.generation and not compact and not cpu
                     and not draft and not tool_draft and '_wordcraft' in payload
@@ -548,7 +545,9 @@ class AIChat:
                 if not conversion_live():
                     refused = True
                 else:
-                    payload['_conversion_live'] = conversion_live
+                    from webos_compute.browser_tools import ConversionReview
+                    payload['_conversion_live'] = ConversionReview(
+                        conversion_live, conversion_start.expires, conversion_start.generation)
             else:
                 payload['_blank_live'] = provider_live
         # The public inference meter owns the only charge, including summaries.
@@ -569,8 +568,11 @@ class AIChat:
                     if not graphics_live():
                         from webos_compute.browser_tools import NO_EDITOR
                         status['text'] = NO_EDITOR
-                if reviewing and not conversion_live():
-                    status['text'] = NO_CONVERSION
+                if reviewing:
+                    if payload['_conversion_live'].withdrawn or conversion_start.stopped:
+                        raise asyncio.CancelledError
+                    if not conversion_live():
+                        status['text'] = NO_CONVERSION
             if not graphics and provider_live and not provider_live():
                 raise asyncio.CancelledError
         except control.Unavailable as exc:

@@ -8,7 +8,7 @@ import unittest
 from contextlib import nullcontext
 from unittest.mock import Mock, patch
 
-from aiohttp import ClientSession, ClientTimeout, DummyCookieJar, web
+from aiohttp import ServerDisconnectedError, ClientSession, ClientTimeout, DummyCookieJar, web
 from aiohttp.test_utils import TestServer
 
 from webos_compute import ai_chat, browser_tools, chat_router
@@ -49,9 +49,14 @@ class ConversionProvider(unittest.IsolatedAsyncioTestCase):
             self.bearer = request.headers['X-WebOS-Turn']
             return web.json_response(getattr(self, 'receipt', {}), status=self.accept_status)
 
+        async def abort(request):
+            return web.json_response(dict(status='stopped'))
+
+        self.receipt = dict(status='started', generationCreatedAt=100, conversationId=self.thread, streamId=self.thread)
         self.accept_status = 200
         upstream = web.Application()
         upstream.router.add_post('/api/agents/chat/Qwen', accept)
+        upstream.router.add_post('/api/agents/chat/abort', abort)
         local = TestServer(upstream, host='127.0.0.1')
         await local.start_server()
         self.addAsyncCleanup(local.close)
@@ -62,6 +67,7 @@ class ConversionProvider(unittest.IsolatedAsyncioTestCase):
         app.router.add_post('/internal-ai-chat/v1/chat/completions', gateway.complete)
         app.router.add_get('/ai-chat/webos-tools', gateway.browser_tools.connect)
         app.router.add_post('/ai-chat/api/agents/chat/Qwen', gateway.proxy)
+        app.router.add_post('/ai-chat/api/agents/chat/abort', gateway.proxy)
         self.site = TestServer(app, host='127.0.0.1')
         await self.site.start_server()
         self.addAsyncCleanup(self.site.close)
@@ -110,7 +116,7 @@ class ConversionProvider(unittest.IsolatedAsyncioTestCase):
         offer = await self.socket.receive_json(timeout=2)
         self.assertEqual(offer['action'],'list')
         self.assertFalse(task.done())
-        await self.socket.send_json(dict(id=offer['id'],result=listing()))
+        await self.socket.send_json(dict(id=offer['id'], conversionGeneration=offer['conversionGeneration'], result=listing()))
         execute = await self.socket.receive_json(timeout=2)
         self.assertEqual(execute['request']['args'],ARGS)
         self.assertEqual(execute['request']['turn'],offer['request']['turn'])
@@ -119,8 +125,57 @@ class ConversionProvider(unittest.IsolatedAsyncioTestCase):
 
     async def withdraw(self, execute):
         cancel = await self.socket.receive_json(timeout=2)
-        self.assertEqual(cancel,dict(type='cancel-convert', id=execute['id'], thread=self.thread, revision='7'))
-        await self.socket.send_json(dict(id=execute['id'],result={'status':'prepared'}))
+        self.assertEqual(cancel,dict(type='cancel-convert', id=execute['id'], conversionGeneration=execute['conversionGeneration'], thread=self.thread, revision='7'))
+        await self.socket.send_json(dict(id=execute['id'], conversionGeneration=execute['conversionGeneration'], result={'status':'prepared'}))
+
+    async def abort(self, epoch):
+        async with self.gateway.http.post(self.site.make_url('/ai-chat/api/agents/chat/abort'),
+                headers=self.headers(), json=dict(conversationId=self.thread, generationCreatedAt=epoch)) as response:
+            self.assertEqual(response.status, 200)
+
+    async def test_authenticated_stop_and_socket_withdrawal_in_either_order(self):
+        for browser_first in (False, True):
+            self.receipt['generationCreatedAt'] += 1
+            task, execute = await self.pending(await self.submit())
+            epoch = execute['conversionGeneration']
+            self.assertEqual(epoch, self.receipt['generationCreatedAt'])
+            if browser_first:
+                await self.socket.send_json(dict(id=execute['id'], result=None,
+                                                conversionGeneration=epoch, reviewWithdrawn=True))
+            else:
+                await self.abort(epoch)
+                await self.withdraw(execute)
+            with self.assertRaises(ServerDisconnectedError):
+                await task
+            if browser_first:
+                await self.abort(epoch)
+        self.settle.assert_not_called()
+        self.receipt['generationCreatedAt'] += 1
+        task, execute = await self.pending(await self.submit())
+        await self.abort(epoch)
+        await self.socket.send_json(dict(id=execute['id'], result=dict(status='prepared'),
+                                        conversionGeneration=execute['conversionGeneration']))
+        self.assertIn('options are ready', str(await task))
+        self.settle.assert_called_once()
+
+    async def test_missing_receipt_and_legacy_or_wrong_generation_do_not_generate(self):
+        stopped = await self.submit()
+        await self.abort(self.receipt['generationCreatedAt'])
+        await self.denied(stopped)
+        self.receipt['generationCreatedAt'] += 1
+        self.receipt['status'] = 'resumed'
+        await self.denied(await self.submit())
+        self.receipt['status'] = 'started'
+        for marker in ({}, {'conversionGeneration': 99}, {'conversionGeneration': True}):
+            task = asyncio.create_task(self.denied(await self.submit()))
+            offer = await self.socket.receive_json(timeout=2)
+            await self.socket.send_json(dict(id=offer['id'], result=listing(), **marker))
+            await task
+        self.generate.assert_not_called()
+        task, execute = await self.pending(await self.submit())
+        await self.socket.send_json(dict(id=execute['id'], result=dict(status='prepared'), conversionGeneration=99))
+        self.assertNotIn('options are ready', str(await task))
+        self.generate.assert_called_once()
 
     async def test_exact_turn_only_and_no_duplicate(self):
         client, message = uid(),uid()
@@ -129,7 +184,7 @@ class ConversionProvider(unittest.IsolatedAsyncioTestCase):
         task, execute = await self.pending(bearer)
         await self.denied(bearer)
         await self.denied(await self.submit(clientRequestId=client,messageId=message))
-        await self.socket.send_json(dict(id=execute['id'],result={'status':'prepared'}))
+        await self.socket.send_json(dict(id=execute['id'], conversionGeneration=execute['conversionGeneration'], result={'status':'prepared'}))
         response = await task
         self.assertIn('options are ready',response['choices'][0]['message']['content'])
         self.assertEqual(response['usage'],{'total_tokens':9})
@@ -209,7 +264,7 @@ class ConversionProvider(unittest.IsolatedAsyncioTestCase):
             await task
         await self.withdraw(execute)
         next_task,next_execute = await self.pending(await self.submit())
-        await self.socket.send_json(dict(id=next_execute['id'], result={'status':'cancelled'}))
+        await self.socket.send_json(dict(id=next_execute['id'], conversionGeneration=next_execute['conversionGeneration'], result={'status':'cancelled'}))
         self.assertIn('cancelled',str(await next_task))
         self.assertEqual(self.generate.call_count,2)
 
@@ -229,7 +284,7 @@ class ConversionProvider(unittest.IsolatedAsyncioTestCase):
         try:
             offer = await self.socket.receive_json(timeout=2)
             self.assertEqual(offer['action'],'list')
-            await self.socket.send_json(dict(id=offer['id'],result=listing()))
+            await self.socket.send_json(dict(id=offer['id'], conversionGeneration=offer['conversionGeneration'], result=listing()))
             self.assertTrue(await asyncio.to_thread(entered.wait,2))
             self.gateway.sessions.clear()
         finally:

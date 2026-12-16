@@ -70,7 +70,7 @@ class Conversion(unittest.TestCase):
         self.id = str(uuid4())
         self.actor = dict(subject='owner',scope='owner/'+self.id,sid='s',turn=str(uuid4()))
         self.payload = dict(model=ai_chat.MODEL,_wordcraft=self.actor,_chat=dict(id=self.id,owner='owner'),
-                            _conversion_live=lambda:True,messages=[dict(role='assistant',content='PRIVATE history'),
+                            _conversion_live=ai.ConversionReview(lambda:True, float("inf"), 100),messages=[dict(role='assistant',content='PRIVATE history'),
                             dict(role='user',content=REQUEST)])
         self.listing = listing()
         self.policy = dict(applications=True,revision='v1',calculator=False)
@@ -120,6 +120,8 @@ class Conversion(unittest.TestCase):
         self.actor['tool_draft']=str(uuid4())
         self.assertEqual(self.render(),ai.NO_CONVERSION)
         del self.actor['tool_draft']
+        self.payload['_conversion_live'] = lambda:True
+        self.assertEqual(self.render(),ai.NO_CONVERSION)
         self.payload.pop('_conversion_live')
         self.assertEqual(self.render(),ai.NO_CONVERSION)
         self.generate.assert_not_called()
