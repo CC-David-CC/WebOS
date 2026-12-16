@@ -59,7 +59,7 @@ class DesktopRPC(unittest.IsolatedAsyncioTestCase):
             digest = sha256((key+chr(0)+target[0]).encode()).hexdigest()
             command = dict(appId='files',id='review-convert',windowId='2',
                            description='PRIVATE',parameters=_conversion_schema())
-            snapshot = dict(id=key,conversionConsent=1,commands=[command],
+            snapshot = dict(id=key,conversionConsent=1,conversionWrapper=1,commands=[command],
                             convertOffers=[dict(index=0,revision=7,digest=digest)])
             await socket.send_json(dict(id=query['id'],result=snapshot))
             (_,invoke), = (await pending).values()

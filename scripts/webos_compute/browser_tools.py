@@ -148,7 +148,8 @@ def conversion_offer(snapshot, target):
     """Only the browser knows the listing. Validate its private commitment before offering any tool."""
     if (not isinstance(target, tuple) or len(target) != 2 or not _conversion_path(*target)
             or not isinstance(snapshot, dict) or type(snapshot.get('conversionConsent')) is not int
-            or set(snapshot) - {'id','commands','conversionConsent','convertOffers','reviewOffer','documentConsent'}
+            or set(snapshot) - {'id','commands','conversionConsent','conversionWrapper','convertOffers','reviewOffer','documentConsent'}
+            or type(snapshot.get('conversionWrapper')) is not int or snapshot['conversionWrapper'] != 1
             or snapshot['conversionConsent'] != 1 or not isinstance(snapshot.get('id'), str)
             or not re.fullmatch(r'[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}', snapshot['id'])):
         return None

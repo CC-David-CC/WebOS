@@ -21,7 +21,7 @@ def listing():
     cmd = dict(id='review-convert', appId='files', windowId='4', description='PRIVATE',
                parameters=ai._conversion_schema())
     prior = [dict(cmd, id='inspect-folder',parameters=dict(type='object',properties=dict(query={}))) for _ in range(11)]
-    return dict(id=key, commands=prior+[cmd], conversionConsent=1,
+    return dict(id=key, commands=prior+[cmd], conversionConsent=1,conversionWrapper=1,
                 convertOffers=[dict(index=11,revision=4,digest=sha256((key+'\0'+PATH).encode()).hexdigest())])
 
 
@@ -110,7 +110,7 @@ class Conversion(unittest.TestCase):
         self.wc.prepare.assert_not_called()
 
     def test_disabled_invalid_old_or_background_never_generate(self):
-        for key in ('conversionConsent','convertOffers'):
+        for key in ('conversionConsent','conversionWrapper','convertOffers'):
             original=self.listing.pop(key)
             self.assertEqual(self.render(),ai.NO_CONVERSION)
             self.listing[key]=original
