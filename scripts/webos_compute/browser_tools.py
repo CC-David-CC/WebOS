@@ -401,6 +401,10 @@ class BrowserTools:
         entries = listing.get('commands')
         if not isinstance(entries, list) or len(entries)>4096:
             return {}
+        # Old Desktop tabs bind approvals to a window only. Never offer their
+        # editor commands. Keep indexes in the original snapshot for all apps.
+        version = listing.get('documentConsent')
+        bound_editors = type(version) is int and version == 1
         # Lazy offers follow existing app commands, sometimes far beyond the
         # first dozen. Keep the original snapshot index for every invocation.
         preferred = {}
@@ -408,6 +412,8 @@ class BrowserTools:
         for i, entry in enumerate(entries):
             if not isinstance(entry, dict) or not all(isinstance(entry.get(k), str) and
                     re.fullmatch(r'[a-zA-Z0-9_-]{1,48}', entry[k]) for k in ('appId', 'id')):
+                continue
+            if not bound_editors and entry['appId'] in ('document-editor', 'spreadsheet', 'text'):
                 continue
             if not policy['calculator' if entry['appId']=='calculator' and entry['id'] in ('calculate','plot') else 'applications']:
                 continue

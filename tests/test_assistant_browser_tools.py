@@ -50,6 +50,54 @@ class DesktopRPC(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(WSServerHandshakeError):
             await self.connect()
 
+    async def test_document_consent_negotiates_per_snapshot_and_preserves_indices(self):
+        self.policy.update(applications=True)
+        socket = await self.connect()
+        specs = [('document-editor','inspect'), ('spreadsheet','read-cell'), ('text','inspect-document'),
+                 ('weather','forecast'), ('calculator','calculate'), ('files','inspect-folder')]
+        commands = [dict(appId=a, windowId=str(i+1), id=c, parameters=dict(type='object',properties={}))
+                    for i,(a,c) in enumerate(specs)]
+        commands[-1]['parameters']['properties'] = {'query':dict(type='string')}
+        async def tools(**fields):
+            future = asyncio.create_task(asyncio.to_thread(self.bridge.discover, self.actor))
+            message = await socket.receive_json(timeout=3)
+            await socket.send_json(dict(id=message['id'], result=dict(id='snap',commands=commands, **fields)))
+            return await future
+
+        ordinary = {f'browser_{a}_{c}_{i}' for i,(a,c) in enumerate(specs) if i>=3}
+        for marker in ({}, *(dict(documentConsent=x) for x in [True,False,1.0,None,'1',[],{},0,2,-1])):
+            self.assertEqual(set(await tools(**marker)),ordinary)
+        self.assertEqual(set(await tools(documentConsent=1)), {f'browser_{a}_{c}_{i}' for i,(a,c) in enumerate(specs)})
+        actions = await tools()
+        self.assertEqual(set(actions),ordinary)
+        run = actions['browser_calculator_calculate_4'][1]
+        answer = asyncio.create_task(asyncio.to_thread(run,dict(expression='6*7')))
+        execution = await socket.receive_json(timeout=3)
+        self.assertEqual(execution['request']['index'],4)
+        await socket.send_json(dict(id=execution['id'],result=dict(expression='6*7',result=42)))
+        self.assertIn('42',await answer)
+        self.policy.update(applications=False)
+        self.assertEqual(set(await tools(documentConsent=1)),{'browser_calculator_calculate_4'})
+        await socket.close()
+
+    async def test_pending_document_result_cannot_cross_a_reconnect(self):
+        self.policy.update(applications=True)
+        socket = await self.connect()
+        future = asyncio.create_task(asyncio.to_thread(self.bridge.discover, self.actor))
+        message = await socket.receive_json(timeout=3)
+        command = dict(appId='document-editor',id='inspect',windowId='7',parameters={'type':'object'})
+        await socket.send_json(dict(id=message['id'],result=dict(id='snapshot',documentConsent=1,commands=[command])))
+        run = (await future)['browser_document-editor_inspect_0'][1]
+        answer = asyncio.create_task(asyncio.to_thread(run,{}))
+        pending = await socket.receive_json(timeout=3)
+        self.assertEqual(pending['action'],'execute')
+        await socket.close()
+        replacement = await self.connect()
+        await replacement.send_json(dict(id=pending['id'],result={'text':'wrong target'}))
+        self.assertIn('interrupted',await asyncio.wait_for(answer,3))
+        self.assertIn('interrupted',await asyncio.to_thread(run,{}))
+        await replacement.close()
+
     async def test_scoped_browser_result(self):
         socket = await self.connect()
         for change in [dict(sid='other'),dict(subject='other'),dict(scope='user/'+str(uuid.uuid4()))]:
@@ -400,7 +448,7 @@ class FilesGuidance(unittest.TestCase):
                                                             for field in fields}))
 
     def test_late_files_and_legacy_tools_keep_their_indices(self):
-        self.entries.extend(self.entry('text',f'action-{i}') for i in range(75))
+        self.entries.extend(self.entry('drawing',f'action-{i}') for i in range(75))
         self.entries.extend([self.entry('files','inspect-folder','query'),
                              self.entry('calculator','calculate','expression'),
                              self.entry('calculator','plot','expression'),
