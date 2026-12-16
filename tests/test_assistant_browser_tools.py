@@ -42,6 +42,51 @@ class DesktopRPC(unittest.IsolatedAsyncioTestCase):
             calc, dict(calc,appId='files',id='inspect-folder')])))
         return await future
 
+    async def test_conversion_requires_live_unique_grant_and_withdraws_one_offer(self):
+        from hashlib import sha256
+        from webos_compute.browser_tools import NO_CONVERSION, _conversion_schema
+        self.policy.update(applications=True)
+        socket = await self.connect()
+        target = ('Audio/test.wav','flac')
+        args = dict(path=target[0],format='flac',revision=7)
+        for fault in ('ok','revoke','stop','changed','lost','revoked-reply'):
+            live = True
+            pending = asyncio.create_task(asyncio.to_thread(
+                self.bridge.conversion_action,self.actor,target,lambda:live))
+            query = await socket.receive_json(timeout=2)
+            self.assertEqual(query['action'],'list')
+            key = str(uuid.uuid4())
+            digest = sha256((key+chr(0)+target[0]).encode()).hexdigest()
+            command = dict(appId='files',id='review-convert',windowId='2',
+                           description='PRIVATE',parameters=_conversion_schema())
+            snapshot = dict(id=key,conversionConsent=1,commands=[command],
+                            convertOffers=[dict(index=0,revision=7,digest=digest)])
+            await socket.send_json(dict(id=query['id'],result=snapshot))
+            (_,invoke), = (await pending).values()
+            if fault == 'changed':
+                self.policy['revision'] += 'x'
+            if fault == 'lost':
+                live = False
+            answer = asyncio.create_task(asyncio.to_thread(invoke,args))
+            if fault in ('changed','lost'):
+                self.assertEqual(await answer,NO_CONVERSION)
+                continue
+            sent = await socket.receive_json(timeout=2)
+            self.assertEqual(sent['action'],'execute')
+            self.assertEqual(sent['request'],dict(turn=query['request']['turn'],id=key,index=0,args=args))
+            if fault in ('revoke','revoked-reply'):
+                self.policy.update(applications=False,revision=self.policy['revision']+'r')
+            if fault == 'stop':
+                live = False
+            if fault in ('stop','revoke'):
+                cancel = await socket.receive_json(timeout=3)
+                self.assertEqual(cancel,dict(type='cancel-convert',id=sent['id'],revision=sent['revision'],thread=self.thread))
+            await socket.send_json(dict(id=sent['id'],result={'status':'prepared'}))
+            self.assertEqual('options are ready' in await answer,fault=='ok')
+            self.policy.update(applications=True)
+            self.assertEqual(await asyncio.to_thread(invoke,args),NO_CONVERSION)
+        await socket.close()
+
     async def test_handshake(self):
         for kwargs in [dict(token='wrong'),dict(origin='https://other.invalid')]:
             with self.assertRaises(WSServerHandshakeError):
