@@ -8,6 +8,7 @@ from xml.etree import ElementTree
 from zipfile import ZipFile
 
 from playwright.sync_api import expect, sync_playwright
+from browser_poll import wait_for_result
 
 
 def check(context, origin, phone):
@@ -92,7 +93,7 @@ def check(context, origin, phone):
     finally:
         canvas.evaluate('() => resumePaint()')
     expected = 'Café costs A B C D'
-    page.wait_for_function("""async () => {
+    wait_for_result(page, """async () => {
       const frame = document.querySelector('.window[data-app-id="wordcraft"] iframe');
       const api = frame.contentWindow.wordcraft;
       return (await api.request('engine.execute', {command:'document.text', params:{}})).text.includes('C D');

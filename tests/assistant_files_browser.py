@@ -13,6 +13,7 @@ import re
 from pathlib import Path
 
 from playwright.sync_api import sync_playwright, expect
+from browser_poll import wait_for_result
 from assistant_calculator_browser import ROOT, DESKTOP, CHAT, THREAD, TURN, FRAME
 
 VIEWER = Path(os.environ.get('FILES_VIEWER', ROOT.parent / 'files-viewer'))
@@ -224,7 +225,7 @@ def exercise(browser, app, phone=False, draft=False, final_race=False, takeover=
                     unavailable()
                 elif handoff=='folder-refresh':
                     page.locator('[data-app=files]').get_by_role('button',name='Refresh',exact=True).click()
-                    page.wait_for_function('''async revision=>{
+                    wait_for_result(page, '''async revision=>{
                       const files=await view('files').inspect();
                       return !files.busy&&files.hasListing&&files.revision!==revision;
                     }''',arg=args['revision'])
@@ -349,7 +350,7 @@ def exercise(browser, app, phone=False, draft=False, final_race=False, takeover=
             response=reply()
             assert response is None or response.get("error")
             assert evaluate("desktop.windows.length===2&&desktop.active===2&&!state.reads.length")
-            page.wait_for_function("async()=>(await view('files').inspect()).hasListing")
+            wait_for_result(page, "async()=>(await view('files').inspect()).hasListing")
             evaluate("focusChat()")
             assert 'review-open' not in offers()
             review(inspect())
@@ -436,7 +437,7 @@ def exercise(browser, app, phone=False, draft=False, final_race=False, takeover=
         page.wait_for_function('typeof state.readReady==="function"')
         revoke()
         evaluate('state.holdRead=false;state.readReady()')
-        page.wait_for_function("async()=>!(await view('files').inspect()).busy")
+        wait_for_result(page, "async()=>!(await view('files').inspect()).busy")
         assert evaluate('desktop.windows.length===2')
 
         # Equal bytes with a newer accepted revision must fail the Files read.
@@ -464,7 +465,7 @@ def exercise(browser, app, phone=False, draft=False, final_race=False, takeover=
                 # Drop the original chat authority without releasing the held
                 # Text read. Reapprove with a fresh independent request.
                 revoke()
-                page.wait_for_function("async()=>!(await view('files').inspect()).busy")
+                wait_for_result(page, "async()=>!(await view('files').inspect()).busy")
                 assert evaluate("async()=>(await view('text').inspect()).loading")
                 review(inspect())
                 click('Open')
@@ -486,7 +487,7 @@ def exercise(browser, app, phone=False, draft=False, final_race=False, takeover=
             else:
                 assert reply() is None
             evaluate('state.readReady()')
-            page.wait_for_function("async()=>!view('text')||!(await view('text').inspect()).loading")
+            wait_for_result(page, "async()=>!view('text')||!(await view('text').inspect()).loading")
             if interrupt=='navigate':
                 navigate(THREAD)
                 if ai:page.wait_for_function('socket.readyState===1')
@@ -502,7 +503,7 @@ def exercise(browser, app, phone=False, draft=False, final_race=False, takeover=
             return
         result=reply()
         if final_race:
-            page.wait_for_function("async()=>!!view('text')&&(await view('text').inspect()).loadError")
+            wait_for_result(page, "async()=>!!view('text')&&(await view('text').inspect()).loadError")
             assert not evaluate("document.querySelector('.cm-content')?.textContent===marker")
             assert result is None or (result.get('error') and not result.get('status')), result
             assert evaluate('!state.writes&&checkPrivacy()')
@@ -600,7 +601,7 @@ def exercise(browser, app, phone=False, draft=False, final_race=False, takeover=
             return
         editor.press('Control+a')
         editor.press_sequentially('Unsaved local edits')
-        page.wait_for_function("async()=>(await view('text').inspect()).dirty")
+        wait_for_result(page, "async()=>(await view('text').inspect()).dirty")
         if reload_case:
             assert app=='open-webui' or reload_case=='copy'
             inspect()
