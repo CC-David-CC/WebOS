@@ -518,6 +518,9 @@ test('Files recognizes Memory Garden checkpoints and leaves other JSON in Text E
 });
 
 const platformSaves = [
+  {...memoryGardenSave, appId:'physics-playground',kind:'logical-snapshot',payload:{tick:3,records:[],bodies:[],worldSnapshot:[1,2]}},
+  {...memoryGardenSave, appId:'tabletop-bot-arena',kind:'match-snapshot',payload:{tick:2,matchTicksLeft:100,worldSnapshot:[1,2]}},
+  {...memoryGardenSave, appId:'tabletop-bot-arena',kind:'cup-progress',payload:{cupRound:1,cupWins:0,opponentIndex:0,paused:true}},
   {...memoryGardenSave, appId:'sling-targets',kind:'sling-targets-snapshot',payload:{level:1,remainingShots:2,worldSnapshot:[1,2]}},
   {...memoryGardenSave, appId:'stack-balance',kind:'logical-snapshot',payload:{challengeId:1,sequenceIndex:1,blocks:[]}},
   {...memoryGardenSave, appId:'sky-courier', kind:'checkpoint', gameBuild:'unbound', payload:{kind:'checkpoint', stage:1, checkpointRoute:300, route:350, upgradeChoices:[]}},

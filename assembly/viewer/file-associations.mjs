@@ -142,6 +142,17 @@ function savedGameApp(data) {
     }
     if (save.contentVersion === '1') {
       const {payload} = save;
+      if (save.appId === 'physics-playground' && save.kind === 'logical-snapshot' &&
+          Number.isInteger(payload.tick) && Array.isArray(payload.records) && Array.isArray(payload.bodies) &&
+          Array.isArray(payload.worldSnapshot) && payload.worldSnapshot.length > 0) return save.appId;
+      if (save.appId === 'tabletop-bot-arena') {
+        if (save.kind === 'match-snapshot' && Number.isInteger(payload.tick) &&
+            Number.isInteger(payload.matchTicksLeft) && Array.isArray(payload.worldSnapshot) &&
+            payload.worldSnapshot.length > 0) return save.appId;
+        if (save.kind === 'cup-progress' && payload.paused === true && !('worldSnapshot' in payload) &&
+            Number.isInteger(payload.cupRound) && Number.isInteger(payload.cupWins) &&
+            Number.isInteger(payload.opponentIndex)) return save.appId;
+      }
       if (save.appId === 'sling-targets' && save.kind === 'sling-targets-snapshot' &&
           Number.isInteger(payload.level) && Number.isInteger(payload.remainingShots) &&
           Array.isArray(payload.worldSnapshot) && payload.worldSnapshot.length > 0) return save.appId;
