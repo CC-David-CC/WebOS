@@ -40,6 +40,44 @@ class Grant:
     principal: object = None
 
 
+@dataclass(frozen=True)
+class BlankStart:
+    """Keep only the requested editor and its original routing proof in memory."""
+    app: str
+    thread: str | None
+    direct: bool
+
+    @classmethod
+    def from_submission(cls, start, tool_draft):
+        from webos_compute.browser_tools import requested_blank
+        app = requested_blank(start.get('text'))
+        if not app:
+            return None
+        thread = start.get('conversationId')
+        if thread == 'new':
+            thread = None
+        key = start.get('clientRequestId')
+        direct = (
+            start.get('isCreatedByUser') is True
+            and start.get('isRegenerate') is False and start.get('isContinued') is False
+            and isinstance(key, str)
+            and bool(re.fullmatch(r'[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}', key))
+            and isinstance(start.get('messageId'), str) and 0 < len(start['messageId']) <= 128
+            and (bool(tool_draft) if thread is None else isinstance(thread, str) and bool(thread))
+            and all(start.get(key) is None for key in (
+                'editedContent', 'recoverySteerId', 'overrideParentMessageId', 'overrideConvoId',
+                'responseMessageId', 'scheduledTaskId', 'scheduleId', 'scheduledFor', 'scheduleConfigRevision'))
+            and not any(start.get(flag) for flag in (
+                'isEdited', 'compact', 'addedConvo', 'scheduled', 'manualSkills', 'files', 'webosFileDraft',
+                'isTemporary', 'error'))
+        )
+        return cls(app, thread if isinstance(thread, str) else None, direct)
+
+    def matches(self, app, thread, tool_draft):
+        return (self.direct and self.app == app and bool(thread)
+                and (self.thread == thread if self.thread else bool(tool_draft)))
+
+
 class AIChat:
     def __init__(self, accounts, origin, key_file):
         self.accounts = accounts
@@ -212,6 +250,7 @@ class AIChat:
                     if not nonce.int:
                         raise ValueError('Invalid tool draft')
                     tool_draft = str(nonce)
+                blank_start = BlankStart.from_submission(start, tool_draft)
                 draft = start.pop('webosFileDraft',None)
                 if draft is not None:
                     draft = str(uuid.UUID(draft)) if start.get('conversationId') in (None,'new') else None
@@ -230,7 +269,7 @@ class AIChat:
                 self.turns = {k: v for k, v in self.turns.items() if v[2] > now}
                 if len(self.turns) >= 8192:
                     raise web.HTTPServiceUnavailable()
-                self.turns[turn] = (grant, job, now + 5600, draft, tool_draft)
+                self.turns[turn] = (grant, job, now + 5600, draft, tool_draft, blank_start)
             headers['X-WebOS-Turn'] = turn
         from yarl import URL
         try:
@@ -275,7 +314,7 @@ class AIChat:
             entry = self.turns.get(bearer)
         if not entry or entry[2] < time.monotonic():
             raise web.HTTPUnauthorized()
-        grant, job, _, draft, tool_draft = entry
+        grant, job, _, draft, tool_draft, blank_start = entry
         if not await asyncio.to_thread(self.active, grant):
             raise web.HTTPUnauthorized()
         if request.content_length is None or not 0 < request.content_length <= MAX_PROVIDER_BODY:
@@ -306,9 +345,37 @@ class AIChat:
             actor = payload['_wordcraft']
             actor['tool_draft'] = tool_draft
             await self.browser_tools.wait_for_connection(actor, timeout=2.0)
+        # Cancelling to_thread does not stop its worker. Pass only a liveness
+        # check to the foreground blank command, evaluated on the event loop.
+        # Never infer a Stop target from the conversation id alone.
+        blank_live = None
+        latest = payload['messages'][-1]
+        from webos_compute.browser_tools import NO_BLANK, requested_blank
+        target = requested_blank(latest['content']) if not compact and latest['role'] == 'user' else None
+        # A regenerated reply, a transformed message or an old transcript
+        # cannot create a fresh foreground request. No model fallback.
+        refused = bool(blank_start or target) and not (
+            blank_start and blank_start.matches(target, conversation, tool_draft))
+        if not refused and target:
+            provider = asyncio.current_task()
+            finished = False
+
+            def blank_live():
+                transport = request.transport
+                return (not finished and not provider.cancelling() and transport is not None
+                        and not transport.is_closing() and time.monotonic() < min(grant.expires, entry[2]))
+
+            payload['_blank_live'] = blank_live
         # The public inference meter owns the only charge, including summaries.
         try:
-            status=await asyncio.to_thread(render, payload, wordcraft=self.wordcraft)
+            if blank_live and not blank_live():
+                raise asyncio.CancelledError
+            if refused:
+                status = {'text': NO_BLANK, 'finish': 'stop', 'usage': {}}
+            else:
+                status=await asyncio.to_thread(render, payload, wordcraft=self.wordcraft)
+            if blank_live and not blank_live():
+                raise asyncio.CancelledError
         except control.Unavailable as exc:
             code=exc.args[1] if len(exc.args)>1 else 400
             if code==402:
@@ -323,6 +390,7 @@ class AIChat:
         except (ValueError, OSError, KeyError):
             raise web.HTTPBadRequest(text='Check receipts before retrying. The reply or document could not be confirmed.') from None
         finally:
+            finished = True
             if cpu and conversation:
                 control.set_state(grant.subject,conversation,job,'finished')
         if conversation and not compact:

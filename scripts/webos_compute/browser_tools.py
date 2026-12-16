@@ -3,13 +3,102 @@ import asyncio
 import concurrent.futures
 import hashlib
 import json
+import os
 import re
 import secrets
+import threading
 import time
 import uuid
 
 from aiohttp import web, WSMsgType
 
+# Only the complete, direct user instruction can ask Desktop about a closed
+# editor. A file, quotation, skill expansion or assistant reply is not input.
+_BLANK_REQUEST = re.compile(
+    r'(?:(?:please,?|(?:could|would|can) you(?: please)?) +)?'
+    r'(?:create|start|make|open) +(?:me +)?(?:(?:a|an|one) +)?(?:new +)?'
+    r'(?:blank|empty) +(document|spreadsheet|workbook)(?:,? +please)?[.!?]?',
+    re.ASCII | re.IGNORECASE,
+)
+
+
+def requested_blank(text):
+    if not isinstance(text, str) or len(text) > 160 or not text.isascii() or not text.isprintable():
+        return None
+    match = _BLANK_REQUEST.fullmatch(text.strip(' '))
+    if match:
+        return 'document-editor' if match[1].lower() == 'document' else 'spreadsheet'
+
+
+# Keep a spent request across dispatcher recreation, including a disconnect
+# before the listing arrives. Never evict a recent key to make room. Store no
+# message text, paths or results. This window exceeds the chat grant lifetime.
+_blank_seen = {}
+_blank_lock = threading.Lock()
+
+
+class BlankTurn:
+    def __init__(self, app, now):
+        self.app = app
+        self.turn = secrets.token_hex(16)
+        self.expires = now + 60
+        self.used = False
+
+    @classmethod
+    def reserve(cls, app, origin):
+        if app not in ('document-editor', 'spreadsheet') or not origin or not all(
+                isinstance(key, str) and 0 < len(key) <= 256 for key in origin):
+            return None
+        with _blank_lock:
+            now = time.monotonic()
+            while _blank_seen:
+                oldest = next(iter(_blank_seen))
+                if _blank_seen[oldest] > now:
+                    break
+                del _blank_seen[oldest]
+            if origin in _blank_seen or len(_blank_seen) >= 8192:
+                return None
+            _blank_seen[origin] = now + 7200
+            return cls(app, now)
+
+    def offer(self, listing):
+        if (not isinstance(listing, dict) or set(listing) != {'id', 'commands'}
+                or not isinstance(listing['id'], str)
+                or not re.fullmatch('[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}', listing['id'])
+                or not isinstance(listing['commands'], list) or len(listing['commands']) != 1):
+            return None
+        command = listing['commands'][0]
+        schema = dict(type='object', properties={}, additionalProperties=False)
+        if (not isinstance(command, dict) or command.get('id') != 'new-blank'
+                or command.get('appId') != self.app or command.get('windowId') != 'new'
+                or command.get('parameters') != schema
+                or command['parameters']['additionalProperties'] is not False):
+            return None
+        self.snapshot = listing['id']
+        kind = 'document' if self.app == 'document-editor' else 'workbook'
+        return dict(parameters=schema,
+                    description=f'Ask the user to open one unsaved blank {kind}. No arguments. '
+                                'Stop after the result. Never retry, edit or save in this turn.')
+
+    def take(self, args):
+        with _blank_lock:
+            if self.used:
+                return None
+            self.used = True
+            if type(args) is not dict or args or time.monotonic() >= self.expires:
+                return None
+            return dict(id=self.snapshot, index=0, args={}, turn=self.turn, explicitBlank=self.app)
+
+    def result(self, reply):
+        kind = 'document' if self.app == 'document-editor' else 'workbook'
+        if isinstance(reply, dict):
+            if (set(reply) == {'status', 'appId', 'windowId'} and reply['status'] == 'opened'
+                    and reply['appId'] == self.app and isinstance(reply['windowId'], str)
+                    and re.fullmatch('[1-9][0-9]{0,15}', reply['windowId'])):
+                return {'status': 'opened', 'message': f'Opened a blank {kind}. Nothing was saved.'}
+            if reply == {'error': f'Blank {kind} request cancelled.'}:
+                return {'status': 'cancelled', 'message': f'Blank {kind} request cancelled.'}
+        return {'status': 'unconfirmed', 'message': 'Opening could not be confirmed. Check Desktop. Do not retry.'}
 
 
 # Only the two commands scoped by Desktop can describe Files. Never splice
@@ -228,6 +317,7 @@ class BrowserTools:
         await socket.prepare(request)
         self.loop = asyncio.get_running_loop()
         pending = {}
+        blank_lists = set()
 
         source = self._digest(identity)
         receiver = object()
@@ -268,18 +358,30 @@ class BrowserTools:
             finally:
                 self._forget(key)
 
-        async def call(action, payload, revision=None, saved=None, inspect_folder=False):
+        async def call(action, payload, revision=None, saved=None, inspect_folder=False, blank=None):
+            def live():
+                return (blank_enabled() and unique() and blank[0]() and time.monotonic() < min(blank[1], grant.expires))
+
             if draft and not saved:
                 return None
             policy = await authorized(saved)
             if not policy or socket.closed or (revision and revision != policy['revision']):
                 return None
+            if blank and (not live() or not policy['applications']):
+                return None
             key = secrets.token_hex(16)
+            if blank and action == 'list':
+                blank_lists.add(key)
             pending[key] = future = self.loop.create_future()
             proof = None
             try:
                 envelope = dict(id=key, action=action, request=payload, thread=identity[2],
                                 revision=policy['revision'])
+                if blank and draft and action == 'execute' and saved:
+                    # Only the originating draft socket receives this hint.
+                    # It can keep a local focus control when the saved URL
+                    # matches, never a command or listing from the draft.
+                    envelope['blankDestination'] = saved
                 destination = (*identity[:2], saved)
                 if (draft and inspect_folder and action == 'execute' and revision and
                         policy == initial and policy['applications'] and unique() and
@@ -288,7 +390,23 @@ class BrowserTools:
                                           binding(identity[2], saved, policy))
                     envelope['listingProof'] = True
                 await socket.send_json(envelope)
-                value = await asyncio.wait_for(future, 3 if action == 'list' else 35)
+                if blank and action == 'execute':
+                    # A provider disconnect and a stopped foreground turn must
+                    # withdraw only this pending confirmation. Periodically
+                    # recheck account and policy while the user is deciding.
+                    deadline = min(time.monotonic() + 35, blank[1])
+                    recheck = time.monotonic() + 1
+                    while not future.done():
+                        if not live() or time.monotonic() >= deadline:
+                            return None
+                        if time.monotonic() >= recheck:
+                            if await asyncio.wait_for(authorized(saved), 1) != policy:
+                                return None
+                            recheck = time.monotonic() + 1
+                        await asyncio.wait({future}, timeout=.05)
+                    value = future.result()
+                else:
+                    value = await asyncio.wait_for(future, 3 if action == 'list' else 35)
                 # A navigation can close the old socket just after a complete
                 # answer. Finish authorizing that answer, never pending work.
                 if proof and not _reviewable_listing(payload['args'], value):
@@ -296,14 +414,25 @@ class BrowserTools:
                     proof = None
                 if (socket.closed and not proof) or await authorized(saved) != policy:
                     return None
+                if blank and not live():
+                    return None
                 if proof and self._listings.get(key) is proof and time.monotonic() < proof.expires:
                     proof.approved.set_result(True)
                 return policy, value
             except (TimeoutError, ConnectionError, asyncio.CancelledError):
-                await socket.close()
+                if not blank:
+                    await socket.close()
                 return None
             finally:
                 pending.pop(key, None)
+                blank_lists.discard(key)
+                if blank and action == 'execute' and not future.done() and not socket.closed:
+                    future.cancel()
+                    try:
+                        await socket.send_json(dict(type='cancel-blank', id=key, thread=identity[2],
+                                                    revision=policy['revision']))
+                    except (ConnectionError, RuntimeError):
+                        pass
                 if proof and not proof.approved.done():
                     self._forget(key)
 
@@ -344,7 +473,12 @@ class BrowserTools:
                     proof = self._listings.get(reply['id'])
                     if proof and unique():
                         proof.received = True
-                    future.set_result(reply.get('result'))
+                    if reply['id'] in blank_lists and (type(reply.get('blankCancel')) is not int
+                                                       or reply['blankCancel'] != 1):
+                        # Older wrappers cannot withdraw a pending prompt.
+                        future.set_result(None)
+                    else:
+                        future.set_result(reply.get('result'))
         finally:
             if not draft:
                 for key, proof in list(self._listings.items()):
@@ -364,7 +498,7 @@ class BrowserTools:
             self._forget(key)
         await asyncio.gather(*(ws.close() for group in self.connections.values() for ws in group))
 
-    async def exchange(self, identity, action, payload=None, ticket=None, saved=None, inspect_folder=False):
+    async def exchange(self, identity, action, payload=None, ticket=None, saved=None, inspect_folder=False, blank=None):
         group = self.connections.get(identity, {})
         # Two visible copies of a thread are ambiguous. Never pick an arbitrary window.
         if len(group) != 1:
@@ -372,7 +506,8 @@ class BrowserTools:
         socket, call = next(iter(group.items()))
         if ticket and socket is not ticket[0]:
             return None
-        reply = await call(action, payload, ticket[1] if ticket else None, saved, inspect_folder)
+        options = {'blank': blank} if blank else {}
+        reply = await call(action, payload, ticket[1] if ticket else None, saved, inspect_folder, **options)
         if not reply or len(group) != 1 or socket not in group:
             return None
         policy, result = reply
@@ -387,6 +522,35 @@ class BrowserTools:
         except (TimeoutError, concurrent.futures.CancelledError, ConnectionError):
             future.cancel()
             return None
+
+    def blank_action(self, actor, app, live=None):
+        if not blank_enabled() or not callable(live):
+            return {}
+        identity = self.identity(actor)
+        saved = actor['scope'].rsplit('/', 1)[1]
+        permit = BlankTurn.reserve(app, (actor.get('subject'), actor.get('turn')))
+        if not permit:
+            return {}
+        query = dict(turn=permit.turn, explicitBlank=app)
+        guard = (False, (live, permit.expires))
+        reply = self.rpc(identity, 'list', query, None, saved, *guard)
+        if not reply:
+            return {}
+        ticket, policy, listing = reply
+        spec = permit.offer(listing)
+        if not spec or not ticket or policy.get('applications') is not True:
+            return {}
+        name = 'browser_' + app + '_new-blank_0'
+
+        def invoke(args):
+            request = permit.take(args)
+            if not request:
+                return NO_BLANK
+            result = self.rpc(identity, 'execute', request, ticket, saved, *guard)
+            data = result[2] if (result and result[0] == ticket and result[1] == policy) else None
+            return permit.result(data)['message']
+
+        return {name: (dict(type='function', function=dict(name=name, **spec)), invoke)}
 
     def discover(self, actor):
         identity = self.identity(actor)
@@ -412,6 +576,8 @@ class BrowserTools:
         for i, entry in enumerate(entries):
             if not isinstance(entry, dict) or not all(isinstance(entry.get(k), str) and
                     re.fullmatch(r'[a-zA-Z0-9_-]{1,48}', entry[k]) for k in ('appId', 'id')):
+                continue
+            if entry['id'] == 'new-blank':
                 continue
             if not bound_editors and entry['appId'] in ('document-editor', 'spreadsheet', 'text'):
                 continue
@@ -576,6 +742,39 @@ def review_choice(target, actions):
         return None
     name, offer = matches[0]
     return name if offer and (not target or _review_matches(offer,target)) else None
+
+
+NO_BLANK = ('No blank editor was opened by this request. '
+            'Open Document Editor or Spreadsheet from the Office menu.')
+
+
+def blank_enabled():
+    return os.environ.get('WEBOS_BLANK_EDITORS') == '1'
+
+
+def structured_blank(choice, actions):
+    """Only one complete function call with an empty JSON object can open an editor."""
+    message = choice['message']
+    calls = message.get('tool_calls')
+    if (not blank_enabled() or len(actions) != 1 or choice.get('finish_reason') not in ('tool_calls', 'stop')
+            or type(choice.get('index', 0)) is not int or choice.get('index', 0) != 0
+            or message.get('role', 'assistant') != 'assistant' or message.get('function_call') is not None
+            or type(calls) is not list or len(calls) != 1 or not isinstance(calls[0], dict)
+            or calls[0].get('type') != 'function' or type(calls[0].get('index', 0)) is not int
+            or calls[0].get('index', 0) != 0 or not isinstance(calls[0].get('id'), str)
+            or not calls[0]['id'].strip() or len(calls[0]['id']) > 256):
+        return NO_BLANK
+    function = calls[0].get('function')
+    name, = actions
+    if (not isinstance(function, dict) or function.get('name') != name
+            or not isinstance(function.get('arguments'), str) or len(function['arguments']) > 128
+            or not re.fullmatch(r'[ \r\n\t]*\{[ \r\n\t]*\}[ \r\n\t]*', function['arguments'], re.ASCII)):
+        return NO_BLANK
+    for part in (choice, message, calls[0], function):
+        if (part.get('error') is not None or part.get('refusal') or part.get('recovered_from_text')
+                or part.get('execution_error') or part.get('status') not in (None, 'completed')):
+            return NO_BLANK
+    return actions[name][1]({})
 
 
 def structured_review(choice, name, actions):

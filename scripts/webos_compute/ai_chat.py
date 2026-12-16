@@ -63,15 +63,38 @@ def normalize(body):
 def render(payload, *, wordcraft=None):
     body = normalize(payload)
     actor = payload.get('_wordcraft')
+    blank_live = payload.get('_blank_live')
     documents = {}
     browser_actions = {}
-    plot_tool = review_tool = None
+    plot_tool = review_tool = blank_target = None
     edits = {}
     required_tool = None
     hits, notice = [], ''
     retrieval = getattr(getattr(wordcraft, 'access', None), 'retrieval', None)
     references = []
-    if wordcraft and actor:
+    if blank_live or actor:
+        from .browser_tools import blank_enabled, requested_blank, structured_blank, NO_BLANK
+        latest = body['messages'][-1]
+        if latest['role'] == 'user':
+            blank_target = requested_blank(latest['content'])
+    if blank_target or blank_live:
+        # Do not prepare, read or charge for a document-writing fallback.
+        # Only this instruction and the fixed schema are needed by the model.
+        access = getattr(wordcraft, 'access', None)
+        bridge = getattr(access, 'browser_tools', None)
+        if (not blank_target or not blank_enabled() or not callable(blank_live)
+                or not actor or not bridge or not payload.get('_chat')
+                or any(row['mode'] != 'off' for row in access.context(actor))):
+            return {'text':NO_BLANK,'finish':'stop','usage':{}}
+        browser_actions = bridge.blank_action(actor, blank_target, blank_live)
+        if not browser_actions or not blank_enabled():
+            return {'text':NO_BLANK,'finish':'stop','usage':{}}
+        retrieval = None
+        body['messages'] = [dict(role='system', content=(
+            'For this turn only the offered blank editor command is available. '
+            'Use one structured call with {}. Never write or save a file.')), latest]
+        body.update(tools=[spec for spec, _ in browser_actions.values()], parallel_tool_calls=False)
+    elif wordcraft and actor:
         from .browser_tools import requested_review, review_choice, structured_review, NO_REVIEW
         latest = body['messages'][-1]
         review_target = requested_review(latest['content']) if latest['role']=='user' else None
@@ -206,6 +229,23 @@ def render(payload, *, wordcraft=None):
     if len(raw) > 2 * 1024 * 1024:
         raise ValueError('Reply is too large.')
     result = json.loads(raw)
+    if blank_target:
+        if not isinstance(result, dict):
+            result = {}
+        choices = result.get('choices')
+        text = NO_BLANK
+        if (isinstance(choices, list) and len(choices) == 1 and isinstance(choices[0], dict)
+                and isinstance(choices[0].get('message'), dict) and result.get('error') is None
+                and result.get('type') != 'error' and result.get('status') in (None, 'completed')
+                and result.get('incomplete_details') is None):
+            text = structured_blank(choices[0], browser_actions)
+        # The public meter already owns settlement. Only the numeric token
+        # counters are needed in the private chat response.
+        raw_usage = result.get('usage')
+        usage = {key: value for key, value in raw_usage.items()
+                 if key in ('prompt_tokens', 'completion_tokens', 'total_tokens', 'input_tokens', 'output_tokens')
+                 and type(value) is int and 0 <= value < 2**63} if isinstance(raw_usage, dict) else {}
+        return {'text':text, '_worker':worker, 'finish':'stop', 'usage':usage}
     choice = result['choices'][0]
     calls = choice['message'].get('tool_calls')
     if required_tool and not (calls and len(calls) == 1 and calls[0]['function']['name'] == required_tool):

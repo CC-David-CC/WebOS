@@ -1,6 +1,6 @@
 // Synthetic account and window renderer. All launch, activation, pairing, binding
 // and close decisions come from the assembled Desktop class.
-const currentSession = {public:{name:'fixture',kind:'account',sub:'fixture',sid:crypto.randomUUID()}};
+const currentSession = {public:{name:'fixture',kind:'registered',sub:'fixture',sid:crypto.randomUUID()}};
 const owner = currentSession.public.sub, signedInSubject=()=>owner;
 const make=(tag,cls='',text='')=>Object.assign(document.createElement(tag),{className:cls,textContent:text});
 const textButton=(text,onclick)=>Object.assign(make('button','',text),{onclick});
@@ -165,7 +165,7 @@ window.WebSocket=class {
     if(pending.action==='list'&&result)this.commands.set(result.id,result.commands);
     if(pending.proof&&result?.entries?.length)
       state.proof={id,draft:this.thread,revision:this.revision};
-    pending.resolve(result);
+    pending.resolve(pending.blank && message.blankCancel!==1 ? null : result);
     this.pending.delete(id);
   }
   rpc(action,request){
@@ -174,7 +174,7 @@ window.WebSocket=class {
       const command=this.commands.get(request.id)?.[request.index];
       const proof=!!state.handoff&&state.handoff.mode!=='legacy'&&this.thread.startsWith('draft/')&&action==='execute'&&
         command?.appId==='files'&&command.id==='inspect-folder';
-      this.pending.set(id,{resolve,action,proof});
+      this.pending.set(id,{resolve,action,proof,blank:action==='list'&&!!request.explicitBlank});
       this.onmessage({data:JSON.stringify({id,action,thread:this.thread,revision:this.revision,
         request,...(proof?{listingProof:true}:{})})});
     });
