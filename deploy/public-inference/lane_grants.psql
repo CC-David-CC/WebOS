@@ -1,0 +1,6 @@
+-- Apply after 011_lane_queue.sql to the existing dedicated API role.
+\set ON_ERROR_STOP on
+BEGIN;
+GRANT SELECT, INSERT, UPDATE ON webos_inference.lane_ticket, webos_inference.lane_epoch TO :"role";
+GRANT USAGE ON SEQUENCE webos_inference.lane_ticket_seq_seq TO :"role";
+COMMIT;

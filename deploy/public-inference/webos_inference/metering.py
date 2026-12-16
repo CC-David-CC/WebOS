@@ -133,7 +133,7 @@ class Metering:
 
     @staticmethod
     def lock(db, job):
-        # All worker callbacks, cancel, and recovery take the request lock first.
+        # Scheduled callbacks, cancellation and recovery lock their ticket first.
         request = db.execute("SELECT id,owner,status,cc,input_tokens,output_tokens,codex_thread FROM request "
                              "WHERE id=%s FOR UPDATE", (job,)).fetchone()
         order = db.execute("SELECT * FROM meter_order WHERE request_id=%s FOR UPDATE", (job,)).fetchone()
@@ -149,9 +149,20 @@ class Metering:
         job, execution = uuid_arg(payload.get("request")), uuid_arg(payload.get("execution"))
         slot = payload["slot"]
         with store.transaction() as db:
+            lanes = getattr(store, "lanes", None)
+            ticket = lanes.lock(db, job) if lanes else None
             request, order = self.lock(db, job)
             if operation == "authorize":
+                if ticket:
+                    lanes.verify(db, ticket, job, group, slot)
                 grant = self.authorize(db, request, order, group, slot, execution, payload)
+                if ticket:
+                    if grant["granted"]:
+                        # Check after the ledger wait. Rejection rolls back both
+                        # the native reservation and the execution assignment.
+                        lanes.grant(db, ticket, job, order["execution"] is not None)
+                    else:
+                        lanes.settle(db, job)
                 if grant["granted"] and request["codex_thread"] and slot in getattr(self, "cache_slots", ()):
                     grant["cache_scope"] = self.cache_scope(request["owner"], request["codex_thread"], slot)
                 return grant
@@ -200,6 +211,8 @@ class Metering:
                 db.execute("UPDATE meter_order SET receipt=%s,receipt_hash=%s,receipt_signature=%s WHERE request_id=%s",
                            (Jsonb(payload), digest, credential, job))
             self.reconcile(db, job)
+            if ticket:
+                lanes.settle(db, job)
             return {"acknowledged": True}
 
     @staticmethod

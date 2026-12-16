@@ -35,7 +35,8 @@ def identifier(value):
 
 
 class Store:
-    def __init__(self, service):
+    def __init__(self, service, *, lanes=None):
+        self.lanes = lanes
         self.service = service
         self._has_meter_schema = None
 
@@ -87,24 +88,62 @@ class Store:
                     return row
         raise InferenceError(401, "invalid_api_key", "Invalid or revoked API key.")
 
-    def admit(self, key, model, messages, chars, retry_key, fingerprint, client_ip=None, meter_order=None, fleet_job=None):
+    def replay(self, key, retry_key, fingerprint, *, scope=None):
+        with self.transaction() as db:
+            return self._replay(db, key, retry_key, fingerprint, scope)
+
+    def _replay(self, db, key, retry_key, fingerprint, scope):
+        if self.lanes is None:
+            valid = db.execute("SELECT id FROM api_key WHERE id=%s AND revoked_at IS NULL FOR SHARE",
+                               (key["id"],)).fetchone()
+        else:
+            valid = db.execute("""SELECT k.id FROM api_key k JOIN webos_identity.account a
+                 ON k.owner=a.subject WHERE k.id=%s AND k.owner=%s AND k.revoked_at IS NULL
+                 AND NOT a.disabled FOR SHARE OF k""", (key["id"],key["owner"])).fetchone()
+        if not valid:
+            raise InferenceError(401, "invalid_api_key", "Invalid or revoked API key.")
+        if not retry_key:
+            return None
+        previous = db.execute("""
+            SELECT id, status, response, fingerprint FROM request WHERE key_id=%s AND retry_key=%s
+            ORDER BY (status <> 'tier_busy') DESC, started_at DESC LIMIT 1
+            """, (key["id"], retry_key)).fetchone()
+        if not previous:
+            return None
+        ticket = None
+        if self.lanes is not None:
+            ticket = db.execute("""SELECT owner_key,session_key,state FROM lane_ticket
+                                   WHERE request_id=%s""", (previous["id"],)).fetchone()
+            if ticket and (scope is None or ticket["owner_key"] != scope.owner
+                           or ticket["session_key"] != scope.session):
+                raise InferenceError(404, "not_found", "No matching turn.")
+            if previous["status"] == "tier_busy" and (not ticket or ticket["state"] == "tier_busy"):
+                if db.execute("SELECT 1 FROM meter_order WHERE request_id=%s AND execution IS NOT NULL",
+                              (previous["id"],)).fetchone():
+                    raise InferenceError(409, "job_changed", "Check the existing turn status.")
+        if not previous["fingerprint"] or not hmac.compare_digest(previous["fingerprint"], fingerprint):
+            raise InferenceError(409, "idempotency_conflict", "This retry key was used for a different request.")
+        if previous["status"] != "tier_busy" or (ticket and ticket["state"] != "tier_busy"):
+            previous["replay"] = True
+            return previous
+        return None
+
+    def admit(self, key, model, messages, chars, retry_key, fingerprint, client_ip=None,
+              meter_order=None, fleet_job=None, *, lane=None):
         row = dict(id=uuid.uuid4(), owner=key["owner"])
         with self.transaction() as db:
+            if lane is not None:
+                if self.lanes is None or meter_order is None or set(meter_order[1]) != {model}:
+                    raise unavailable()
+                self.lanes.validate(db, lane, key, retry_key, fingerprint)
             self.lock_account(db, row["owner"])
-            if not db.execute("SELECT id FROM api_key WHERE id=%s AND revoked_at IS NULL FOR SHARE",
-                              (key["id"],)).fetchone():
-                raise InferenceError(401, "invalid_api_key", "Invalid or revoked API key.")
-            if retry_key:
-                previous = db.execute("""
-                    SELECT id, status, response, fingerprint FROM request WHERE key_id=%s AND retry_key=%s
-                    ORDER BY (status <> 'tier_busy') DESC, started_at DESC LIMIT 1
-                    """, (key["id"], retry_key)).fetchone()
-                if previous:
-                    if not hmac.compare_digest(previous["fingerprint"], fingerprint):
-                        raise InferenceError(409, "idempotency_conflict", "This retry key was used for a different request.")
-                    if previous["status"] != "tier_busy":
-                        previous["replay"] = True
-                        return previous
+            previous = self._replay(db, key, retry_key, fingerprint, lane.scope if lane else None)
+            if previous:
+                if lane is not None:
+                    self.lanes.queue.cancel(db, lane.scope, lane.id)
+                return previous
+            if lane is not None:
+                self.lanes.claim(db, lane)
             active = db.execute("SELECT count(*) AS n FROM request WHERE owner=%s AND status IN ('running','generated')",
                                 (row["owner"],)).fetchone()["n"]
             if active >= ACCOUNT_CONCURRENCY:
@@ -134,10 +173,16 @@ class Store:
             if meter_order is not None:
                 from .metering import Metering
                 Metering.order(db, row["id"], *meter_order)
+            if lane is not None:
+                self.lanes.start(db, lane, row["id"])
         return dict(row, status=status, replay=False)
 
     def save_reply(self, row, response, output_chars, tokens):
         with self.transaction() as db:
+            if self.lanes is not None:
+                ticket = self.lanes.lock(db, row["id"])
+                if ticket and (ticket["state"] != "running" or ticket["cancel_requested_at"]):
+                    raise InferenceError(409, "job_changed", "Check the existing turn status.")
             db.execute("""
                 UPDATE request SET status='generated', served_model=%s,
                     response=CASE WHEN messages IS NOT NULL THEN %s END,
@@ -150,6 +195,8 @@ class Store:
             self._finish(db, row, status)
 
     def _finish(self, db, row, status):
+        lanes = getattr(self, "lanes", None)
+        ticket = lanes.lock(db, row["id"]) if lanes else None
         current = db.execute("SELECT status FROM request WHERE id=%s FOR UPDATE", (row["id"],)).fetchone()
         if not current:
             return
@@ -157,6 +204,8 @@ class Store:
                                                     (row["id"],)).fetchone():
             from .metering import Metering
             Metering.finish(db, row["id"], status)
+            if ticket:
+                lanes.settle(db, row["id"])
             return
         if current["status"] == "generated":
             self.charge(db, "settle", row)
@@ -167,11 +216,14 @@ class Store:
 
     def recover(self, *, startup=False):
         with self.transaction() as db:
+            lanes = getattr(self, "lanes", None)
+            recovered = lanes.recover(db) if lanes else 0
+            unscheduled = "AND NOT EXISTS (SELECT 1 FROM lane_ticket t WHERE t.request_id=r.id)" if lanes else ""
             states = ["running", "generated"] if startup else ["generated"]
             if self.has_meter_schema(db):
-                rows = db.execute("""
+                rows = db.execute(f"""
                     SELECT r.id, r.owner FROM request r LEFT JOIN meter_order o ON o.request_id=r.id
-                    WHERE r.status=ANY(%s) AND o.terminal IS NULL
+                    WHERE r.status=ANY(%s) AND o.terminal IS NULL {unscheduled}
                     ORDER BY r.id FOR UPDATE OF r SKIP LOCKED LIMIT 100
                     """, (states,)).fetchall()
             else:
@@ -181,7 +233,7 @@ class Store:
                     """, (states,)).fetchall()
             for row in rows:
                 self._finish(db, row, "interrupted")
-            return len(rows)
+            return len(rows) + recovered
 
     def manage(self, owner, operation, data):
         with self.transaction() as db:
