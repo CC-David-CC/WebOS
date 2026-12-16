@@ -4,7 +4,11 @@ This is an isolated development build. The OpenViking worker handles ranking onl
 
 ## Controls
 
-Open **Assistant** on either launcher. Save a name and instructions, confirm selected text or a typed memory, edit or forget a fact, or define a short command like `/brief`. Type the command at the start of your message. Changes affect fresh turns. The two checkboxes on a new chat set defaults for that app. Saved threads can override them. Turning off preferences excludes the profile, skills and saved facts. Turning off search sends the authorized text directly when it fits. Switch Read off or remove the attachment to stop sharing it. Old replies can still contain quotes.
+Open **Office > Assistant** to manage shared settings and compare the two apps’ defaults. You can also open **Assistant** inside AI Chat or Open WebUI. The desktop window does not open a conversation or issue a model request. Use **Reload saved settings** after edits in another window. Save each change before editing another section.
+
+For the signed-in launcher, include `--assistant signed-in --ai-chat enabled --open-webui enabled` in the viewer build and enable the shared assistant backend described below. The launcher is optional. It adds no database table, changes no saved defaults and leaves conversation overrides in place. The desktop owns the settings window in `platform/desktop/assistant.mjs`. OpenViking remains private.
+
+Save a name and instructions, confirm selected text or a typed memory, edit or forget a fact, or define a short command like `/brief`. Type the command at the start of your message. Changes affect fresh turns. The two checkboxes on a new chat set defaults for that app. Saved threads can override them. Turning off preferences excludes the profile, skills and saved facts. Turning off search sends the authorized text directly when it fits. Switch Read off or remove the attachment to stop sharing it. Old replies can still contain quotes.
 
 In Files, choose one synchronized TXT, MD or DOCX and **Ask AI Chat**. The file is attached to a new draft in Read mode after a digest check. Ask a question, then click a source to see the verified excerpt. Enable Edit explicitly for revisions. Open WebUI uses its own uploaded files. Its native file tools also check membership when called.
 
