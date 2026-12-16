@@ -7,7 +7,7 @@ for (const guest of [true,false]) {
     class Element extends EventTarget {style={};replaceChildren(){}remove(){}}
     globalThis.HTMLElement=Element;
     globalThis.document={baseURI:'https://desktop.invalid/',createElement:()=>new Element()};
-    globalThis.window={CODI_VIEWER_PROFILE:{apps:['audio-editor']}};
+    globalThis.window={CODI_VIEWER_PROFILE:{apps:['audio-editor','image-editor']}};
     t.after(()=>{delete globalThis.document;delete globalThis.HTMLElement;delete globalThis.window;});
     const owner='one', session={public:{kind:guest?'anonymous':'registered',sub:owner,sid:'tab'}};
     const sha256='a'.repeat(64),acceptedRevision=crypto.randomUUID()+'.1';
@@ -32,6 +32,13 @@ for (const guest of [true,false]) {
     if(guest) {
       await assert.rejects(api.openFile({...file,acceptedRevision:undefined}));
       await assert.rejects(api.openFile({...file,acceptedRevision:crypto.randomUUID()+'.1'}));
+      const image={...file,path:'Pictures/blue.png'};
+      assert.equal(await api.activateFile(image),false);
+      await api.openFile(image);
+      assert.deepEqual(calls.pop(),['image-editor',{owner,path:'/'+image.path,sha256,version:1,
+        storage:'temporary',acceptedRevision}]);
+      await assert.rejects(api.openFile({...image,acceptedRevision:undefined}),/Refresh Files/);
+      await assert.rejects(api.openFile({...image,acceptedRevision:crypto.randomUUID()+'.1'}),/changed/);
     }
     mirrorOwner='other';
     await assert.rejects(api.openFile(file));

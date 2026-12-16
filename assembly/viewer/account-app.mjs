@@ -97,9 +97,9 @@ export function mountAccountApp(mount, host, kind, officeRecovery = null, appAge
           return !!host.desktop.activateAccountFile({path: file.path, owner: context.owner}, 'text');
         }
         const target = accountFileApp(file.path, kind);
-        // The pre-read activation carries a path only. A WordCraft draft may
-        // still belong to a previous file at that path.
-        if (target === 'audio-editor' || (guest && target === 'wordcraft')) return false;
+        // The pre-read activation carries a path only. A draft may still
+        // belong to a previous file at that path, even with identical bytes.
+        if (target === 'audio-editor' || (guest && (target === 'wordcraft' || target === 'image-editor'))) return false;
         if (isSavedGamePath(file.path) || /[.]doc$/i.test(file.path) || isPly(file.path) || isProjectJson(file.path) || isFpgaSource(file.path) || isMcraftPackage(file.path) || appSpecificFileOpeners.has(target) || restoredOfficeApps.has(target)) return false;
       }
       return !!host.desktop.activateAccountFile({path: file.path, owner: context.owner});
@@ -194,8 +194,9 @@ export function mountAccountApp(mount, host, kind, officeRecovery = null, appAge
         const mirror = await host.storage.workspaceMirrorContext();
         // A copy can have the same path and bytes as the selected temporary file.
         const audio = target === 'audio-editor';
-        const selected = guest && (audio || target === 'document-editor' || target === 'spreadsheet') && file.acceptedRevision;
+        const selected = guest && (audio || target === 'document-editor' || target === 'spreadsheet' || target === 'image-editor') && file.acceptedRevision;
         if (audio && guest && !selected) throw Error('Refresh Files and select the audio file again.');
+        if (target === 'image-editor' && guest && !selected) throw Error('Refresh Files and select the image again.');
         let mirrorVersion;
         const current = async () => {
           const item = await mirror.files.stat(path).catch(() => null);
