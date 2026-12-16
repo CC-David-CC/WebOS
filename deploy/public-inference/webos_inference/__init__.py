@@ -13,7 +13,7 @@ from aiohttp import ClientError, ClientSession, ClientTimeout, DummyCookieJar, w
 
 from .chat_tools import VISION_MODELS, collect_calls, invalid, message_length, normalize_messages, tool_call_ids, tool_options
 from .store import InferenceError, Store, unavailable
-from . import cache, catalog, continuations, fleet_jobs, meter_listener, metering, placement, tips, transfers
+from . import admission, cache, catalog, continuations, fleet_jobs, meter_listener, metering, placement, tips, transfers
 
 
 BODY_BYTES = 128 * 1024 * 1024
@@ -263,7 +263,7 @@ class InferenceAPI:
                 yield
             finally:
                 reconciliation.cancel()
-                await asyncio.gather(reconciliation, *tuple(self.pending), return_exceptions=True)
+                await admission.drain(reconciliation, *tuple(self.pending))
                 if control is not None:
                     await control.cleanup()
 
@@ -426,38 +426,97 @@ class InferenceAPI:
             order = (self.meter.tariff,eligible,outputs,thread,turn,goal)
             if client_ceiling is not None:
                 order += (client_ceiling,)
-        row = await asyncio.to_thread(self.store.admit, key, upstream["model"], messages,
-                                      sum(message_length(m) for m in messages),
-                                      "fleet-"+str(thread) if job else retries[0] if retries else None,
-                                      fingerprint, public_client_ip(request), **({"meter_order":order} if order else {}),
-                                      **({"fleet_job":thread} if job else {}))
-        if row["status"] == "insufficient_cc":
-            if order:
-                raise InferenceError(402,"insufficient_cc","Available credit does not cover the requested token limit.")
-            raise InferenceError(402, "insufficient_cc", "A completion requires 1 CC.")
-        if row["replay"]:
-            return await self.replay(request, row, upstream.get("stream"), include_usage)
-        if order:
-            upstream["prompt_cache_key"] = self.meter.binding(row["id"],order[2],upstream.get("prompt_cache_key",""))
-        row["codex_thread"], row["codex_turn"] = thread, turn
-        if tip:
-            row["tip_id"] = tip[0]
-        task = asyncio.create_task(
-            fleet_jobs.run(self,request,key,job,row,upstream,include_usage) if job else
-            self.watch_client(request, row, upstream, include_usage))
+        # The owner is registered before it can create a row. Cancellation
+        # before its first instruction therefore has nothing to reconcile.
+        ident = (key["id"], thread) if job else None
+        if job and ident in self.fleet_tasks:
+            raise fleet_jobs.conflict()
+        dispatched = False
+
+        async def serve():
+            nonlocal dispatched
+            row, cancelled = await admission.joined(
+                self.store.admit, key, upstream["model"], messages,
+                sum(message_length(m) for m in messages),
+                "fleet-"+str(thread) if job else retries[0] if retries else None,
+                fingerprint, public_client_ip(request), **({"meter_order":order} if order else {}),
+                **({"fleet_job":thread} if job else {}))
+            if row["replay"] or row["status"] == "insufficient_cc":
+                if cancelled is not None:
+                    raise cancelled
+                if row["status"] == "insufficient_cc":
+                    if order:
+                        raise InferenceError(402,"insufficient_cc","Available credit does not cover the requested token limit.")
+                    raise InferenceError(402, "insufficient_cc", "A completion requires 1 CC.")
+                return await self.replay(request, row, upstream.get("stream"), include_usage)
+            try:
+                if cancelled is not None:
+                    raise cancelled
+                if not job and (request.transport is None or request.transport.is_closing()):
+                    raise ConnectionResetError()
+                if order:
+                    upstream["prompt_cache_key"] = self.meter.binding(row["id"],order[2],upstream.get("prompt_cache_key",""))
+                row["codex_thread"], row["codex_turn"] = thread, turn
+                if tip:
+                    row["tip_id"] = tip[0]
+                dispatched = True
+                if job:
+                    return await fleet_jobs.run(self,request,key,job,row,upstream,include_usage)
+                return await self.watch_client(request, row, upstream, include_usage)
+            except BaseException as error:
+                if not dispatched:
+                    terminal = "cancelled" if isinstance(error, (asyncio.CancelledError, ConnectionResetError)) else "failed"
+                    await admission.finish(self.store, row, terminal)
+                raise
+            finally:
+                if job and not dispatched:
+                    await fleet_jobs.release(self, key, thread, job["snapshot"])
+
+        def retired(task):
+            self.pending.discard(task)
+            if job and self.fleet_tasks.get(ident) is task:
+                self.fleet_tasks.pop(ident)
+
+        task = asyncio.create_task(serve())
+        if job:
+            self.fleet_tasks[ident] = task
         self.pending.add(task)
-        task.add_done_callback(self.pending.discard)
-        return await asyncio.shield(task)
+        task.add_done_callback(retired)
+        try:
+            return await asyncio.shield(task)
+        except asyncio.CancelledError:
+            if not dispatched and not task.done():
+                task.cancel()
+                try:
+                    await admission.drain(task)
+                finally:
+                    # Keep the authoritative database failure if cancellation
+                    # raced with rollback, rather than signalling a safe retry.
+                    if not task.cancelled():
+                        task.result()
+            if job and task.cancelled():
+                raise fleet_jobs.conflict() from None
+            raise
 
     async def watch_client(self, request, row, payload, include_usage):
-        work = asyncio.create_task(self.generate(request, row, payload, include_usage))
-        while not work.done():
-            await asyncio.wait((work,), timeout=0.2)
-            transport = request.transport
-            if not work.done() and (transport is None or transport.is_closing()):
-                work.cancel()
-                break
-        return await work
+        # Run generate inline. A new task cancelled before entering its
+        # try/finally would otherwise leave the admitted row ownerless.
+        owner = asyncio.current_task()
+
+        async def monitor():
+            while True:
+                await asyncio.sleep(0.2)
+                transport = request.transport
+                if transport is None or transport.is_closing():
+                    owner.cancel()
+                    return
+
+        monitor_task = asyncio.create_task(monitor())
+        try:
+            return await self.generate(request, row, payload, include_usage)
+        finally:
+            monitor_task.cancel()
+            await admission.drain(monitor_task)
 
     @staticmethod
     def headers(row):
@@ -561,18 +620,17 @@ class InferenceAPI:
                     raise backend_error()
                 content.encode("utf-8")
                 reasoning.encode("utf-8")
-            persistence = asyncio.create_task(asyncio.to_thread(self.persist, row, result, message_length(message)))
-            self.pending.add(persistence)
-            persistence.add_done_callback(self.pending.discard)
+            _, cancelled = await admission.joined(self.persist, row, result, message_length(message))
             completed = True
-            await asyncio.shield(persistence)
+            if cancelled is not None:
+                raise cancelled
             if downstream:
                 await downstream.write(b"data: [DONE]\n\n")
                 return downstream
             return web.json_response(result, headers=self.headers(row))
         except (ConnectionResetError, asyncio.CancelledError):
             if not completed:
-                await asyncio.to_thread(self.store.finish, row, "cancelled")
+                await admission.finish(self.store, row, "cancelled")
             if downstream:
                 return downstream
             raise
@@ -580,11 +638,7 @@ class InferenceAPI:
             error = exc if isinstance(exc, InferenceError) else backend_error()
             try:
                 if not completed:
-                    await asyncio.to_thread(self.store.finish, row, "tier_busy" if error.status == 429 else "failed")
-                elif isinstance(exc, InferenceError):
-                    # If saving failed, release the still-running hold. If the
-                    # reply was stored, finish() settles its durable reference.
-                    await asyncio.to_thread(self.store.finish, row, "failed")
+                    await admission.finish(self.store, row, "tier_busy" if error.status == 429 else "failed")
             except InferenceError:
                 error = unavailable()
             if downstream:
@@ -594,6 +648,10 @@ class InferenceAPI:
             if error.status == 429:
                 headers["Retry-After"] = "2"
             return web.json_response(error_body(error), status=error.status, headers=headers)
+        except Exception:
+            if not completed:
+                await admission.finish(self.store, row, "failed")
+            raise
         finally:
             self.tip_waiters.pop(row["id"], None)
             if lock is not None:

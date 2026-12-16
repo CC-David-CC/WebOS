@@ -7,7 +7,7 @@ import uuid
 
 from psycopg.types.json import Jsonb
 
-from . import continuations, placement, transfers, prefix
+from . import admission, continuations, placement, transfers, prefix
 from .store import InferenceError
 
 
@@ -122,7 +122,7 @@ def close(store, key, job, cancel):
         return db.execute(
             """
             UPDATE fleet_job SET snapshot=NULL,cancelled=cancelled OR %s
-            WHERE key_id=%s AND owner=%s AND job=%s AND (NOT %s OR request_id IS NULL) RETURNING job
+            WHERE key_id=%s AND owner=%s AND job=%s AND (NOT %s OR (request_id IS NULL AND NOT cancelled)) RETURNING job
         """,
             (cancel, key["id"], key["owner"], job, cancel),
         ).fetchone()
@@ -267,12 +267,21 @@ async def command(api, key, data):
         row = await asyncio.to_thread(select, api.store, key, job)
         if not row or row["parent"] != parent:
             raise conflict()
-        work = api.fleet_tasks.get((key["id"], job))
+        ident = (key["id"], job)
+        work = api.fleet_tasks.get(ident)
+        if not work and not row["request_id"]:
+            # Conditional UPDATE serializes cancellation with admission.
+            # A losing UPDATE means admission may have bound the job while
+            # we awaited the database, so look up the newly registered owner.
+            if not await release(api, key, job, row["snapshot"], True):
+                work = api.fleet_tasks.get(ident)
         if work and not work.done():
-            work.cancel()
-            await asyncio.gather(work, return_exceptions=True)
-        elif not row["request_id"]:
-            await release(api, key, job, row["snapshot"], True)
+            if not work.cancelling():
+                work.cancel()
+            await admission.drain(work)
+            if not row["request_id"]:
+                # Cancellation before serve() started has no row to finish.
+                await release(api, key, job, row["snapshot"], True)
     return await asyncio.to_thread(receipt, api.store, key, parent, job)
 
 
@@ -327,16 +336,11 @@ async def run(api, request, key, job, row, payload, include_usage):
     # Always collect a complete reply before streaming it to the original caller.
     streaming = job["streaming"]
     row["_fleet"] = True
-    ident = (key["id"], job["job"])
-    work = asyncio.create_task(api.generate(request, row, payload, include_usage))
-    api.fleet_tasks[ident] = work
     try:
-        response = await work
+        response = await api.generate(request, row, payload, include_usage)
     except asyncio.CancelledError:
-        await asyncio.to_thread(api.store.finish, row, "cancelled")
         raise conflict() from None
     finally:
-        api.fleet_tasks.pop(ident, None)
         await release(api, key, job["job"], job["snapshot"])
     if streaming and response.status == 200:
         return await api.replay(

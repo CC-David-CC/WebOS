@@ -11,7 +11,7 @@ import sqlite3
 import time
 import uuid
 from aiohttp import web, ClientTimeout
-from . import cache, continuations, metering, catalog, placement, usage
+from . import admission, cache, continuations, metering, catalog, placement, usage
 from .store import InferenceError
 
 SOCKET = Path(os.environ.get('RUNTIME_DIRECTORY','/run/webos-chat-dispatch')) / 'dispatch.sock'
@@ -109,7 +109,7 @@ async def execute(api,key,job,data):
     conversation=uuid.UUID(data['conversation'])
     order=(api.meter.tariff,[model],limit,uuid.UUID(job),conversation,None)
     fingerprint=hashlib.sha256(metering.encode([payload,str(conversation),data.get('parent')])).digest()
-    row=await asyncio.to_thread(api.store.admit,key,model,payload['messages'],
+    row=await admission.admit(api.store,key,model,payload['messages'],
         sum(len(m['content']) for m in payload['messages']),'lc-'+job,fingerprint,meter_order=order)
     if row['replay']:
         # The gateway owns replay of finalized document edits.
@@ -136,8 +136,10 @@ async def execute(api,key,job,data):
             raise web.HTTPConflict(text='Missing worker usage')
         result['model']=model
         await asyncio.to_thread(placement.record,api.store,row,model,slot,uuid.UUID(job),conversation)
-        await asyncio.to_thread(api.persist,row,result,len(message.get('content') or json.dumps(message)))
+        _, cancelled = await admission.joined(api.persist,row,result,len(message.get('content') or json.dumps(message)))
         terminal=None
+        if cancelled is not None:
+            raise cancelled
         for _ in range(100):
             entries=await asyncio.to_thread(receipt,api.store,key['owner'],key['id'],job)
             if entries and not entries[0]['pending']:
@@ -147,11 +149,12 @@ async def execute(api,key,job,data):
             await asyncio.sleep(.15)
         raise web.HTTPConflict(text='Check this turn in receipts.')
     except asyncio.CancelledError:
-        terminal='cancelled'
+        if terminal is not None:
+            terminal='cancelled'
         raise
     finally:
         if terminal:
-            await asyncio.shield(asyncio.to_thread(api.store.finish,row,terminal))
+            await admission.finish(api.store,row,terminal)
 
 async def start(api):
     secret=(Path(os.environ['CREDENTIALS_DIRECTORY'])/'chat-dispatch').read_bytes()
