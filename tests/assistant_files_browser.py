@@ -24,7 +24,8 @@ CATALOG = json.loads((VIEWER/'assets/desktop/apps.json').read_text())['apps']
 PATH = 'Lantern-775.txt'
 
 
-def exercise(browser, app, phone=False, draft=False, final_race=False, takeover=False, interrupt=None, conflict=None):
+def exercise(browser, app, phone=False, draft=False, final_race=False, takeover=False, interrupt=None, conflict=None,
+             reload_case=None):
     page = browser.new_page(service_workers='block', viewport={'width':390 if phone else 1450,'height':900},
                             has_touch=True)
     page.set_default_timeout(4500)
@@ -46,6 +47,10 @@ def exercise(browser, app, phone=False, draft=False, final_race=False, takeover=
             return route.fulfill(content_type='text/html',body='<body style="margin:0"></body>')
         if url == CHAT+'/webos/start':
             return route.fulfill(content_type='text/html',body=f"<script>history.replaceState(null,'','/c/{THREAD}')</script>"+FRAME+'<textarea></textarea>')
+        if reload_case and url == CHAT+'/c/'+THREAD:
+            announce = ("<script>parent.postMessage('webos:thread-changed',originForDesktop)</script>"
+                        if reload_case=='normal' else '')
+            return route.fulfill(content_type='text/html',body=FRAME+announce+'<textarea></textarea>')
         path = url.removeprefix(DESKTOP)
         if path in modules:
             return route.fulfill(path=modules[path],content_type='text/javascript')
@@ -400,6 +405,43 @@ def exercise(browser, app, phone=False, draft=False, final_race=False, takeover=
         editor.press('Control+a')
         editor.press_sequentially('Unsaved local edits')
         page.wait_for_function("async()=>(await view('text').inspect()).dirty")
+        if reload_case:
+            assert app=='open-webui'
+            inspect()
+            begin('list',turn=TURN)
+            listing=reply()
+            commands={c['id']:dict(id=listing['id'],index=i,turn=TURN)
+                      for i,c in enumerate(listing['commands']) if c['appId']=='text'}
+            begin('execute',**commands['inspect-document'],args={})
+            click('Run')
+            token=reply()['editToken']
+            copy=commands['review-save-copy']
+            begin('execute',**copy,args={'editToken':token})
+            click('Run')
+            dialog=page.locator('dialog.webos-text-dialog[open]')
+            expect(dialog).to_contain_text('requested a copy')
+            evaluate("window.oldCopy=document.querySelector('dialog.webos-text-dialog[open] form')")
+            with page.expect_event('framenavigated',predicate=lambda f:f==frame):
+                frame.evaluate('location.reload()')
+            frame.wait_for_load_state('load')
+            expect(page.locator('dialog[open]')).to_have_count(0)
+            assert evaluate('!oldCopy.isConnected')
+            evaluate('oldCopy.requestSubmit()')
+            if reload_case=='late':
+                frame.evaluate("parent.postMessage('webos:thread-changed',originForDesktop)")
+            begin('execute',**copy,args={'editToken':token})
+            denied=reply()
+            assert denied is None or denied.get('error'),denied
+            assert 'review-open' not in offers()
+            assert evaluate("!state.writes&&checkPrivacy()")
+            expect(editor).to_have_text('Unsaved local edits')
+            assert evaluate("async()=>(await view('text').inspect()).dirty")
+            review(inspect())
+            click('Cancel')
+            assert reply()=={'status':'cancelled'}
+            assert not errors,errors
+            print('PASS',app,reload_case,'reload dismissed copy, cleared old list and kept unsaved Text')
+            return
         count=evaluate('state.reads.length')
         if not phone:
             composer=frame.locator('textarea')
@@ -470,4 +512,6 @@ if __name__=='__main__':
         exercise(browser,'open-webui',takeover=True)
         exercise(browser,'ai-chat',takeover=True)
         exercise(browser,'ai-chat',phone=True,takeover=True)
+        for mode in ('silent','late','normal'):
+            exercise(browser,'open-webui',reload_case=mode)
         browser.close()
