@@ -498,7 +498,7 @@ if (flags['--assistant'] !== undefined) {
   if (flags['--assistant'] !== 'signed-in' || flags['--ai-chat'] !== 'enabled' || flags['--open-webui'] !== 'enabled') {
     throw Error('Assistant requires --assistant signed-in --ai-chat enabled --open-webui enabled');
   }
-  const source = 'platform/desktop/active-system/assistant.mjs';
+  const source = 'platform/desktop/assistant.mjs';
   const bytes = await readFile(path.join(root, source));
   sourceInputs.set(source, hash(bytes));
   await registerFiles('assistant', [{name: 'index.mjs', bytes}]);
