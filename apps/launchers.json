@@ -1292,6 +1292,15 @@
       "source": "apps/ai-chat"
     },
     {
+      "id": "assistant",
+      "path": [
+        "Office",
+        "Assistant"
+      ],
+      "guest": false,
+      "source": "platform/desktop"
+    },
+    {
       "id": "deckcraft",
       "path": [
         "Office",
