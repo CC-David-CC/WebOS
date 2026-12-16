@@ -221,6 +221,8 @@ export function mountAccountApp(mount, host, kind, officeRecovery = null, appAge
     view = mount({instanceId, sessionId, resource, files: context.files, authority, authorize,
       ...(kind === 'files' ? {
         openChoices, resolveOpenChoices,
+        audioReview: !guest && typeof host.audioReview === 'function' ? signal =>
+          valid() && context.valid() && !signal?.aborted ? host.audioReview(signal) : undefined : undefined,
         createFFmpeg: typeof host.tools?.createFFmpeg === 'function' ? async () => {
           if (!valid() || !context.valid()) throw new DOMException('File view closed.', 'AbortError');
           const instance = await host.tools.createFFmpeg();

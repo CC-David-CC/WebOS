@@ -35,7 +35,7 @@ HANDOFF = ('direct','delayed','wrong-id','wrong-thread','wrong-revision','denied
 
 
 def exercise(browser, app, phone=False, draft=False, final_race=False, takeover=False, interrupt=None, conflict=None,
-             handoff=None, reload_case=None, document_check=None):
+             handoff=None, reload_case=None, document_check=None, audio_check=None):
     page = browser.new_page(service_workers='block', viewport={'width':390 if phone else 1450,'height':900},
                             has_touch=True)
     page.set_default_timeout(4500)
@@ -63,7 +63,8 @@ def exercise(browser, app, phone=False, draft=False, final_race=False, takeover=
         if url == DESKTOP+'/':
             return route.fulfill(content_type='text/html',body='<body style="margin:0"></body>')
         if url == CHAT+'/webos/start':
-            return route.fulfill(content_type='text/html',body=f"<script>history.replaceState(null,'','/c/{THREAD}')</script>"+FRAME+'<textarea></textarea>')
+            bridge=FRAME.replace("action,request},originForDesktop", "action,request,conversionRenderer:request.turn},originForDesktop") if audio_check else FRAME
+            return route.fulfill(content_type='text/html',body=f"<script>history.replaceState(null,'','/c/{THREAD}')</script>"+bridge+'<textarea></textarea>')
         if reload_case and url == CHAT+'/c/'+THREAD:
             announce = ("<script>parent.postMessage('webos:thread-changed',originForDesktop)</script>"
                         if reload_case=='normal' else '')
@@ -151,6 +152,11 @@ def exercise(browser, app, phone=False, draft=False, final_race=False, takeover=
         def click(label):
             page.get_by_role('button',name=label,exact=True).last.click()
 
+        if audio_check:
+            evaluate('state.audio=true')
+            audio_check(page,frame,begin,reply,click,ai)
+            assert not errors and not evaluate('state.errors'),errors
+            return
         if document_check:
             document_check(page,frame,begin,reply,click)
             assert not errors and not evaluate('state.errors'),errors
