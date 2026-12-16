@@ -11,6 +11,7 @@ class DocumentAccess:
         self.principal_for = principal_for
         self.store = None
         self.service = service
+        self.retrieval = self.assistant = None
 
     @staticmethod
     def can_retry(error):
@@ -41,12 +42,21 @@ class DocumentAccess:
         thread = 'draft/'+str(uuid.UUID(raw[6:])) if raw.startswith('draft/') else str(uuid.UUID(raw))
         owner = principal.sub
         action = request['operation']
+        if action == 'open-chat-source' and self.retrieval:
+            from .retrieval import chat_sources
+            label = request.get('label')
+            if not isinstance(label, str) or len(label) != 24 or not label.isascii():
+                raise ValueError('Invalid citation.')
+            rows = self.context({'subject':owner,'scope':owner+'/'+thread,'sid':principal.sid})
+            return self.retrieval.resolve(owner, 'ai-chat', thread, chat_sources(rows), label)
         with self.transaction(owner,thread) as db:
             if action == 'share-chat-file':
                 path = request.get('path')
                 if not isinstance(path,str):
                     raise ValueError('Choose a file.')
                 version = store.read(principal,path,maximum_bytes=MAX_FILE)
+                if 'expectedDigest' in request and request['expectedDigest'] != version['sha256']:
+                    raise ValueError('The selected file changed. Select it again.')
                 revision = version['acceptedRevision']
                 file_id = revision.split('.')[0]
                 extract(path,version['bytes'])
@@ -77,6 +87,8 @@ class DocumentAccess:
                 if version['acceptedRevision'].split('.')[0] != str(row[0]):
                     raise ValueError('This file is no longer in My Files.')
                 return dict(version,path=row[1])
+            if self.retrieval and action in ('share-chat-file','change-chat-access'):
+                self.retrieval.invalidate(db, owner, 'ai-chat', thread)
             return {'files':[{'fileId':str(r['file_id']),'path':r['path'],'mode':r['mode']}
                              for r in self.rows(db,owner,thread)]}
 
@@ -88,18 +100,18 @@ class DocumentAccess:
                 db.execute('SELECT pg_advisory_xact_lock(hashtextextended(%s,0))', (owner+'/'+draft,))
                 db.execute('UPDATE webos_chat_files.file_grant SET thread=%s WHERE owner=%s AND thread=%s',
                            (thread,owner,draft))
-            principal = self.principal_for(actor)
             rows = self.rows(db,owner,thread)
-            for row in rows:
-                if row['mode']=='off':
-                    continue
-                snapshot = self.store.read(principal,row['path'],maximum_bytes=MAX_FILE)
-                revision = snapshot['acceptedRevision']
-                if revision.split('.')[0] != str(row['file_id']):
-                    raise ValueError('A shared file was replaced. Remove it and choose the new file.')
-                row['excerpt'] = extract(row['path'],snapshot['bytes'])
-                row['digest'],row['revision'] = snapshot['sha256'],revision
-            return rows
+        principal = self.principal_for(actor)
+        for row in rows:
+            if row['mode']=='off':
+                continue
+            snapshot = self.store.read(principal,row['path'],maximum_bytes=MAX_FILE)
+            revision = snapshot['acceptedRevision']
+            if revision.split('.')[0] != str(row['file_id']):
+                raise ValueError('A shared file was replaced. Remove it and choose the new file.')
+            row['excerpt'] = extract(row['path'],snapshot['bytes'])
+            row['digest'],row['revision'] = snapshot['sha256'],revision
+        return rows
 
     def commit(self, actor, work, store, principal):
         owner, thread = actor['subject'], actor['scope'].rsplit('/',1)[1]

@@ -340,11 +340,16 @@ def compute_gateway_type(directory, monitor, chat=None, mail=None, management=No
                     raise web.HTTPForbidden(text=str(exc)) from None
             if resource == 'moodle' and moodle is not None:
                 return moodle.launch(principal, request)
+            if (resource in ('ai-chat', 'open-webui') and ai_chat is not None
+                    and str(request.get('operation')).startswith('assistant-')):
+                if not ai_chat.assistant:
+                    raise Denied('Shared assistant settings are unavailable.')
+                return ai_chat.assistant.dispatch(principal, request)
             if resource == 'open-webui' and ai_chat is not None and hasattr(ai_chat, 'open_webui'):
                 return ai_chat.open_webui.issue(principal, request)
             if resource == 'ai-chat' and ai_chat is not None:
                 if (ai_chat.wordcraft and ai_chat.wordcraft.access and request.get('operation') in
-                        ('list-chat-files','share-chat-file','change-chat-access','open-chat-report')):
+                        ('list-chat-files','share-chat-file','change-chat-access','open-chat-report','open-chat-source')):
                     return ai_chat.wordcraft.access.dispatch(principal, request, self.store)
                 if request.get('operation') == 'select-wordcraft-file' and ai_chat.wordcraft:
                     return ai_chat.wordcraft.select(principal, request, self.store)
@@ -920,6 +925,8 @@ async def create_application(public_root, private_root, origin, *, account_trans
                 ai_chat.open_webui = OpenWebUI(accounts, os.environ['WEBOS_OPEN_WEBUI_ORIGIN'],
                     Path(os.environ['CREDENTIALS_DIRECTORY'])/'open-webui-key', inference.store)
                 app.router.add_post('/internal-open-webui/session', ai_chat.open_webui.exchange)
+                if ai_chat.open_webui.retrieval:
+                    app.router.add_post('/internal-open-webui/context', ai_chat.open_webui.context)
         if inference:
             inference.register(app)
         install_weather(app)

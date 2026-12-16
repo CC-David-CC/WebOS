@@ -1,0 +1,105 @@
+"""Integration checks require an isolated application database and private worker."""
+from types import SimpleNamespace
+import os
+import time
+import unittest
+import uuid
+
+from webos_compute.assistant import Assistant
+from webos_compute.retrieval import Retrieval, Source, Changed, cited_answer
+
+SERVICE = os.getenv('TEST_CHAT_FILES_SERVICE')
+
+
+@unittest.skipUnless(SERVICE, 'requires disposable assistant schema')
+class AccountTests(unittest.TestCase):
+    def test_shared_preferences(self):
+        assistant = Assistant(SERVICE)
+        a, b = [SimpleNamespace(kind='registered', sub=str(uuid.uuid4())) for _ in range(2)]
+        def save(operation, **kwargs):
+            revision = assistant.read(a.sub)['revision']
+            return assistant.dispatch(a, dict(operation='assistant-'+operation, revision=revision, **kwargs))
+        save('profile', name='Finch', instructions='Use metric units')
+        with self.assertRaises(ValueError):
+            save('remember', text='Scale 1:100')
+        save('remember', text='Scale 1:100', confirmed=True)
+        save('skill', name='/brief', text='Three bullet points')
+        with self.assertRaises(ValueError):
+            save('skill', name='/BRIEF', text='overwrite')
+        with self.assertRaises(ValueError):
+            assistant.dispatch(a, dict(operation='assistant-profile', revision=0, name='', instructions=''))
+        context = assistant.context(a.sub, '/brief road plan')
+        for phrase in ('Finch', 'metric', '1:100', 'Three bullet points'):
+            self.assertIn(phrase, context)
+        self.assertEqual(assistant.context(b.sub, '/brief'), '')
+        self.assertNotIn('Three bullet points', assistant.context(a.sub, 'Explain /brief'))
+        save('forget', index=0)
+        self.assertNotIn('1:100', assistant.context(a.sub, '/brief'))
+        thread = str(uuid.uuid4())
+        assistant.options(a.sub, 'ai-chat', 'default', dict(preferences=False, search=True))
+        self.assertFalse(assistant.options(a.sub, 'ai-chat', thread)['preferences'])
+        assistant.options(a.sub, 'ai-chat', thread, dict(preferences=True, search=False))
+        self.assertTrue(assistant.options(a.sub, 'ai-chat', thread)['preferences'])
+        self.assertTrue(assistant.options(a.sub, 'open-webui', thread)['search'])
+        self.assertFalse(assistant.options(a.sub, 'ai-chat', thread)['search'])
+        self.assertTrue(assistant.options(b.sub, 'ai-chat', thread)['search'])
+
+
+@unittest.skipUnless(SERVICE and os.getenv('TEST_OPENVIKING') == '1', 'requires real local OpenViking')
+class RetrievalTests(unittest.TestCase):
+    def test_isolation_and_revocation(self):
+        worker = Retrieval(SERVICE)
+        a,b,thread = (str(uuid.uuid4()) for _ in range(3))
+        question = 'What is the project access code?'
+        cases = [(a,'ai-chat','PEBBLE-742'), (a,'open-webui','MAPLE-624'), (b,'ai-chat','INDIGO-913')]
+        trace = []
+        call = worker.call
+        def traced(uid, route, body=None):
+            trace.append(route)
+            return call(uid, route, body)
+        worker.call = traced
+        for subject, app, code in cases:
+            scope = subject, app, thread
+            text = 'Books are kept on oak shelves.\n\nThe kitchen is yellow.\n\nBirds migrate in winter.\n\n' \
+                   'Annual rainfall increased.\n\nThe project access code is '+code+'.\n\nTake the evening train.'
+            sources = [Source(str(uuid.uuid4()), str(uuid.uuid4()), '1', 'brief.md', text)]
+            for phase in ('cold', 'warm'):
+                trace.clear()
+                start = time.monotonic()
+                hits = worker.rank(*scope, sources, question, lambda: sources)
+                print(app, phase, round(time.monotonic()-start,3), trace)
+                self.assertEqual(trace.count('content/batch-write'), int(phase=='cold'))
+                self.assertEqual(trace.count('search/find'), 1)
+                self.assertIn(code, hits[0]['text'])
+                self.assertLessEqual(len(hits), 3)
+                self.assertEqual(hits[0]['line'], 9)
+                label = hits[0]['label']
+                self.assertIn(code, worker.resolve(*scope, sources, label)['text'])
+                self.assertIn('unverified', cited_answer('[[bogus]]', hits))
+                for _, _, other in cases:
+                    if other != code:
+                        self.assertNotIn(other, str(hits))
+            replaced = [Source(str(uuid.uuid4()), sources[0].grant, '2', 'brief.md', 'Save a file.')]
+            with self.assertRaises(Changed):
+                worker.resolve(*scope, replaced, label)
+            if code == 'PEBBLE-742':
+                uid, _, versions = worker.snapshot(*scope, sources)
+                for version in versions:
+                    from urllib.parse import urlencode
+                    call(uid, 'fs?' + urlencode(dict(uri=f'viking://user/{uid}/resources/{version}', recursive='true')))
+                from webos_compute.retrieval import Unavailable
+                with self.assertRaises(Unavailable):
+                    worker.rank(*scope, sources, question, lambda: sources)
+                worker.cleanup()
+                trace.clear()
+                rebuilt = worker.rank(*scope, sources, question, lambda: sources)
+                self.assertEqual(rebuilt, hits)
+                self.assertEqual(trace.count('content/batch-write'), 1)
+            with self.assertRaises(Changed):
+                worker.rank(*scope, sources, question, lambda: [])
+            with self.assertRaises(Changed):
+                worker.resolve(*scope, [], label)
+            trace.clear()
+            self.assertEqual(worker.rank(*scope, [], question, lambda: []), [])
+            self.assertFalse(trace)
+        worker.cleanup()

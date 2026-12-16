@@ -10,6 +10,12 @@ from webos_compute import ai_chat
 
 
 class SaveChoiceTest(unittest.TestCase):
+    def setUp(self):
+        self.enterContext(patch('webos_compute.chat_router.catalog', return_value={
+            'base': 'http://127.0.0.1:28149/v1', 'models': [ai_chat.MODEL],
+            'auto': {'test-gpu': 28149}}))
+        self.enterContext(patch('webos_compute.chat_router.healthy', return_value='test-gpu'))
+
     def complete(self, instruction, reply, edits=None):
         turns = Mock(access=None)
         user = [{'role':'user', 'content':instruction}]

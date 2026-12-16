@@ -15,7 +15,9 @@ from aiohttp import ClientSession, ClientTimeout, ClientError, DummyCookieJar, w
 from webos_accounts.directory import registered_directory
 from webos_storage.policy import Denied
 from webos_storage.transfers import AllowanceExceeded
-from webos_compute.ai_chat import MODEL, normalize
+from webos_compute.ai_chat import normalize
+from webos_compute import chat_control as control
+from webos_compute.chat_router import MODEL, LEGACY, selection
 from webos_compute.jobs import ComputeUnavailable, QueueUnavailable
 
 PREFIX = '/ai-chat'
@@ -45,6 +47,14 @@ class AIChat:
         self.key = Path(key_file).read_bytes()
         if len(self.key) < 32:
             raise ValueError('AI Chat gateway key is too short')
+        self.assistant = None
+        self.retrieval = None
+        if os.environ.get('WEBOS_OV_TENANT'):
+            from webos_compute.assistant import Assistant
+            from webos_compute.retrieval import Retrieval
+            service = os.environ['WEBOS_CHAT_FILES_PGSERVICE']
+            self.assistant = Assistant(service)
+            self.retrieval = Retrieval(service)
         self.wordcraft = None
         executable = os.environ.get('WEBOS_WORDCRAFT_MCP')
         if executable:
@@ -54,6 +64,8 @@ class AIChat:
             if service:
                 from webos_compute.document_access import DocumentAccess
                 self.wordcraft.access = DocumentAccess(service, self.file_principal)
+                self.wordcraft.access.retrieval = self.retrieval
+                self.wordcraft.access.assistant = self.assistant
         self.tickets = {}
         self.sessions = {}
         self.turns = {}
@@ -82,7 +94,11 @@ class AIChat:
         with self.lock:
             for grant in self.sessions.values():
                 if (grant.subject,grant.sid) == (actor['subject'],actor['sid']) and grant.expires > time.monotonic():
-                    return grant.principal
+                    break
+            else:
+                raise ValueError('Reopen AI Chat to use your files.')
+        if self.active(grant):
+            return grant.principal
         raise ValueError('Reopen AI Chat to use your files.')
 
     def active(self, grant):
@@ -90,6 +106,8 @@ class AIChat:
             return directory.active_session(grant.subject, grant.sid)
 
     async def launch(self, request):
+        if request.headers.get('X-Chat-Pricing')!='metered-v1':
+            raise web.HTTPConflict(text='Reload the desktop to see updated token prices.')
         if request.headers.get('Origin') != self.origin or request.content_length != 43:
             raise web.HTTPForbidden()
         token = await request.text()
@@ -136,6 +154,34 @@ class AIChat:
             data.extend(chunk)
             if len(data) > MAX_BODY:
                 raise web.HTTPRequestEntityTooLarge(max_size=MAX_BODY, actual_size=len(data))
+        owner=grant.subject
+        if path=='/webos-rates' and request.method=='GET':
+            rates=await asyncio.to_thread(control.call,'rates',owner,str(uuid.UUID(int=0)))
+            return web.json_response(rates,headers={'Cache-Control':'no-store'})
+        if path=='/webos-receipts' and request.method=='GET':
+            try:
+                identifier=str(uuid.UUID(request.query.get('id','')))
+            except ValueError:
+                raise web.HTTPBadRequest() from None
+            items=await asyncio.to_thread(control.call,'receipts',owner,identifier)
+            return web.json_response(items,headers={'Cache-Control':'no-store'})
+        if path=='/webos-cpu/state' and request.method=='GET':
+            return web.json_response(await asyncio.to_thread(control.info,owner,request.query.get('id','')),
+                                     headers={'Cache-Control':'no-store'})
+        if path=='/webos-cpu/cancel' and request.method=='POST':
+            return web.json_response(await asyncio.to_thread(control.cancel,owner,json.loads(data)['id']))
+        fork=None
+        if path=='/api/convos/fork' and request.method=='POST':
+            params=json.loads(data)
+            if 'webosCpu' in params:
+                cpu=selection(params.pop('webosCpu'))
+                source=params['conversationId']
+                state=await asyncio.to_thread(control.info,owner,source)
+                if not cpu.endswith('-cpu') or cpu!=state.get('cpu') or state.get('branch'):
+                    raise web.HTTPConflict(text='A matching GPU checkpoint is required.')
+                params.update(option='directPath',excludeFiles=True,splitAtTarget=False)
+                fork=(source,cpu,params['messageId'])
+                data=bytearray(json.dumps(params).encode())
         headers = {k: request.headers[k] for k in ('Content-Type', 'Authorization', 'Accept', 'User-Agent',
                                                    'Last-Event-ID', 'X-LibreChat-Generation-Protocol')
                    if k in request.headers}
@@ -147,10 +193,23 @@ class AIChat:
         if request.method == 'POST' and re.fullmatch(r'/api/agents/chat(?:/Qwen)?/?', path, re.I):
             try:
                 start = json.loads(data)
+                # Old conversations have no spec or still name a retired deployment.
+                try:
+                    selected = selection(start.get('model') or MODEL)
+                except ValueError:
+                    if not re.fullmatch(r'qwen4-[a-z0-9-]+-gpu', str(start.get('model'))):
+                        raise
+                    selected = MODEL
+                record=control.thread(owner,start.get('conversationId'))
+                if record.get('original') and selected!=record['model']:
+                    raise web.HTTPConflict(text='Use Return to GPU to exit this read-only branch.')
+                if selected.endswith('-cpu') and record and record['model']!=selected:
+                    raise web.HTTPConflict(text='Open a CPU branch from the last GPU reply.')
+                start.update(model=selected, spec=selected)
                 draft = start.pop('webosFileDraft',None)
                 if draft is not None:
                     draft = str(uuid.UUID(draft)) if start.get('conversationId') in (None,'new') else None
-                    data = bytearray(json.dumps(start).encode())
+                data = bytearray(json.dumps(start).encode())
                 client_id = start.get('clientRequestId')
                 if not isinstance(client_id, str) or not client_id or len(client_id) > 128:
                     client_id = str(uuid.uuid4())
@@ -165,12 +224,22 @@ class AIChat:
                 self.turns = {k: v for k, v in self.turns.items() if v[2] > now}
                 if len(self.turns) >= 8192:
                     raise web.HTTPServiceUnavailable()
-                self.turns[turn] = (grant, job, now + 600, draft)
+                self.turns[turn] = (grant, job, now + 5600, draft)
             headers['X-WebOS-Turn'] = turn
         from yarl import URL
         try:
             async with self.http.request(request.method, URL(UPSTREAM + suffix, encoded=True), headers=headers,
                                          data=bytes(data) if data else None, allow_redirects=False) as upstream:
+                if upstream.status==200 and fork:
+                    result=await upstream.json()
+                    await asyncio.to_thread(control.fork,owner,*fork,result)
+                    return web.json_response(result,headers={'Cache-Control':'no-store'})
+                if upstream.status==200 and request.method=='GET' and re.fullmatch('/api/convos/[0-9a-f-]{36}',path):
+                    row=control.thread(owner,path.rsplit('/',1)[1])
+                    if row.get('original'):
+                        result=await upstream.json()
+                        result.update(model=row['model'],spec=row['model'])
+                        return web.json_response(result,headers={'Cache-Control':'no-store'})
                 out = web.StreamResponse(status=upstream.status, headers={'Cache-Control': 'private, no-store',
                                                                           'X-Content-Type-Options': 'nosniff'})
                 for name in ('Content-Type', 'Content-Encoding', 'Content-Security-Policy',
@@ -189,6 +258,7 @@ class AIChat:
             raise web.HTTPBadGateway(text='AI Chat is unavailable.') from None
 
     async def complete(self, request):
+        from webos_compute.ai_chat import render
         # The external reverse proxy only publishes /ai-chat/*. This provider endpoint
         # also requires an opaque grant issued for an authenticated foreground chat turn.
         auth = request.headers.get('Authorization', '')
@@ -206,41 +276,48 @@ class AIChat:
             raise web.HTTPBadRequest(text='Invalid model request size.')
         try:
             body = await request.json()
-            compact = body.get('model') == MODEL + '-compact'
+            compact = body.get('model') in [name + '-compact' for name in LEGACY | {MODEL}]
             if compact:
                 # LibreChat selects this private alias only for its summarization call.
                 digest = hmac.digest(self.key, ('compact\n'+job).encode(), 'sha256')
                 job = str(uuid.UUID(bytes=digest[:16], version=4))
                 body['model'] = MODEL
             payload = normalize(body)
-            if self.wordcraft and conversation and not compact:
+            cpu=payload['model'].endswith('-cpu')
+            if conversation and not compact:
+                conversation=str(uuid.UUID(conversation))
+                control.prepare(grant.subject,conversation,job,payload)
+            else:
+                if cpu: raise ValueError('CPU needs a conversation')
+                payload['_chat']=dict(owner=grant.subject,job=job,id=str(uuid.UUID(conversation)) if conversation else job)
+            if self.wordcraft and conversation and not compact and not cpu:
                 thread = str(uuid.UUID(conversation))
                 payload['_wordcraft'] = {'subject': grant.subject, 'sid': grant.sid,
                                           'turn': job, 'draft':draft, 'scope': grant.subject + '/' + thread}
         except (ValueError, TypeError):
             raise web.HTTPBadRequest(text='AI Chat supports text conversations with Qwen.') from None
+        # The public inference meter owns the only charge, including summaries.
         try:
-            status = await asyncio.to_thread(self.jobs.submit, grant.subject, payload, request_id=job, kind='ai-chat')
-            deadline = time.monotonic() + 370
-            while status['state'] not in ('done', 'failed', 'uncertain'):
-                if time.monotonic() >= deadline:
-                    raise web.HTTPGatewayTimeout(text='AI Chat is still waiting for the compute receipt.')
-                await asyncio.sleep(.25)
-                status = await asyncio.to_thread(self.jobs.status, grant.subject, job)
-            if status['state'] == 'done' and 'text' not in status:
-                status = await asyncio.to_thread(self.jobs.status, grant.subject, job)
-        except AllowanceExceeded:
-            raise web.HTTPTooManyRequests(text='Please finish the current request and retry.') from None
-        except Denied:
-            raise web.HTTPConflict(text='This turn already has a different compute request.') from None
-        except (ComputeUnavailable, QueueUnavailable):
-            raise web.HTTPServiceUnavailable(text='The compute queue is unavailable.') from None
-        if status.get('payment') == 'declined':
-            return web.json_response({'error': {'message': 'You need 1 CC for a reply.',
-                                                'type': 'insufficient_credits'}}, status=402)
-        if status.get('payment') != 'charged' or not status.get('text'):
-            raise web.HTTPServiceUnavailable(text='No settled reply is available for this turn.')
-        base = {'id': 'chatcmpl-' + job, 'created': int(time.time()), 'model': MODEL}
+            status=await asyncio.to_thread(render, payload, wordcraft=self.wordcraft)
+        except control.Unavailable as exc:
+            code=exc.args[1] if len(exc.args)>1 else 400
+            if code==402:
+                message='Insufficient CC for the requested token limit. Reduce the output limit or add credit.'
+            elif b'Cancelled' in exc.args:
+                message='Cancelled. Check receipts for measured usage.'
+            elif code==429:
+                message='The account or worker is busy. Try again in a moment.'
+            else:
+                message='Qwen could not complete the request. Check receipts before retrying.'
+            return web.json_response({'error':{'message':message,'type':'invalid_request_error'}},status=402 if code==402 else 400)
+        except (ValueError, OSError, KeyError):
+            raise web.HTTPBadRequest(text='Check receipts before retrying. The reply or document could not be confirmed.') from None
+        finally:
+            if cpu and conversation:
+                control.set_state(grant.subject,conversation,job,'finished')
+        if conversation and not compact:
+            control.settle(grant.subject,conversation,job,status)
+        base = {'id': 'chatcmpl-' + job, 'created': int(time.time()), 'model': payload['model']}
         choice = {'index': 0, 'finish_reason': status.get('finish', 'stop')}
         if not body.get('stream'):
             return web.json_response({**base, 'object': 'chat.completion', 'usage': status.get('usage', {}),
@@ -276,12 +353,14 @@ class AIChat:
         app.router.add_post('/internal-ai-chat/v1/chat/completions', self.complete)
         async def transport(_app):
             self.http = ClientSession(cookie_jar=DummyCookieJar(), auto_decompress=False,
-                                      timeout=ClientTimeout(total=600, connect=5))
+                                      timeout=ClientTimeout(total=5600, connect=5))
             try:
                 yield
             finally:
                 await self.http.close()
         app.cleanup_ctx.append(transport)
+        if self.retrieval:
+            app.cleanup_ctx.append(self.retrieval.lifecycle)
         app.router.add_post(PREFIX + '/webos-session', self.launch)
         if self.wordcraft:
             app.router.add_get(PREFIX + '/webos-document-ticket', self.document_ticket)
