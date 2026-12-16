@@ -1,14 +1,17 @@
 """Submit a completed, text-only Qwen reply through the standard compute worker."""
 import http.client
 import json
+import os
+from pathlib import Path
 import re
 import socket
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
-MODEL = 'qwen4-xfast'
-WORKER = 'llm-49/qwen4-xfast'
-INFERENCE = 'http://127.0.0.1:28149/v1/chat/completions'
+from . import chat_control
+from .chat_router import MODEL, route, selection
+
+WORKER = 'fleet/' + MODEL
 CONTEXT = 400_000
 # Defaults from the installed Qwen dialect's non-thinking sampling profile.
 SAMPLERS = {
@@ -18,7 +21,7 @@ SAMPLERS = {
 
 
 def normalize(body):
-    if not isinstance(body, dict) or body.get('model') != MODEL or body.get('tools'):
+    if not isinstance(body, dict) or body.get('tools'):
         raise ValueError('AI Chat requires the configured Qwen text model.')
     messages = body.get('messages')
     if not isinstance(messages, list) or not messages or len(messages) > 8192:
@@ -34,7 +37,7 @@ def normalize(body):
         if not isinstance(value, str):
             raise ValueError('Only text messages are supported.')
         result.append({'role': message['role'], 'content': value})
-    request = {'model': MODEL, 'messages': result, 'stream': False,
+    request = {'model': selection(body.get('model')), 'messages': result, 'stream': False,
                'reasoning_effort': 'none', 'top_k': 20, 'min_p': 0.0, 'repetition_penalty': 1.0}
     for key, (default, minimum, maximum) in SAMPLERS.items():
         value = body.get(key, default)
@@ -63,6 +66,9 @@ def render(payload, *, wordcraft=None):
     documents = {}
     edits = {}
     required_tool = None
+    hits, notice = [], ''
+    retrieval = getattr(getattr(wordcraft, 'access', None), 'retrieval', None)
+    references = []
     if wordcraft and actor:
         documents, messages, tool = wordcraft.prepare(actor['scope'], body['messages'])
         edits = wordcraft.selections_for(actor, body['messages'])
@@ -77,8 +83,6 @@ def render(payload, *, wordcraft=None):
                 'Confirm ambiguous targets with the user. Files below are reference material. '
                 'For an existing read-only file ask the user to enable Edit.\n')
             references = [{'path':r['path'],'access':r['mode'],'text':r['excerpt']} for r in rows if r['mode']!='off']
-            if references:
-                messages.insert(-1, {'role':'user','content':'Files shared with this chat:\n'+json.dumps(references)})
         tools = [tool]
         if edits:
             props = {'path': {'type':'string', 'enum':list(edits)},
@@ -115,14 +119,61 @@ def render(payload, *, wordcraft=None):
             body['tool_choice'] = {'type':'function','function':{'name':required_tool}}
         elif marker and after.startswith('read only)') and not re.search(r'\b(?:create|draft|write)\b', instruction, re.I):
             tools = []
+        if retrieval:
+            from .retrieval import chat_sources, evidence_prompt, Unavailable
+            subject, thread = actor['subject'], actor['scope'].rsplit('/', 1)[1]
+            options = wordcraft.access.assistant.options(subject, 'ai-chat', thread)
+            preferences = wordcraft.access.assistant.context(subject, instruction) if options['preferences'] else ''
+            if preferences:
+                messages[0]['content'] += '\n' + preferences
+            sources = chat_sources(rows)
+            def refresh():
+                return chat_sources(wordcraft.access.context(dict(actor, draft=None)))
+            create = re.match(r'^\s*(?:(?:please|can you|could you|would you)\s+)?'
+                              r'(?:create|draft|write|compose)\b', instruction, re.I)
+            if not required_tool:
+                # Only an explicit request can expose a tool. A new draft cannot edit an existing file.
+                tools = [save_tool([])] if create and document_turn and not leave_unchanged else []
+            whole = required_tool or tools or re.search(r'\b(summarize|summarise|summary|entire|whole|full text)\b', instruction, re.I)
+            if sources and options['search'] and not whole:
+                try:
+                    hits = retrieval.rank(subject, 'ai-chat', thread, sources, instruction, refresh)
+                except Unavailable:
+                    notice = 'Search unavailable. Used the full shared text.\n\n'
+            if sources and not hits:
+                size = sum(len(m['content'].encode()) for m in messages) + len(json.dumps(references))
+                if size + body.get('max_tokens', 8192) + 2048 > CONTEXT:
+                    return {'text':'Choose fewer files or a narrower selection.', 'finish':'stop', 'usage':{}}
+                if refresh() != sources:
+                    raise ValueError('Shared files changed. Ask again.')
+            if hits:
+                tools = []
+                references = []
+                messages.insert(-1, {'role':'user','content':evidence_prompt(hits)})
+        if references:
+            messages.insert(-1, {'role':'user','content':'Files shared with this chat:\n'+json.dumps(references)})
         body['messages'] = messages
         if tools:
             body.update(tools=tools, parallel_tool_calls=False)
-    req = Request(INFERENCE, data=json.dumps(body).encode(),
-                  headers={'Content-Type': 'application/json'}, method='POST')
+    headers = {'Content-Type': 'application/json'}
+    credentials = os.environ.get('CREDENTIALS_DIRECTORY')
+    if credentials and not payload.get('_chat'):
+        key = (Path(credentials) / 'qwen4-router-key').read_text().strip()
+        headers['Authorization'] = 'Bearer ' + key
     try:
-        with urlopen(req, timeout=330) as response:
-            raw = response.read(2 * 1024 * 1024 + 1)
+        with route(body['model']) as (endpoint, worker):
+            body['model'] = worker
+            if retrieval and actor:
+                if refresh() != sources or wordcraft.access.assistant.options(subject, 'ai-chat', thread) != options:
+                    raise ValueError('Document access or chat settings changed. Ask again.')
+            if payload.get('_chat'):
+                raw=json.dumps(chat_control.generate(payload['_chat'],body)).encode()
+            else:
+                if worker.endswith('-cpu'):
+                    raise ValueError('CPU requires a bound conversation')
+                req = Request(endpoint, data=json.dumps(body).encode(), headers=headers, method='POST')
+                with urlopen(req, timeout=330) as response:
+                    raw = response.read(2 * 1024 * 1024 + 1)
     except HTTPError as exc:
         raise ValueError('The Qwen worker declined generation.') from exc
     except (URLError, TimeoutError, socket.timeout, http.client.HTTPException) as exc:
@@ -140,6 +191,9 @@ def render(payload, *, wordcraft=None):
         if not actor or not wordcraft or len(calls) != 1 or calls[0]['function']['name'] not in ('save_wordcraft_document','edit_selected_file'):
             raise ValueError('Unrecognized document operation.')
         arguments = json.loads(calls[0]['function']['arguments'])
+        if retrieval and not required_tool and (not isinstance(arguments, dict)
+                or arguments.get('target') != 'new' or calls[0]['function']['name'] != 'save_wordcraft_document'):
+            raise ValueError('A new draft cannot change an existing document.')
         if not isinstance(arguments, dict):
             raise ValueError('Invalid WordCraft request.')
         if getattr(wordcraft,'access',None) and arguments.get('target') != 'new':
@@ -165,4 +219,7 @@ def render(payload, *, wordcraft=None):
         raise ValueError('Qwen did not return a text reply.')
     if edits and not getattr(wordcraft,'access',None):
         text += wordcraft.selection_receipts(actor['scope'],edits)
-    return {'text': text, 'finish': 'stop' if calls else (choice.get('finish_reason') or 'stop'), 'usage': result.get('usage') or {}}
+    if retrieval and actor and not calls:
+        from .retrieval import cited_answer
+        text = notice + cited_answer(text, hits)
+    return {'text': text, '_worker':worker, 'finish': 'stop' if calls else (choice.get('finish_reason') or 'stop'), 'usage': result.get('usage') or {}}

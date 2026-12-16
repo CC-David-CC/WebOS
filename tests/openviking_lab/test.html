@@ -1,0 +1,18 @@
+<!doctype html><meta charset="utf-8"><style>body{margin:0}.window-content{height:100vh}</style>
+<script>
+const make=(tag,cls,text)=>{const el=document.createElement(tag);if(cls)el.className=cls;if(text)el.textContent=text;return el;};
+const textButton=(text,click)=>{const b=make('button','',text);b.onclick=click;return b;};
+const desktopMenu=[{name:'Calculator'}],applicationIds={Calculator:'calculator'},enabledApp=()=>true,visibleMenuEntries=e=>e,menuDisabledTitle=()=>'',applicationName=(id,n)=>n;
+</script>
+<script src="/source/desktop"></script>
+<script type=module>
+import {mount} from '/source/APPID';
+const owner='SUBJECT',session={public:{name:'USERNAME'}};
+const ctx={valid:()=>true,files:{request:async(operation,data)=>{
+ const res=await fetch('/lab/USERNAME',{method:'POST',headers:{'Content-Type':'application/json','X-Lab':'LABKEY'},body:JSON.stringify({operation,...data})});
+ if(!res.ok)throw Error(operation+' failed');return res.json();
+}}};
+const app=mount({ui:{confirm:confirmDesktop},session:()=>session,chatAssistantBar,w:{ownerSub:owner},signal:new AbortController().signal,desktop:{launch:id=>true},
+storage:{signedInSubject:()=>owner,accountFileContext:async()=>ctx,pickAccountFile:async()=>'/Documents/brief.md'}});
+document.body.append(app.element);await app.ready;
+</script>

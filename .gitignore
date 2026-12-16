@@ -21,3 +21,8 @@ artifacts/*
 /apps/town-clerk/
 
 /assets/glbs/
+/apps/custody-management/
+/apps/police-dispatch/
+/apps/police-records/
+/apps/public-safety-portal/
+/apps/vehicle-registry/

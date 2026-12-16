@@ -62,3 +62,54 @@ class OpenWebUI(AIChat):
                 self.sessions = {k: v for k, v in self.sessions.items() if v.expires > time.monotonic()}
                 self.sessions[sid] = replace(grant, expires=time.monotonic() + 86400)
         return web.json_response(result, headers={'Cache-Control': 'no-store'})
+
+    async def context(self, request):
+        """Only the authenticated WebUI backend supplies its checked attachment snapshots."""
+        if not self.retrieval or not hmac.compare_digest(
+                request.headers.get('Authorization',''), 'Bearer ' + self.key.hex()):
+            raise web.HTTPForbidden()
+        if not request.content_length or request.content_length > 1024 * 1024:
+            raise web.HTTPBadRequest()
+        from webos_compute.retrieval import Source, Unavailable, evidence_prompt
+        data = await request.json()
+        with self.lock:
+            grant = self.sessions.get(data.get('session'))
+        if not grant or grant.expires <= time.monotonic() or not await asyncio.to_thread(self.active, grant):
+            raise web.HTTPUnauthorized()
+        try:
+            thread = str(uuid.UUID(data['thread']))
+            sources = [Source(**item) for item in data['files']]
+            for source in sources:
+                uuid.UUID(source.file_id)
+                if not source.grant or not source.revision or len(source.text) > 50000:
+                    raise ValueError
+            scope = grant.subject, 'open-webui', thread
+            options = await asyncio.to_thread(self.assistant.options, *scope)
+            if 'label' in data:
+                reply = self.retrieval.resolve(*scope, sources, data['label'])
+            else:
+                question = data['question']
+                preferences = await asyncio.to_thread(self.assistant.context, grant.subject, question
+                                                     ) if options['preferences'] else ''
+                reply = dict(preferences=preferences, evidence='', links=[], notice='')
+                if sources:
+                    import re
+                    hits = []
+                    if options['search'] and not re.search(r'\b(summary|summarize|summarise|entire|whole)\b', question, re.I):
+                        try:
+                            # WebUI reopens the chat and files after this call, before prompt composition.
+                            hits = await asyncio.to_thread(self.retrieval.rank, *scope, sources, question, lambda: sources)
+                        except Unavailable:
+                            reply['notice'] = 'Search unavailable. Used the full shared text.'
+                    if hits:
+                        reply['evidence'] = evidence_prompt(hits)
+                        reply['links'] = [dict(label=h['label'], line=h['line']) for h in hits]
+                    else:
+                        if sum(len(s.text.encode()) for s in sources) > 24000:
+                            raise web.HTTPRequestEntityTooLarge(max_size=24000, actual_size=sum(len(s.text.encode()) for s in sources))
+                        reply['evidence'] = evidence_prompt([dict(name=s.name, text=s.text) for s in sources])
+            if not await asyncio.to_thread(self.active, grant):
+                raise web.HTTPUnauthorized()
+            return web.json_response(reply, headers={'Cache-Control':'no-store'})
+        except (ValueError, KeyError, TypeError):
+            raise web.HTTPConflict(text='File access changed. Check your attachments.') from None

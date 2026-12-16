@@ -1,0 +1,72 @@
+# Shared assistant for the two WebOS chat clients
+
+This is an isolated development build. The OpenViking worker handles ranking only. The WebOS application database owns the profile, explicit facts, user-defined commands, context choices and cleanup queue. Both clients retain their own conversations. WebOS Chat is unchanged.
+
+## Controls
+
+Open **Assistant** on either launcher. Save a name and instructions, confirm selected text or a typed memory, edit or forget a fact, or define a short command like `/brief`. Type the command at the start of your message. Changes affect fresh turns. The two checkboxes on a new chat set defaults for that app. Saved threads can override them. Turning off preferences excludes the profile, skills and saved facts. Turning off search sends the authorized text directly when it fits. Switch Read off or remove the attachment to stop sharing it. Old replies can still contain quotes.
+
+In Files, choose one synchronized TXT, MD or DOCX and **Ask AI Chat**. The file is attached to a new draft in Read mode after a digest check. Ask a question, then click a source to see the verified excerpt. Enable Edit explicitly for revisions. Open WebUI uses its own uploaded files. Its native file tools also check membership when called.
+
+Use `/open Calculator`, `/calculate 6*7`, `/files` or `/weather London` in either composer. Confirm the action in the parent desktop. Results appear in the toolbar and stay out of model context. Place search sends the city to WebOS Weather, then asks before loading the forecast. Check the time and stale flag. Files lists up to 50 names in the visible folder. Opening a window grants no document access. Open WebUI retains its separate per-turn discovery of registered desktop commands. AI Chat retains the confirmed WordCraft save path. A skill cannot add permissions.
+
+## Local setup
+
+Use a private network namespace or single-user machine, a new database cluster and a private directory outside the checkout. Never reuse production secrets, volumes, worker sockets or service entries. Source pins are in the parent git tree. Initialize the four changed client components and platform/openviking at those pins. Build the fork on Linux with Python 3.12, Rust, OpenSSL development libraries, a C toolchain and uv. From the assembly root run
+
+```sh
+umask 077
+export LAB=/absolute/private/test-directory
+mkdir -m 700 -p "$LAB"
+uv venv --python 3.12 "$LAB/ov"
+OV_SKIP_CPP_BUILD=1 OV_SKIP_OV_BUILD=1 OV_SKIP_STUDIO_BUILD=1 CARGO_BUILD_JOBS=4 \
+  uv pip install --python "$LAB/ov/bin/python" './platform/openviking[pgvector]' fastembed==0.10.0
+```
+
+Use PostgreSQL with pgvector 0.8 or newer. On the same isolated server as the WebOS application database create a dedicated login without elevated privileges and a dedicated database. Supply the role credential via local authentication or a private service file. As cluster administrator, once on a fresh test server run
+
+```sql
+CREATE ROLE ov_worker LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE;
+CREATE DATABASE openviking;
+REVOKE ALL ON DATABASE openviking FROM PUBLIC;
+GRANT CONNECT, TEMP ON DATABASE openviking TO ov_worker;
+\connect openviking
+CREATE EXTENSION vector WITH SCHEMA public;
+REVOKE CREATE ON SCHEMA public FROM PUBLIC;
+GRANT USAGE, CREATE ON SCHEMA public TO ov_worker;
+```
+
+Restrict the worker login to that database in pg_hba.conf. Give it no WebOS application grants. Point WEBOS_CHAT_FILES_PGSERVICE at the WebOS database containing document grants and use that service's scoped role for chat_role. Apply these transactional migrations in order as the database owner.
+
+```sh
+for migration in deploy/ai-chat/document-access.sql deploy/openviking/00*.sql; do
+  psql -X -v ON_ERROR_STOP=1 -v chat_role="$CHAT_ROLE" -d "$APP_DATABASE" -f "$migration" || exit 1
+done
+```
+
+Use the redacted .env.example as a list of settings. Generate independent secrets with `openssl rand -hex 32`. Keep the tenant and signing secret stable across restarts. Prefetch BAAI/bge-small-en-v1.5 into a protected local FastEmbed cache, then restrict outbound access. The model is English-oriented, runs on CPU with two threads and produces 384 dimensions. The endpoint allows two concurrent batches of up to 64 inputs, 4096 characters per input and fewer than 512 tokenizer tokens. It returns separate prompt token counts. No paid completion is used to plan retrieval. The required VLM config points to a disabled model on the local embedding-only server.
+
+Start each long-running process separately with the appropriate private environment. Run configure.py once. It checks the live width and writes mode 0600. Keep the AGFS workspace and cache protected as private document data. Disable HTTP body logging and access logs. Neither internal context routes nor worker ports belong behind a public proxy.
+
+```sh
+. "$LAB/ov/bin/activate"
+uvicorn --app-dir deploy/openviking embed:app --host 127.0.0.1 --port 19134 --no-access-log
+python deploy/openviking/configure.py "$LAB/workspace"
+export OPENVIKING_CONFIG_FILE="$LAB/workspace/ov.conf"
+openviking-server --config "$OPENVIKING_CONFIG_FILE"
+python deploy/openviking/health.py
+```
+
+The health probe needs the local embedding credential and database DSN. Run it in an administrative test shell. Verify pgvector rows before and after a test with the collection tables listed by `psql -d openviking -c '\dt'`. WebOS only calls authenticated loopback endpoints under the deployment tenant, opaque user and ordinary user role. The customer-facing clients receive no retrieval key, DSN or namespace.
+
+## Integration and recovery
+
+The signed WebOS gateway serves assistant operations and the private session-bound Open WebUI context exchange. Enable WEBOS_ASSISTANT in the WebUI backend only after the WebOS service is configured. Preserve the native session exchange, upload extraction, BYPASS_EMBEDDING_AND_RETRIEVAL and billing configuration. The AI Chat gateway requires the existing WordCraft executable, chat grants, route catalog, private state directory and chat-dispatch credential. Its metered path uses the signed Unix channel to the inference service. Open WebUI uses its account-bound OpenAI endpoint and webui-receipts. Search never enters these charging paths. CPU continuation and compaction paths keep their native history protocol and skip AI Chat's WordCraft context hook.
+
+A query considers up to 12 currently shared documents, 100,000 characters total, at most 256 blocks per document and 400 question characters. Each nonblank extracted line is split into blocks up to 360 characters. The service writes batches of 32 with vectors_only and requires completed vectors. The flat pgvector lookup returns at most three exact level-2 block matches. WebOS reopens the sources and supplies the text itself. An empty selection cannot search. Unavailable search can use a complete direct read with a notice. Oversized direct reads require a narrower selection. Source labels are signed against the original grant and content version.
+
+A background task in the AI Chat gateway sweeps every 30 seconds. Finished versions expire after one day of inactivity. Revoked AI Chat grants schedule cleanup immediately. Open WebUI membership and session checks block access independently of cleanup. Derived data for removed uploads or expired sessions may remain until scope refresh or expiry. A failed write has a five-minute lease and an interrupted delete a two-minute lease. Network calls happen outside the version table transaction. When a restored worker has lost its vectors, an empty search retires the affected scope. After cleanup the next authorized question rebuilds it. For a deliberate lab rebuild, stop traffic, retire the disposable index rows by setting state to 'retired' and expires to now(), restart the gateway and let cleanup drain before asking again. Keep the old credentials until cleanup completes.
+
+Rollback by restoring the previous viewer, chat builds, backend and matching metered service overlays as a set. Remove WEBOS_ASSISTANT and the retrieval environment from chat services. Stop the private workers after draining pending cleanup. Retain all additive tables, original files, both conversation stores, credentials and wallet data. Existing source links need the integration to resolve. No destructive downgrade is required.
+
+See tests/openviking_lab/README.md for browser fixtures and measurements in the assembly.

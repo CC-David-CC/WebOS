@@ -685,3 +685,6 @@
 [submodule "open-webui"]
 	path = apps/open-webui
 	url = ../open-webui.git
+[submodule "platform/openviking"]
+	path = platform/openviking
+	url = ../OpenViking.git

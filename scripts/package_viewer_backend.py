@@ -226,11 +226,17 @@ def main():
             target = out / module / name
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(git(owner, 'show', pin + ':server/' + name))
+    for path in git('.', 'ls-tree', '-r', '--name-only', 'HEAD', '--',
+                    'deploy/openviking', 'deploy/ai-chat/document-access.sql').decode().splitlines():
+        target = out / path
+        target.parent.mkdir(exist_ok=True, parents=True)
+        target.write_bytes(git('.', 'show', 'HEAD:' + path))
     records = [{'path': p.relative_to(out).as_posix(), 'bytes': p.stat().st_size,
                 'sha256': hashlib.sha256(p.read_bytes()).hexdigest()} for p in sorted(out.rglob('*')) if p.is_file()]
     value = {'schema': 'webos-viewer-backend/1', 'parentCommit': git('.', 'rev-parse', 'HEAD').decode().strip(),
              'components': versions, 'accountsPolicy': 'Exact retained source matching the current installed Accounts backend; no delegation-policy upgrade',
              'concurrentTransfers': 8, 'sharedConcurrentTransfers': 16, 'files': records}
+    value['openVikingSource'] = git('.', 'rev-parse', 'HEAD:platform/openviking').decode().strip()
     value['accountManagementSource'] = management_pin
     if args.pinned_components:
         value['accountsPolicy'] = 'Accounts and its PostgreSQL migrations built from the parent source pin'
