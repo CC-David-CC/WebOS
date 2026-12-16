@@ -142,6 +142,12 @@ function savedGameApp(data) {
     }
     if (save.contentVersion === '1') {
       const {payload} = save;
+      if (save.appId === 'sling-targets' && save.kind === 'sling-targets-snapshot' &&
+          Number.isInteger(payload.level) && Number.isInteger(payload.remainingShots) &&
+          Array.isArray(payload.worldSnapshot) && payload.worldSnapshot.length > 0) return save.appId;
+      if (save.appId === 'stack-balance' && save.kind === 'logical-snapshot' &&
+          Number.isInteger(payload.challengeId) && Number.isInteger(payload.sequenceIndex) &&
+          Array.isArray(payload.blocks)) return save.appId;
       if (save.kind === 'checkpoint' && save.gameBuild === 'unbound') {
         if (save.appId === 'sky-courier' && payload.kind === 'checkpoint' &&
             Number.isInteger(payload.stage) && Number.isFinite(payload.checkpointRoute) &&

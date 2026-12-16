@@ -518,6 +518,8 @@ test('Files recognizes Memory Garden checkpoints and leaves other JSON in Text E
 });
 
 const platformSaves = [
+  {...memoryGardenSave, appId:'sling-targets',kind:'sling-targets-snapshot',payload:{level:1,remainingShots:2,worldSnapshot:[1,2]}},
+  {...memoryGardenSave, appId:'stack-balance',kind:'logical-snapshot',payload:{challengeId:1,sequenceIndex:1,blocks:[]}},
   {...memoryGardenSave, appId:'sky-courier', kind:'checkpoint', gameBuild:'unbound', payload:{kind:'checkpoint', stage:1, checkpointRoute:300, route:350, upgradeChoices:[]}},
   {...memoryGardenSave, appId:'pocket-rally', kind:'checkpoint', gameBuild:'unbound', payload:{trackId:1, handlingPreset:1, nextCheckpoint:2, bestLaps:{}}},
   {...memoryGardenSave, appId:'lantern-leap', kind:'checkpoint', gameBuild:'unbound', payload:{levelId:1, checkpoint:0, collected:[]}},
