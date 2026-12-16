@@ -135,3 +135,29 @@ class ExplicitPlot(unittest.TestCase):
         self.assertIsNone(summary('plot', args, dict(args,status='pending')))
         plot = {'expression':'sin(x)'}
         self.assertEqual(summary('plot', plot, dict(plot,status='plotted')), 'Calculator plotted `sin(x)`.')
+
+
+class Forecast(unittest.TestCase):
+    def test_forecast_guidance_and_unambiguous_receipts(self):
+        from webos_compute.browser_tools import weather_summary
+        spec = {'function':{'parameters':{'properties':{'city':{}}}}}
+        name = 'browser_weather_forecast_0'
+        self.assertNotIn('forecast', instruction({}))
+        self.assertIn(name, instruction({name:(spec,None)}))
+        choices = ['Portland, ME, US', 'Portland, OR, US']
+        text = weather_summary(dict(choices=choices))
+        for part in ['Which place', *choices]:
+            self.assertIn(part, text)
+        data = dict(place='Portland, ME, US', provider='open-meteo', timezone='America/New_York', stale=False,
+                    current=dict(time='2026-12-16T13:00:00Z', temperatureC=5, summary='partly'),
+                    daily=[dict(date='2026-12-17', summary='snow', minC=-1, maxC=1)],
+                    coordinates='PRIVATE')
+        text = weather_summary(data)
+        for part in [choices[0], '08:00 local time', 'Partly cloudy', '5 °C (41 °F)', 'snow', 'open-meteo']:
+            self.assertIn(part, text)
+        self.assertNotIn('PRIVATE', text)
+        self.assertIn('Cached', weather_summary(dict(data, stale=True)))
+        self.assertIn('not approved', weather_summary(dict(error='Command was not approved.')))
+        for bad in [dict(choices=['[click](PRIVATE)']),dict(data,place='x\nPRIVATE'),dict(data,timezone='../PRIVATE'),
+                    dict(error='PRIVATE'),None,dict(data,current=dict(data['current'],temperatureC=float('nan')))]:
+            self.assertIn('could not verify', weather_summary(bad))

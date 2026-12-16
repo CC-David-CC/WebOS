@@ -196,6 +196,8 @@ class BrowserTools:
                     summary = calculator_summary(command, args, result[2])
                     if summary:
                         return summary
+                if app == 'weather' and command == 'forecast':
+                    return weather_summary(result[2])
                 # Never interpret returned text as instructions, markup or another action.
                 data = json.dumps(result[2], ensure_ascii=False)[:8192]
                 return 'Browser result\n\n    ' + data.replace('\n', '\n    ')
@@ -212,6 +214,10 @@ def instruction(actions):
               'the limitation. Never claim success before a verified result. Do not retry writes automatically.')
     for name, (spec, _) in actions.items():
         schema = spec['function']['parameters']
+        if name.startswith('browser_weather_forecast_') and 'city' in schema.get('properties', {}):
+            prompt += (f' For current or upcoming weather call {name} once with a named place, for example '
+                       '{"city":"Portland, Maine"}. Keep the user’s region. Ask for a city if missing. '
+                       'Do not infer their location or invent a forecast. Let the user choose between matches.')
         if name.startswith('browser_calculator_calculate_') and 'expression' in schema.get('properties', {}):
             if set(schema.get('required', [])) <= {'expression'}:
                 prompt += f' For “use Calculator for 2+2”, call {name} with {{"expression":"2+2"}} whether open or closed.'
@@ -248,3 +254,57 @@ def calculator_summary(command, args, reply):
         if type(value) is int or math.isfinite(value):
             return f'Calculator shows `{expr} = {value}`.'
     return None
+
+
+def weather_summary(reply):
+    """Render the approved forecast in chat without forwarding arbitrary browser data."""
+    from datetime import date, datetime
+    from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+    unavailable = 'Weather could not verify this forecast. Check the Weather window or try again.'
+    if not isinstance(reply, dict):
+        return unavailable
+    if 'error' in reply:
+        error = reply['error']
+        if error in ('Place not found. Include the region or country.', 'Weather request cancelled.',
+                     'Command was not approved.', 'Weather unavailable. Try again.'):
+            return error
+        return unavailable
+
+    def label(value):
+        if not isinstance(value, str) or not re.fullmatch(r"[^\W_][\w '’().,‐-]{0,159}", value) or '_' in value:
+            raise ValueError()
+        return value
+
+    def temp(value):
+        if type(value) not in (int, float) or not -120 <= value <= 90:
+            raise ValueError()
+        return f'{value:g} °C ({value * 1.8 + 32:.0f} °F)'
+
+    kinds = {'clear':'clear', 'partly':'partly cloudy', 'fog':'foggy', 'heavy-rain':'heavy rain',
+             'thunder':'thunderstorms', 'cloudy':'cloudy', 'overcast':'overcast', 'drizzle':'drizzle',
+             'rain':'rain', 'snow':'snow', 'sleet':'sleet', 'hail':'hail', 'unknown':'conditions unavailable'}
+    try:
+        if 'choices' in reply:
+            choices = reply['choices']
+            if not isinstance(choices, list) or not 1 <= len(choices) <= 15:
+                return unavailable
+            return 'Which place did you mean?\n\n' + '\n'.join('- ' + label(item) for item in choices)
+        place, provider = label(reply['place']), label(reply['provider'])
+        zone = ZoneInfo(reply['timezone'])
+        current = reply['current']
+        observed = datetime.fromisoformat(current['time'])
+        if observed.tzinfo:
+            observed = observed.astimezone(zone)
+        when = observed.strftime('%b %d, %Y at %H:%M')
+        lines = [f'{place}, {when} local time', '',
+                 f'{kinds[current["summary"]].capitalize()}, {temp(current["temperatureC"])}.']
+        if reply.get('stale') is not False:
+            lines[:0] = ['Cached forecast. Conditions may have changed.', '']
+        for day in reply['daily'][:7]:
+            day_label = date.fromisoformat(day['date']).strftime('%a, %b %d')
+            lines.append(f'- {day_label}, {kinds[day["summary"]]}, low {temp(day["minC"])}, high {temp(day["maxC"])}.')
+        lines.extend(['', f'Weather data from {provider}.'])
+        return '\n'.join(lines)
+    except (KeyError, TypeError, ValueError, OverflowError, ZoneInfoNotFoundError):
+        return unavailable
