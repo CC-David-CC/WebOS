@@ -14,6 +14,13 @@ def application():
     if not isinstance(api, InferenceAPI) or not api.meter or not api.meter_port:
         raise RuntimeError("Standalone inference requires worker metering")
     app = web.Application(client_max_size=BODY_BYTES)
+    from . import drain
+    directory = os.environ.get("WEBOS_INFERENCE_DRAIN_DIRECTORY")
+    if directory is not None:
+        gate = api.drain_gate = drain.Gate(api, directory)
+        app.cleanup_ctx.append(gate.owner)
+        app.on_shutdown.append(gate.shutdown)
+        drain.observe(api, app)
     api.register(app)
     from . import webui, placement, api_error
     import asyncio
@@ -21,6 +28,8 @@ def application():
     @api_error
     async def get_receipts(api,request):
         key=await api.key(request)
+        if request.method == "DELETE":
+            drain.require_open(api)
         thread=placement.uuid_value(request.match_info['thread'])
         result=await asyncio.to_thread(webui.conversation,api.store,key,thread,request.method=='DELETE')
         return web.json_response(result,headers={'Cache-Control':'private, no-store'})
@@ -36,6 +45,8 @@ def application():
         finally:
             await runner.cleanup()
     app.cleanup_ctx.append(chat_control)
+    if directory is not None:
+        app.cleanup_ctx.append(gate.control)
     return app
 
 

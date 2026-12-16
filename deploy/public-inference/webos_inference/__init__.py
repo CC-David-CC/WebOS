@@ -6,6 +6,7 @@ import ipaddress
 import json
 import os
 import re
+from contextlib import nullcontext
 from functools import wraps
 from pathlib import Path
 
@@ -13,7 +14,7 @@ from aiohttp import ClientError, ClientSession, ClientTimeout, DummyCookieJar, w
 
 from .chat_tools import VISION_MODELS, collect_calls, invalid, message_length, normalize_messages, tool_call_ids, tool_options
 from .store import InferenceError, Store, unavailable
-from . import admission, cache, catalog, continuations, fleet_jobs, meter_listener, metering, placement, tips, transfers
+from . import drain, admission, cache, catalog, continuations, fleet_jobs, meter_listener, metering, placement, tips, transfers
 
 
 BODY_BYTES = 128 * 1024 * 1024
@@ -168,6 +169,8 @@ def api_error(handler):
             return await handler(self, request)
         except InferenceError as error:
             headers = {"Cache-Control": "no-store"}
+            if error.code == "service_draining":
+                headers.update(drain.RETRY)
             if error.status == 429:
                 headers["Retry-After"] = "2"
             if error.status == 401:
@@ -255,7 +258,9 @@ class InferenceAPI:
                                  cookie_jar=DummyCookieJar(), read_bufsize=256 * 1024) as self.client:
             control = None
             if self.meter and self.meter_port:
-                control = web.AppRunner(meter_listener.application(self.meter,self.store))
+                listener = meter_listener.application(self.meter,self.store)
+                drain.observe(self, listener)
+                control = web.AppRunner(listener)
                 await control.setup()
                 await web.TCPSite(control, "127.0.0.1", self.meter_port).start()
             reconciliation = asyncio.create_task(self.reconcile())
@@ -271,8 +276,10 @@ class InferenceAPI:
         while True:
             await asyncio.sleep(15)
             try:
-                await asyncio.to_thread(self.store.recover)
-                await transfers.recover(self)
+                gate = getattr(self, "drain_gate", None)
+                with gate.work() if gate else nullcontext():
+                    await asyncio.to_thread(self.store.recover)
+                    await transfers.recover(self)
             except InferenceError:
                 continue
 
@@ -318,6 +325,9 @@ class InferenceAPI:
             data = await request.json()
         except (ValueError, UnicodeError, RecursionError):
             raise invalid("Invalid cache request.") from None
+        if not isinstance(data, dict) or data.get("action") not in (
+                "status", "jobs", "job-status", "copy-status", "cancel-job"):
+            drain.require_open(self)
         if isinstance(data, dict) and data.get("action") in ("begin-job","cancel-job","jobs","job-status","copy-prefix"):
             if not self.fleet_enabled:
                 raise invalid("Worker jobs are disabled.")
@@ -367,6 +377,7 @@ class InferenceAPI:
     @api_error
     async def chat(self, request):
         key = await self.key(request)
+        drain.require_open(self)
         if request.content_type != "application/json" or request.headers.get("Content-Encoding"):
             raise invalid("Provide an uncompressed JSON request.")
         too_large = InferenceError(413, "request_too_large", f"The JSON body exceeds {BODY_BYTES // (1024 * 1024)} MiB.")
@@ -391,6 +402,8 @@ class InferenceAPI:
             del body
         except (ValueError, RecursionError):
             raise invalid("Invalid JSON chat completion.") from None
+        # Partial uploads that predate a pause have not been admitted.
+        drain.require_open(self)
         retries = request.headers.getall("Idempotency-Key", [])
         if retries and (len(retries) != 1 or not RETRY.fullmatch(retries[0])):
             raise invalid("Invalid Idempotency-Key.")

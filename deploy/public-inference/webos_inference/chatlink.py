@@ -11,7 +11,7 @@ import sqlite3
 import time
 import uuid
 from aiohttp import web, ClientTimeout
-from . import admission, cache, continuations, metering, catalog, placement, usage
+from . import drain, admission, cache, continuations, metering, catalog, placement, usage
 from .store import InferenceError
 
 SOCKET = Path(os.environ.get('RUNTIME_DIRECTORY','/run/webos-chat-dispatch')) / 'dispatch.sock'
@@ -168,6 +168,8 @@ async def start(api):
         job=str(uuid.UUID(data['job']))
         owner=data['owner']
         op=data['op']
+        if op == 'execute' and drain.closed(api):
+            return web.Response(status=503, text='service_draining', headers=drain.RETRY)
         if op=='rates':
             return web.json_response(await asyncio.to_thread(catalog.prices,api.store,api.meter.tariff))
         task_key=(owner,job)
@@ -205,6 +207,7 @@ async def start(api):
             raise
 
     app=web.Application(client_max_size=24*1024*1024)
+    drain.observe(api, app)
     app.router.add_post('/',dispatch)
     runner=web.AppRunner(app,access_log=None)
     await runner.setup()
