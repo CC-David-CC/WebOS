@@ -221,6 +221,15 @@ export function mountAccountApp(mount, host, kind, officeRecovery = null, appAge
     view = mount({instanceId, sessionId, resource, files: context.files, authority, authorize,
       ...(kind === 'files' ? {
         openChoices, resolveOpenChoices,
+        createFFmpeg: typeof host.tools?.createFFmpeg === 'function' ? async () => {
+          if (!valid() || !context.valid()) throw new DOMException('File view closed.', 'AbortError');
+          const instance = await host.tools.createFFmpeg();
+          if (!valid() || !context.valid()) {
+            instance.dispose();
+            throw new DOMException('File view closed.', 'AbortError');
+          }
+          return instance;
+        } : undefined,
         askAIChat: !guest && host.askAIChat ? (path, digest) =>
           valid() && context.valid() && host.askAIChat(context.owner, '/' + path, digest) : undefined,
         onDirectoryChange(directory) {
