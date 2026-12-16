@@ -186,12 +186,16 @@ class BrowserTools:
             name = ('browser_' + entry['appId'] + '_' + entry['id'])[:54] + '_' + str(i)
             spec = dict(type='function', function=dict(name=name, parameters=schema,
                         description=str(entry.get('description', ''))[:250]))
-            def invoke(args, index=i):
+            def invoke(args, index=i, app=entry["appId"], command=entry["id"]):
                 if not isinstance(args, dict) or len(json.dumps(args)) > 2000:
                     raise ValueError('Invalid browser command arguments.')
                 result = self.rpc(identity, 'execute', dict(id=listing['id'], index=index, args=args, turn=turn), ticket, saved)
                 if not result or result[2] is None:
                     return 'Browser action interrupted. Check the app before retrying.'
+                if app == 'calculator':
+                    summary = calculator_summary(command, args, result[2])
+                    if summary:
+                        return summary
                 # Never interpret returned text as instructions, markup or another action.
                 data = json.dumps(result[2], ensure_ascii=False)[:8192]
                 return 'Browser result\n\n    ' + data.replace('\n', '\n    ')
@@ -228,3 +232,19 @@ def requested_plot(text, actions):
                   if re.fullmatch('browser_calculator_plot_[0-9]+', name)
                   and 'expression' in spec['function']['parameters'].get('properties', {})]
     return candidates[0] if len(candidates) == 1 else None
+
+
+def calculator_summary(command, args, reply):
+    if not isinstance(reply, dict) or 'error' in reply:
+        return None
+    expr = reply.get('expression')
+    if not isinstance(expr, str) or expr != args.get('expression') or not re.fullmatch(r'[a-zA-Z0-9 ()+*/.,^%=-]{1,512}', expr):
+        return None
+    if command == 'plot' and reply.get('status') == 'plotted':
+        return f'Calculator plotted `{expr}`.'
+    value = reply.get('result')
+    if command == 'calculate' and type(value) in (float, int):
+        import math
+        if type(value) is int or math.isfinite(value):
+            return f'Calculator shows `{expr} = {value}`.'
+    return None

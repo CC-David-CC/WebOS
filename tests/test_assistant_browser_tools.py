@@ -125,3 +125,13 @@ class ExplicitPlot(unittest.TestCase):
             self.assertIsNone(requested_plot(text, actions))
         self.assertIsNone(requested_plot('Plot x', {}))
         self.assertIsNone(requested_plot('Plot x', {**actions,'browser_calculator_plot_2':spec}))
+
+    def test_readable_calculator_receipts(self):
+        from webos_compute.browser_tools import calculator_summary as summary
+        args = {'expression':'2+2'}
+        self.assertEqual(summary('calculate', args, dict(args,result=4)), 'Calculator shows `2+2 = 4`.')
+        self.assertIsNone(summary('calculate', args, dict(args,result=4,error='cancelled')))
+        self.assertIsNone(summary('calculate', args, dict(expression='1+2',result=3)))
+        self.assertIsNone(summary('plot', args, dict(args,status='pending')))
+        plot = {'expression':'sin(x)'}
+        self.assertEqual(summary('plot', plot, dict(plot,status='plotted')), 'Calculator plotted `sin(x)`.')
