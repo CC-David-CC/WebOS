@@ -79,3 +79,35 @@ class DesktopRPC(unittest.IsolatedAsyncioTestCase):
         await first.close()
         self.assertIn('interrupted',await asyncio.to_thread(invoke,{}))
         await second.close()
+
+    async def test_first_turn_waits_for_exact_draft_and_checks_saved_policy(self):
+        draft = str(uuid.uuid4())
+        actor = dict(self.actor,tool_draft=draft)
+        waiter = asyncio.create_task(self.bridge.wait_for_connection(actor))
+        saved = await self.connect()
+        await asyncio.sleep(0.01)
+        self.assertFalse(waiter.done())
+        socket = await self.client.ws_connect('/tools?draft='+draft, headers={
+            'Origin':'https://desktop.invalid', 'Cookie':'test-cookie=fixture'})
+        self.assertTrue(await waiter)
+        self.assertEqual(self.bridge.waiters,{})
+        future = asyncio.create_task(asyncio.to_thread(self.bridge.discover,actor))
+        message = await socket.receive_json(timeout=2)
+        self.assertEqual(message['thread'],'draft/'+draft)
+        await socket.send_json(dict(id=message['id'],result=dict(id='snapshot',commands=[
+            dict(appId='calculator',id='calculate',parameters={'type':'object'})])))
+        actions = await future
+        self.assertEqual(len(actions),1)
+        self.bridge.gateway.assistant.tools = lambda sub,app,key: dict(
+            self.policy,calculator=key=='default')
+        (_,invoke), = actions.values()
+        self.assertIn('interrupted',await asyncio.to_thread(invoke,{}))
+        await saved.close()
+        await socket.close()
+
+    async def test_wait_timeout_and_denial(self):
+        self.assertFalse(await self.bridge.wait_for_connection(self.actor,timeout=0.025))
+        self.assertEqual(self.bridge.waiters,{})
+        self.policy.update(calculator=False)
+        self.assertFalse(await asyncio.wait_for(self.bridge.wait_for_connection(self.actor),0.5))
+        self.assertEqual(self.bridge.waiters,{})

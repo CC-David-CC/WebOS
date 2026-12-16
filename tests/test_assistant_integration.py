@@ -131,7 +131,7 @@ class TurnTests(unittest.IsolatedAsyncioTestCase):
         token, thread, job = secrets.token_urlsafe(32), str(uuid.uuid4()), str(uuid.uuid4())
         gateway = SimpleNamespace(
             key=secrets.token_bytes(32), lock=threading.Lock(), active=lambda grant: True,
-            turns={token: (SimpleNamespace(subject='account'), job, time.monotonic()+60, None)},
+            turns={token: (SimpleNamespace(subject='account'), job, time.monotonic()+60, None, None)},
             wordcraft=Mock())
         req = SimpleNamespace(headers={'Authorization': 'Bearer '+token+'.'+thread},
                               content_length=120, json=AsyncMock(side_effect=lambda: {

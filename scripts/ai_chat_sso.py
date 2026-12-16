@@ -206,6 +206,12 @@ class AIChat:
                 if selected.endswith('-cpu') and record and record['model']!=selected:
                     raise web.HTTPConflict(text='Open a CPU branch from the last GPU reply.')
                 start.update(model=selected, spec=selected)
+                tool_draft = None
+                if start.get('conversationId') in (None, 'new') and 'X-WebOS-Tool-Draft' in request.headers:
+                    nonce = uuid.UUID(request.headers['X-WebOS-Tool-Draft'])
+                    if not nonce.int:
+                        raise ValueError('Invalid tool draft')
+                    tool_draft = str(nonce)
                 draft = start.pop('webosFileDraft',None)
                 if draft is not None:
                     draft = str(uuid.UUID(draft)) if start.get('conversationId') in (None,'new') else None
@@ -224,7 +230,7 @@ class AIChat:
                 self.turns = {k: v for k, v in self.turns.items() if v[2] > now}
                 if len(self.turns) >= 8192:
                     raise web.HTTPServiceUnavailable()
-                self.turns[turn] = (grant, job, now + 5600, draft)
+                self.turns[turn] = (grant, job, now + 5600, draft, tool_draft)
             headers['X-WebOS-Turn'] = turn
         from yarl import URL
         try:
@@ -269,7 +275,7 @@ class AIChat:
             entry = self.turns.get(bearer)
         if not entry or entry[2] < time.monotonic():
             raise web.HTTPUnauthorized()
-        grant, job, _, draft = entry
+        grant, job, _, draft, tool_draft = entry
         if not await asyncio.to_thread(self.active, grant):
             raise web.HTTPUnauthorized()
         if request.content_length is None or not 0 < request.content_length <= MAX_PROVIDER_BODY:
@@ -296,6 +302,10 @@ class AIChat:
                                           'turn': job, 'draft':draft, 'scope': grant.subject + '/' + thread}
         except (ValueError, TypeError):
             raise web.HTTPBadRequest(text='AI Chat supports text conversations with Qwen.') from None
+        if '_wordcraft' in payload and tool_draft:
+            actor = payload['_wordcraft']
+            actor['tool_draft'] = tool_draft
+            await self.browser_tools.wait_for_connection(actor, timeout=2.0)
         # The public inference meter owns the only charge, including summaries.
         try:
             status=await asyncio.to_thread(render, payload, wordcraft=self.wordcraft)

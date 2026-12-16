@@ -16,6 +16,39 @@ class BrowserTools:
         self.cookie = cookie
         self.connections = {}
         self.loop = None
+        self.waiters = {}
+
+    @staticmethod
+    def identity(actor):
+        key = actor['scope'].rsplit('/', 1)[1]
+        if actor.get('tool_draft'):
+            key = 'draft/' + str(uuid.UUID(actor['tool_draft']))
+        return actor['subject'], actor['sid'], key
+
+    async def wait_for_connection(self, actor, timeout=2.0):
+        """Let an authorized first-send socket arrive without blocking the event loop."""
+        identity = self.identity(actor)
+        if not self.gateway.assistant:
+            return False
+        try:
+            async with asyncio.timeout(timeout):
+                policy = await asyncio.to_thread(self.gateway.assistant.tools, actor['subject'],
+                                                 'ai-chat', actor['scope'].rsplit('/', 1)[1])
+                if not (policy['calculator'] or policy['applications']):
+                    return False
+                if identity not in self.connections:
+                    event = asyncio.Event()
+                    group = self.waiters.setdefault(identity, set())
+                    group.add(event)
+                    try:
+                        await event.wait()
+                    finally:
+                        group.discard(event)
+                        if not group:
+                            self.waiters.pop(identity, None)
+                return len(self.connections.get(identity, {})) == 1
+        except TimeoutError:
+            return False
 
     async def connect(self, request):
         token = request.cookies.get(self.cookie)
@@ -25,17 +58,23 @@ class BrowserTools:
         if not grant or not gateway.assistant or request.headers.get('Origin') != gateway.origin:
             raise web.HTTPForbidden()
         try:
-            thread = uuid.UUID(request.query.get('thread', ''))
-            if not thread.int:
+            draft = 'draft' in request.query
+            thread = uuid.UUID(request.query.get('draft' if draft else 'thread', ''))
+            if not thread.int or (draft and 'thread' in request.query):
                 raise ValueError()
         except ValueError:
             raise web.HTTPBadRequest() from None
-        identity = grant.subject, grant.sid, str(thread)
+        key = 'draft/' + str(thread) if draft else str(thread)
+        identity = grant.subject, grant.sid, key
 
-        async def authorized():
+        async def authorized(saved=None):
             if grant.expires <= time.monotonic() or not await asyncio.to_thread(gateway.active, grant):
                 return None
-            policy = await asyncio.to_thread(gateway.assistant.tools, grant.subject, 'ai-chat', str(thread))
+            policy = await asyncio.to_thread(gateway.assistant.tools, grant.subject, 'ai-chat',
+                                             'default' if draft else str(thread))
+            if draft and saved and policy != await asyncio.to_thread(
+                    gateway.assistant.tools, grant.subject, 'ai-chat', saved):
+                return None
             with gateway.lock:
                 if gateway.sessions.get(token) is not grant:
                     return None
@@ -48,17 +87,19 @@ class BrowserTools:
         self.loop = asyncio.get_running_loop()
         pending = {}
 
-        async def call(action, payload, revision=None):
-            policy = await authorized()
+        async def call(action, payload, revision=None, saved=None):
+            if draft and not saved:
+                return None
+            policy = await authorized(saved)
             if not policy or socket.closed or (revision and revision != policy['revision']):
                 return None
             key = secrets.token_hex(16)
             pending[key] = future = self.loop.create_future()
             try:
-                await socket.send_json(dict(id=key, action=action, request=payload, thread=str(thread),
+                await socket.send_json(dict(id=key, action=action, request=payload, thread=identity[2],
                                             revision=policy['revision']))
                 value = await asyncio.wait_for(future, 3 if action == 'list' else 35)
-                if socket.closed or await authorized() != policy:
+                if socket.closed or await authorized(saved) != policy:
                     return None
                 return policy, value
             except (TimeoutError, ConnectionError, asyncio.CancelledError):
@@ -69,6 +110,8 @@ class BrowserTools:
 
         group = self.connections.setdefault(identity, {})
         group[socket] = call
+        for event in self.waiters.get(identity, ()):
+            event.set()
         try:
             async for message in socket:
                 if message.type != WSMsgType.TEXT:
@@ -93,7 +136,7 @@ class BrowserTools:
     async def close(self, app):
         await asyncio.gather(*(ws.close() for group in self.connections.values() for ws in group))
 
-    async def exchange(self, identity, action, payload=None, ticket=None):
+    async def exchange(self, identity, action, payload=None, ticket=None, saved=None):
         group = self.connections.get(identity, {})
         # Two visible copies of a thread are ambiguous. Never pick an arbitrary window.
         if len(group) != 1:
@@ -101,7 +144,7 @@ class BrowserTools:
         socket, call = next(iter(group.items()))
         if ticket and socket is not ticket[0]:
             return None
-        reply = await call(action, payload, ticket[1] if ticket else None)
+        reply = await call(action, payload, ticket[1] if ticket else None, saved)
         if not reply or len(group) != 1 or socket not in group:
             return None
         policy, result = reply
@@ -118,9 +161,10 @@ class BrowserTools:
             return None
 
     def discover(self, actor):
-        identity = actor['subject'], actor['sid'], actor['scope'].rsplit('/', 1)[1]
+        identity = self.identity(actor)
+        saved = actor['scope'].rsplit('/', 1)[1]
         turn = secrets.token_hex(16)
-        reply = self.rpc(identity, 'list', dict(turn=turn))
+        reply = self.rpc(identity, 'list', dict(turn=turn), None, saved)
         if not reply:
             return {}
         ticket, policy, listing = reply
@@ -145,7 +189,7 @@ class BrowserTools:
             def invoke(args, index=i):
                 if not isinstance(args, dict) or len(json.dumps(args)) > 2000:
                     raise ValueError('Invalid browser command arguments.')
-                result = self.rpc(identity, 'execute', dict(id=listing['id'], index=index, args=args, turn=turn), ticket)
+                result = self.rpc(identity, 'execute', dict(id=listing['id'], index=index, args=args, turn=turn), ticket, saved)
                 if not result or result[2] is None:
                     return 'Browser action interrupted. Check the app before retrying.'
                 # Never interpret returned text as instructions, markup or another action.
