@@ -48,6 +48,19 @@ class ViewerAppsTests(unittest.TestCase):
         record['source'] = 'apps/acad'
         self.assertEqual(check_apps(menu, menu, menu, packages, {'apps': [record]})['launchers'], 1)
 
+    def test_motion_tool_is_a_package_without_a_menu_entry(self):
+        apps = {'apps': ['motion-studio'], 'backgroundTools': ['ffmpeg']}
+        catalog = {'apps': [{'id': 'motion-studio'}, {'id': 'ffmpeg'}]}
+        self.assertEqual(check_apps(apps, apps, apps, catalog), {'launchers': 1, 'bundles': 2})
+        with self.assertRaises(ValueError):
+            check_apps(apps, apps, apps, {'apps': catalog['apps'][:1]})
+        with self.assertRaises(ValueError):
+            check_apps(apps, apps, {'apps': apps['apps']}, catalog)
+        for invalid in ([], ['ffmpeg', 'other'], ['other']):
+            changed = dict(apps, backgroundTools=invalid)
+            with self.assertRaises(ValueError):
+                check_apps(changed, changed, changed, catalog)
+
     def test_stale_catalog(self):
         with self.assertRaisesRegex(ValueError, 'Catalog'):
             self.check(self.apps, catalog={'apps': [{'id': 'turnover'}]})

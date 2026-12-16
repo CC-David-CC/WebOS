@@ -14,7 +14,7 @@ const mirrorFileEditors = new Set([
   'stitch-converter', 'arduino-simulator', 'digital-logic', 'circuitjs', 'electronics-design', 'kiri-moto', 'mesh-tool',
   ...checkpointEditors
 ]);
-const appSpecificFileOpeners = new Set(['analog-workbench','scene-viewer','splat-studio','robot-workbench','bimcraft','accounting','expenses','invoicing','contracts','help-desk','crm','inventory','time-tracking','point-of-sale','cap-table','field-service','legal-case-management','childcare','property-management','asset-register','fleet','shifts','hiring','workspace-wiki','surveys','records','honeydew','stitch-converter','firecraft','pixelcraft','lemon-studio','chromaforge','procraft','oxybrush','humanmotioncraft','align','mixstudio','retake','suhina','pro-wave','earthcraft','picasso-suite','lovecraft','freedawm','oxiguitar','circuit-lab','pico-simulator','esp32sim','riscv-rust','projectcraft','metriccraft','gcode-preview','opencadstudio','sewing-pattern-drafter','prosecraft','chiralcraft','fashioncraft','clothcraft','fontcraft','diacraft']);
+const appSpecificFileOpeners = new Set(['motion-studio','analog-workbench','scene-viewer','splat-studio','robot-workbench','bimcraft','accounting','expenses','invoicing','contracts','help-desk','crm','inventory','time-tracking','point-of-sale','cap-table','field-service','legal-case-management','childcare','property-management','asset-register','fleet','shifts','hiring','workspace-wiki','surveys','records','honeydew','stitch-converter','firecraft','pixelcraft','lemon-studio','chromaforge','procraft','oxybrush','humanmotioncraft','align','mixstudio','retake','suhina','pro-wave','earthcraft','picasso-suite','lovecraft','freedawm','oxiguitar','circuit-lab','pico-simulator','esp32sim','riscv-rust','projectcraft','metriccraft','gcode-preview','opencadstudio','sewing-pattern-drafter','prosecraft','chiralcraft','fashioncraft','clothcraft','fontcraft','diacraft']);
 
 function gridCell(args, write) {
   return args && typeof args === 'object' && !Array.isArray(args) &&
@@ -95,7 +95,7 @@ export function mountAccountApp(mount, host, kind, officeRecovery = null, appAge
       }
       return !!host.desktop.activateAccountFile({path: file.path, owner: context.owner});
     };
-    const appAvailable = id => host.desktop.appAvailable?.(id) ?? window.CODI_VIEWER_PROFILE?.apps.includes(id);
+    const appAvailable = id => !(guest && id==='motion-studio') && (host.desktop.appAvailable?.(id) ?? window.CODI_VIEWER_PROFILE?.apps.includes(id));
     const openChoices = (path, data) => accountFileOpenChoices(path, data).filter(app=>appAvailable(app.id));
     const resolveOpenChoices = async item => {
       if (!isPly(item.path)) return openChoices(item.path);
@@ -141,6 +141,7 @@ export function mountAccountApp(mount, host, kind, officeRecovery = null, appAge
         throw Error('That app is unavailable for this file.');
       }
       let target = file.openWith ?? accountFileApp(file.path,kind,file.data);
+      if (target==='motion-studio' && !appAvailable(target)) target='text';
       if (window.CODI_VIEWER_PROFILE?.accountCanaries?.includes(target) && !appAvailable(target)) {
         throw Error('This app preview is unavailable for your account. Use Download to keep a copy.');
       }

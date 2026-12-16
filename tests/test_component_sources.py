@@ -91,6 +91,10 @@ class SourcePinsTests(unittest.TestCase):
         build = {'schema': 'webos-existing-viewer-build/1', 'sourceInputs': inputs,
                  'engine': {}, 'apps': ['wordcraft', 'turnover']}
         (site / 'viewer-build.json').write_text(json.dumps(build))
+        (site / 'viewer-profile.json').write_text(json.dumps({'apps': build['apps']}))
+        registry = site / 'assets/desktop/apps.json'
+        registry.parent.mkdir(parents=True)
+        registry.write_text(json.dumps({'apps': [{'id': key} for key in build['apps']]}))
         archive = self.work / 'release.tar.gz'
         with patch.object(package_viewer, 'ROOT', self.root), patch.object(
                 sys, 'argv', ['package_viewer', '--site', str(site), '--archive', str(archive)]), contextlib.redirect_stdout(io.StringIO()):

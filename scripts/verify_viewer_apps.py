@@ -29,6 +29,12 @@ def check_apps(release, build, profile, registry, catalog=None):
         if not views <= ids or 'grid-tools' in ids:
             raise ValueError('Expected both Grid Tools launchers')
         expected = (ids - views) | {'grid-tools'}
+    tools = profile.get('backgroundTools', [])
+    if any(doc.get('backgroundTools', []) != tools for doc in (build, release)):
+        raise ValueError('Inconsistent background tools')
+    if tools != (['ffmpeg'] if 'motion-studio' in ids else []) or 'ffmpeg' in ids:
+        raise ValueError('Unexpected background tools')
+    expected.update(tools)
     if packages != expected:
         raise ValueError(f'Registry missing {sorted(expected - packages)}, extra {sorted(packages - expected)}')
     if catalog is not None:

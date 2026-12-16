@@ -98,6 +98,7 @@ const robotWorkbench = {id:'robot-workbench',label:'Robot Workbench'};
 
 /** Alternatives exposed by Files in their usual order. */
 export function accountFileOpenChoices(path, data) {
+  if (/[.]motion[.]json$/i.test(path)) return [{id:'motion-studio',label:'Motion Studio'},{id:'text',label:'Text Editor'}];
   if (/[.]glb$/i.test(path)) return [sceneViewer, robotWorkbench];
   if (/[.]gltf$/i.test(path)) return [sceneViewer, {id:'text',label:'Text Editor'}];
   if (isPly(path) && (data === undefined || isGaussianPly(data))) return [sceneViewer, splatStudio];
@@ -187,6 +188,7 @@ function savedGameApp(data) {
 }
 
 export function accountFileApp(path, sourceApp, data) {
+  if (sourceApp==='files' && /[.]motion[.]json$/i.test(path)) return 'motion-studio';
   if(sourceApp==='files'){
     const game = isSavedGamePath(path) && savedGameApp(data);
     if (game) return game;

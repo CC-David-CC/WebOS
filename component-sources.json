@@ -50,6 +50,11 @@
       "url": "https://github.com/CC-David-CC/Custody-Management.git",
       "objectFormat": "sha256",
       "commit": "43ec8d45c65bcdf2de6bf6306d31e2989726961b5c501c71b031c9916ca3e0ac"
+    },
+    "apps/motion-studio": {
+      "url": "https://github.com/CC-David-CC/Motion-Studio.git",
+      "objectFormat": "sha256",
+      "commit": "a305cbcb837aa37a2424b3a6bee4b3d14347bee3095f1a7cb8afdd7d29867c16"
     }
   }
 }
