@@ -349,6 +349,14 @@ class BrowserTools:
             key = 'draft/' + str(uuid.UUID(actor['tool_draft']))
         return actor['subject'], actor['sid'], key
 
+    def conversion_origin(self, grant, thread):
+        """Event-loop only. Never retain a socket or launch cookie in a provider turn."""
+        group = self.connections.get((grant.subject, grant.sid, thread))
+        if not group or len(group) != 1:
+            return None
+        handler, = group.values()
+        return handler.origin(grant) if hasattr(handler, 'origin') else None
+
     async def wait_for_connection(self, actor, timeout=2.0):
         """Let an authorized first-send socket arrive without blocking the event loop."""
         identity = self.identity(actor)
@@ -539,7 +547,20 @@ class BrowserTools:
                 if proof and not proof.approved.done():
                     self._forget(key)
 
+        def origin(current):
+            if draft or current is not grant or not unique() or grant.expires <= time.monotonic():
+                return None
+            with gateway.lock:
+                if gateway.sessions.get(token) is grant:
+                    return call.epoch
+            return None
+
+        call.origin = origin
+        call.epoch = object()
         group = self.connections.setdefault(identity, {})
+        # Even a transient second foreground invalidates a previous proof.
+        for handler in group.values():
+            handler.epoch = object()
         group[socket] = call
         # Only the first unique connection after the completed listing may
         # claim it. A disconnect or even temporary ambiguity burns the receipt.
