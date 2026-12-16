@@ -74,3 +74,15 @@ A background task in the AI Chat gateway sweeps every 30 seconds. Finished versi
 Rollback by restoring the previous viewer, chat builds, backend and matching metered service overlays as a set. Remove WEBOS_ASSISTANT and the retrieval environment from chat services. Stop the private workers after draining pending cleanup. Retain all additive tables, original files, both conversation stores, credentials and wallet data. Existing source links need the integration to resolve. No destructive downgrade is required.
 
 See tests/openviking_lab/README.md for browser fixtures and measurements in the assembly.
+
+## Queue-based gateway compatibility
+
+The 182 viewer pins the WebOS assembly at `6851841240ad5a3627dc57488fb3250de09a7a72`. A site running the earlier AI Chat queue can add the assistant without replacing its provider or settlement path. Use the active gateway's backend directory as the baseline. Resolve the script passed to the launcher and its import path in the running service namespace. A host may have other inactive mounted copies.
+
+```sh
+python3 deploy/openviking/queue_overlay.py "$BASELINE" "$EMPTY_OUTPUT"
+```
+
+This produces two adapters for the older queue. Keep the baseline private. Inspect the generated diff before mounting. The gateway also needs the matching run_development.py, open_webui_sso.py, webos_compute/assistant.py, webos_compute/retrieval.py and webos_compute/document_access.py from the assembly. Verify the active process sees those exact files. An unauthorized POST to the private context endpoint must return 403. A 405 can indicate that the wrong gateway copy was replaced. Both chats require their own paired client builds.
+
+The browser tool switches start off. The account defaults are app-specific. A saved conversation can override its app default. Turning a tool off changes the permission revision and invalidates outstanding discovery results. Open WebUI can automatically choose an already-open Calculator if granted. Other open-app invocations require approval. AI Chat supports the explicit desktop commands above. Its automatic model-to-browser tool loop is separate work. Changing siblings in AI Chat pauses the conversation's file grants. Existing quoted text stays in the conversation.
