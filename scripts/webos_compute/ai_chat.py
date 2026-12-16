@@ -64,6 +64,7 @@ def render(payload, *, wordcraft=None):
     body = normalize(payload)
     actor = payload.get('_wordcraft')
     documents = {}
+    browser_actions = {}
     edits = {}
     required_tool = None
     hits, notice = [], ''
@@ -152,6 +153,13 @@ def render(payload, *, wordcraft=None):
                 messages.insert(-1, {'role':'user','content':evidence_prompt(hits)})
         if references:
             messages.insert(-1, {'role':'user','content':'Files shared with this chat:\n'+json.dumps(references)})
+        bridge = getattr(getattr(wordcraft, 'access', None), 'browser_tools', None)
+        if bridge and not required_tool and not hits and not references and not tools:
+            from .browser_tools import instruction as browser_instruction
+            browser_actions = bridge.discover(actor)
+            if browser_actions:
+                messages[0]['content'] += '\n' + browser_instruction(browser_actions)
+                tools = [spec for spec, _ in browser_actions.values()]
         body['messages'] = messages
         if tools:
             body.update(tools=tools, parallel_tool_calls=False)
@@ -185,7 +193,12 @@ def render(payload, *, wordcraft=None):
     calls = choice['message'].get('tool_calls')
     if required_tool and not (calls and len(calls) == 1 and calls[0]['function']['name'] == required_tool):
         raise ValueError('The requested save was not executed.')
-    if calls:
+    if calls and browser_actions:
+        if len(calls) != 1 or calls[0]['function']['name'] not in browser_actions:
+            raise ValueError('Choose one permitted browser command.')
+        function = calls[0]['function']
+        text = browser_actions[function['name']][1](json.loads(function['arguments']))
+    elif calls:
         if not body.get('tools'):
             raise ValueError('No file operation was requested.')
         if not actor or not wordcraft or len(calls) != 1 or calls[0]['function']['name'] not in ('save_wordcraft_document','edit_selected_file'):

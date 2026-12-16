@@ -55,6 +55,8 @@ class AIChat:
             service = os.environ['WEBOS_CHAT_FILES_PGSERVICE']
             self.assistant = Assistant(service)
             self.retrieval = Retrieval(service)
+        from webos_compute.browser_tools import BrowserTools
+        self.browser_tools = BrowserTools(self, COOKIE)
         self.wordcraft = None
         executable = os.environ.get('WEBOS_WORDCRAFT_MCP')
         if executable:
@@ -66,6 +68,7 @@ class AIChat:
                 self.wordcraft.access = DocumentAccess(service, self.file_principal)
                 self.wordcraft.access.retrieval = self.retrieval
                 self.wordcraft.access.assistant = self.assistant
+                self.wordcraft.access.browser_tools = self.browser_tools
         self.tickets = {}
         self.sessions = {}
         self.turns = {}
@@ -361,6 +364,8 @@ class AIChat:
         app.cleanup_ctx.append(transport)
         if self.retrieval:
             app.cleanup_ctx.append(self.retrieval.lifecycle)
+            app.router.add_get(PREFIX + '/webos-tools', self.browser_tools.connect)
+            app.on_shutdown.append(self.browser_tools.close)
         app.router.add_post(PREFIX + '/webos-session', self.launch)
         if self.wordcraft:
             app.router.add_get(PREFIX + '/webos-document-ticket', self.document_ticket)
