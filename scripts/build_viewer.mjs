@@ -46,7 +46,7 @@ const editorSilos = {
 };
 const browserProjects = ['accounting','expenses','invoicing','contracts','help-desk','crm','inventory','time-tracking','point-of-sale','cap-table','field-service','legal-case-management','childcare','property-management','asset-register','fleet','shifts','hiring','workspace-wiki','surveys','records'];
 const filesPreview = flags['--profile'] === 'files-preview';
-const knownFlags = ['--glbs-source','--moodle','--ai-chat','--open-webui',...threeDApps.map(id=>'--'+id+'-site'),'--analog-workbench-site','--town-clerk','--earthcraft-site','--turnover','--bimcraft-site','--profile', ...browserProjects.map(id => '--'+id+'-site'), ...Object.keys(editorSilos).map(id => '--' + id + '-site'), '--account-management','--ledger','--image-studio','--gpu-text','--freedawm-site','--lovecraft-site','--owner-monitor','--rustirc-demo','--webos-chat','--webos-chat-demo','--gpu-monitor','--hdl-workbench-site','--tracedraw-site','--scriobh-site','--mathcraft2-site','--subcraft-site','--transit-site','--matcraft-site','--wordcraft-latex-runtime','--cuepool-site','--clothcraft-site','--paintcraft-site','--paint-rs-site','--learning-games','--notebook-site','--notecraft-site','--i-success-site','--acad-site','--speech-inputs','--output','--wordcraft-site','--pdfcraft-site','--gridcraft-site','--deckcraft-site','--terminal','--terminal-x86-inputs','--terminal-arm64-inputs','--linux-x11-arm64-inputs','--linux-x11-packages','--linux-x11-chromium-inputs',
+const knownFlags = ['--motion-studio','--glbs-source','--moodle','--ai-chat','--open-webui',...threeDApps.map(id=>'--'+id+'-site'),'--analog-workbench-site','--town-clerk','--earthcraft-site','--turnover','--bimcraft-site','--profile', ...browserProjects.map(id => '--'+id+'-site'), ...Object.keys(editorSilos).map(id => '--' + id + '-site'), '--account-management','--ledger','--image-studio','--gpu-text','--freedawm-site','--lovecraft-site','--owner-monitor','--rustirc-demo','--webos-chat','--webos-chat-demo','--gpu-monitor','--hdl-workbench-site','--tracedraw-site','--scriobh-site','--mathcraft2-site','--subcraft-site','--transit-site','--matcraft-site','--wordcraft-latex-runtime','--cuepool-site','--clothcraft-site','--paintcraft-site','--paint-rs-site','--learning-games','--notebook-site','--notecraft-site','--i-success-site','--acad-site','--speech-inputs','--output','--wordcraft-site','--pdfcraft-site','--gridcraft-site','--deckcraft-site','--terminal','--terminal-x86-inputs','--terminal-arm64-inputs','--linux-x11-arm64-inputs','--linux-x11-packages','--linux-x11-chromium-inputs',
   '--photocraft-site','--test-photocraft-site',
   ...['vectorcraft','figcraft','anicraft','lightcraft','designcraft','soundcraft','filmcraft','effectcraft','cadcraft','texturecraft','materialcraft','sketchcraft','solidcraft','pcbcraft','fieldcraft'].flatMap(id=>['--'+id+'-site','--test-'+id+'-site'])];
 if(!flags['--output']||(!flags['--wordcraft-site'] && !filesPreview)||(flags['--profile'] && !filesPreview)||Object.keys(flags).some(k=>!knownFlags.includes(k))) {
@@ -304,6 +304,60 @@ for (const id of threeDApps) {
   const {receipt,bundle} = await load3DApp(id,path.join(root,'apps',id),path.resolve(site),pin);
   await registerFiles(id,bundle);
   threeDReceipts[id] = receipt;
+}
+
+// Included by the WebOS viewer builder at the point where registerFiles is available.
+const launcherIds=()=>apps.map(a=>a.id).filter(id=>!motionStudio || id!=='ffmpeg');
+const background=()=>motionStudio?{backgroundTools:['ffmpeg']}:{};
+let motionStudio;
+if (flags['--motion-studio'] !== undefined) {
+  if (flags['--motion-studio'] !== 'signed-in') throw Error('Expected a signed-in release.');
+  const component = 'apps/motion-studio', engine = 'engines/ffmpeg';
+  const repo = path.join(root, component), tool = path.join(root, engine);
+  const git = (cwd,...args) => execFileSync('git', ['--no-optional-locks','-C',cwd,...args], {maxBuffer:32*1024*1024});
+  function pinned(key,folder) {
+    const pin = componentCommit(root,key,filesPreview ? ':' : 'HEAD');
+    if (git(folder,'rev-parse','HEAD').toString().trim() !== pin ||
+        git(folder,'status','--porcelain').length) throw Error('Review source checkout for '+key);
+    return pin;
+  }
+  const pin = pinned(component,repo), toolPin = pinned(engine,tool);
+  const source = (folder,key,pin,file) => {
+    const data = git(folder,'show',pin+':'+file);
+    sourceInputs.set(key+'/'+file,hash(data));
+    return data;
+  };
+  // Record every committed editor build input along with the dependency lock.
+  const entries = git(repo,'ls-tree','-r','--name-only','-z',pin,'--',
+    'src','scripts/build.mjs','package.json','legal/NOTICE.txt','legal/GPL-2.txt').toString().split('\0');
+  for (const file of entries.filter(Boolean)) source(repo,component,pin,file);
+  const lock = source(repo,component,pin,'package-lock.json');
+  const upstream = JSON.parse(source(tool,engine,toolPin,'package-lock.json')).packages['node_modules/@ffmpeg/core'];
+  const local = JSON.parse(lock).packages['node_modules/@ffmpeg/core'];
+  if (!local.integrity || local.integrity !== upstream.integrity) throw Error('FFmpeg engine version mismatch.');
+  execFileSync(process.execPath,['scripts/build.mjs'],{cwd:repo});
+  const appFiles = await Promise.all(['index.mjs','OFL.txt','fflate-LICENSE.txt'].map(async name =>
+    ({name,bytes:await readFile(path.join(repo,'dist/app',name))})));
+  await registerFiles('motion-studio',appFiles);
+
+  // Reuse the host-owned FFmpeg implementation. Resolve the two package imports to
+  // files in its hashed inventory. A desktop with a registered tool needs only one.
+  if (!apps.some(app=>app.id==='ffmpeg')) {
+    const entry = source(tool,engine,toolPin,'index.mjs');
+    const worker = source(tool,engine,toolPin,'workers/engine.mjs').toString();
+    const imports = "import createCore from '@ffmpeg/core';\nimport wasmURL from '@ffmpeg/core/wasm';";
+    if (!worker.startsWith(imports)) throw Error('Review FFmpeg worker imports.');
+    const resolved = "import createCore from '../ffmpeg-core.js';\nconst wasmURL=new URL('../ffmpeg-core.wasm',import.meta.url).href;";
+    const files = [{name:'index.mjs',bytes:entry},
+      {name:'workers/engine.mjs',bytes:Buffer.from(resolved+worker.slice(imports.length))}];
+    for (const name of ['ffmpeg-core.js','ffmpeg-core.wasm','GPL-2.txt','NOTICE.txt']) {
+      files.push({name,bytes:await readFile(path.join(repo,'dist/ffmpeg',name))});
+    }
+    await registerFiles('ffmpeg',files);
+  }
+  motionStudio = {sourceCommit:pin, lockSHA256:hash(lock), toolCommit:toolPin,
+    editorBundle:apps.find(app=>app.id==='motion-studio').bundleSHA256,
+    toolBundle:apps.find(app=>app.id==='ffmpeg').bundleSHA256};
 }
 
 for (const id of browserProjects) {
@@ -1151,7 +1205,7 @@ if(speechInputs){
   const receipt=await readFile(path.join(destination,'component-build.json'));
   speechReceipt={sourceCommit:pin,receiptSHA256:hash(receipt)};
 }
-await put('viewer-profile.json',JSON.stringify({version:'webos-existing-viewer/1',apps:apps.map(a=>a.id),guest:terminalEnabled,...(accountGuestHome?{accountGuestHome:true}:{}),speech:!!speechReceipt,offlineCache:false}));
+await put('viewer-profile.json',JSON.stringify({version:'webos-existing-viewer/1',apps:launcherIds(),...background(),guest:terminalEnabled,...(accountGuestHome?{accountGuestHome:true}:{}),speech:!!speechReceipt,offlineCache:false}));
 await put('assets/desktop/cache-manifest.json',JSON.stringify({version:'webos-viewer-cache-disabled/1',id:hash(Buffer.concat([await readFile(path.join(output,'bootstrap.js')),await readFile(path.join(output,'viewer-profile.json')),await readFile(path.join(output,'assets/desktop/apps.json'))]))}));
 let engineBytes=0;
 if (engine) {
@@ -1196,6 +1250,6 @@ const receipt={schema:'webos-existing-viewer-build/1',engine:engine ? {sourceCom
   ...(filesPreview ? {developmentOnly:true,profile:'files-preview'} : {}),
   ...(photoTest||graphicsEngines.some(app=>app.review)?{developmentOnly:true}:{}),
   ...(pdfEngine?{pdfcraftEngine:{sourceCommit:pdfEngine.sourceCommit,bytes:pdfEngineBytes,receiptSHA256:hash(await readFile(path.join(pdfcraft,'component-build.json')))}}:{}),
-  ...(speechReceipt?{speechEngine:speechReceipt}:{}),...(kiCadModels?{kiCadModels}:{}),...additionalReceipts,...(Object.keys(threeDReceipts).length ? {threeDApps:threeDReceipts} : {}),sourceInputs:[...sourceInputs].map(([path,sha256])=>({path,sha256})),apps:apps.map(a=>a.id),qualification:filesPreview ? 'Isolated Files workflow candidate.' : 'Source-assembled candidate. Real viewer/browser/account acceptance remains separate; WordCraft engine is a verified prebuilt input.'};
+  ...(speechReceipt?{speechEngine:speechReceipt}:{}),...(kiCadModels?{kiCadModels}:{}),...additionalReceipts,...(motionStudio?{motionStudio}:{}),...(Object.keys(threeDReceipts).length ? {threeDApps:threeDReceipts} : {}),sourceInputs:[...sourceInputs].map(([path,sha256])=>({path,sha256})),apps:launcherIds(),...background(),qualification:filesPreview ? 'Isolated Files workflow candidate.' : 'Source-assembled candidate. Real viewer/browser/account acceptance remains separate; WordCraft engine is a verified prebuilt input.'};
 await put('viewer-build.json',JSON.stringify(receipt,null,2)+'\n');
 console.log(JSON.stringify({output,apps:receipt.apps,sourceInputs:sourceInputs.size,engineBytes,engineSourceCommit:engine?.sourceCommit,guest:terminalEnabled,sourceAssembled:true}));

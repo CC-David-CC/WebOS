@@ -26,3 +26,5 @@ artifacts/*
 /apps/police-records/
 /apps/public-safety-portal/
 /apps/vehicle-registry/
+
+/apps/motion-studio/

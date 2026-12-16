@@ -145,6 +145,9 @@ def main():
                'apps': build['apps'], 'files': records,
                'backend': 'Existing ksu.codes service and account state retained; deployment report records running backend pins and concurrency configuration',
                'npmLockSHA256': digest((ROOT / 'package-lock.json').read_bytes())}
+    if 'motionStudio' in build:
+        receipt['motionStudio'] = build['motionStudio']
+        receipt['backgroundTools'] = build['backgroundTools']
     receipt.update(release_provenance(components, receipt['parentCommit'], pins))
     check_apps(receipt, build, json.loads((site / 'viewer-profile.json').read_bytes()),
                json.loads((site / 'assets/desktop/apps.json').read_bytes()))

@@ -1677,6 +1677,15 @@
       ],
       "guest": true,
       "source": "apps/isobar"
+    },
+    {
+      "id": "motion-studio",
+      "path": [
+        "Animation & Video",
+        "Motion Studio"
+      ],
+      "guest": false,
+      "source": "apps/motion-studio"
     }
   ]
 }
