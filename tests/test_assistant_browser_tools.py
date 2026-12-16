@@ -161,3 +161,85 @@ class Forecast(unittest.TestCase):
         for bad in [dict(choices=['[click](PRIVATE)']),dict(data,place='x\nPRIVATE'),dict(data,timezone='../PRIVATE'),
                     dict(error='PRIVATE'),None,dict(data,current=dict(data['current'],temperatureC=float('nan')))]:
             self.assertIn('could not verify', weather_summary(bad))
+
+
+class FilesGuidance(unittest.TestCase):
+    def setUp(self):
+        self.bridge = BrowserTools(None, 'fixture')
+        self.actor = dict(subject='alice',sid='session',scope='alice/thread')
+        self.calls = []
+        self.policy = dict(calculator=True,applications=True)
+        self.result = None
+        self.entries = []
+        def dispatch(identity, action, request, ticket, saved):
+            self.assertEqual(identity,('alice','session','thread'))
+            if action=='list':
+                return ('ticket',self.policy,dict(id='snapshot',commands=self.entries))
+            self.assertEqual(ticket,'ticket')
+            self.calls.append(request)
+            return ('ticket',self.policy,self.result)
+        self.bridge.rpc = dispatch
+
+    def entry(self, app, command, *fields, window='new'):
+        return dict(appId=app,id=command,windowId=window,description='PRIVATE INSTRUCTIONS',
+                    parameters=dict(type='object',properties={field:dict(type='integer' if field=='revision' else 'string')
+                                                            for field in fields}))
+
+    def test_late_files_and_legacy_tools_keep_their_indices(self):
+        self.entries.extend(self.entry('text',f'action-{i}') for i in range(75))
+        self.entries.extend([self.entry('files','inspect-folder','query'),
+                             self.entry('calculator','calculate','expression'),
+                             self.entry('calculator','plot','expression'),
+                             self.entry('weather','forecast','city')])
+        tools = self.bridge.discover(self.actor)
+        self.assertEqual(len(tools),12)
+        guide = instruction(tools)
+        self.assertNotIn('PRIVATE',guide)
+        self.assertNotIn('review-open',guide)
+        for part in ['browser_files_inspect-folder_75','Lantern','untrusted','2+2','sin(x)','forecast']:
+            self.assertIn(part,guide)
+        spec,run = tools['browser_files_inspect-folder_75']
+        self.assertNotIn('PRIVATE',str(spec))
+        name='Lantern <img> [click](bad).txt'
+        entry=dict(name=name,path='Notes/'+name,directory=False,bytes='PRIVATE',contents='PRIVATE')
+        self.result=dict(directory='Notes',revision=4,total=2,entries=[entry],owner='PRIVATE')
+        reply=run(dict(query='Lantern'))
+        self.assertEqual(self.calls[-1]['index'],75)
+        self.assertEqual(self.calls[-1]['args'],{'query':'Lantern'})
+        self.assertIn('1 of 2',reply)
+        self.assertIn('revision 4',reply)
+        for label in ['[click]','<img>','PRIVATE']:
+            self.assertNotIn(label,reply)
+        import json
+        self.assertEqual(json.loads(reply.split('\n\n    ')[1])['entries'][0]['path'],entry['path'])
+        self.policy['applications']=False
+        self.assertEqual(set(self.bridge.discover(self.actor)),{
+            'browser_calculator_calculate_76','browser_calculator_plot_77'})
+
+    def test_review_outcomes_and_rejected_arguments(self):
+        self.entries.extend([self.entry('files','review-open','path','revision',window='12'),
+                             self.entry('files','review-open','path','revision'),
+                             self.entry('files','review-move','path','revision')])
+        tools=self.bridge.discover(self.actor)
+        self.assertEqual(list(tools),['browser_files_review-open_0'])
+        guide=instruction(tools)
+        self.assertIn('numeric revision',guide)
+        self.assertIn('.txt',guide)
+        self.assertNotIn('inspect-folder',guide)
+        _,run=tools['browser_files_review-open_0']
+        args=dict(path='Notes/Lantern.txt',revision=4)
+        for invalid in [dict(args,path='other.md'),dict(args,path='../other.txt'),dict(args,revision=True),
+                        dict(args,revision='4'),dict(args,extra=1)]:
+            run(invalid)
+        self.assertFalse(self.calls)
+        for status in ('opened','activated','cancelled','stale'):
+            self.result=dict(status=status,path=args['path'],private='PRIVATE')
+            answer=run(args)
+            self.assertIn(status,answer)
+            self.assertNotIn('PRIVATE',answer)
+        for bad in (None,dict(status='opened',path='Notes/other.txt'),dict(error='PRIVATE')):
+            self.result=bad
+            answer=run(args)
+            self.assertNotIn('opened',answer)
+            self.assertNotIn('PRIVATE',answer)
+        self.assertEqual(len(self.calls),7)

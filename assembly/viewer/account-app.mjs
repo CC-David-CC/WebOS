@@ -80,7 +80,12 @@ export function mountAccountApp(mount, host, kind, officeRecovery = null, appAge
       if (launch.storage !== 'account' || launch.owner !== context.owner) throw Error('An account file launch is required.');
       const restore = ['text','wordcraft','pdfcraft','gridcraft','deckcraft'].includes(kind) && launch.restore === true;
       resource = {path: launch.path, ...(restore ? {restore: true} : launch.sha256 ? {sha256: launch.sha256} : {})};
-      if (!restore && !resource.sha256) resource.sha256 = (await context.files.version(resource.path)).sha256;
+      if (kind === 'text' && !restore && launch.acceptedRevision) resource.acceptedRevision = launch.acceptedRevision;
+      if (!restore && !resource.sha256) {
+        const current = await context.files.version(resource.path);
+        resource.sha256 = current.sha256;
+        if (kind === 'text' && !resource.acceptedRevision && current.acceptedRevision) resource.acceptedRevision = current.acceptedRevision;
+      }
     }
     if (!valid()) throw new DOMException('Account view closed.', 'AbortError');
     const activateFile = file => {
@@ -108,7 +113,21 @@ export function mountAccountApp(mount, host, kind, officeRecovery = null, appAge
       if (!choices.length) throw Error('No installed viewer supports this PLY format.');
       return choices;
     };
+    // A chat can request activation only through the original Files review.
+    // Keep the command signal transient. It must never enter window storage.
+    const reviewedText = async (file, launch) => {
+      const live = () => valid() && context.valid() && !file.commandSignal.aborted;
+      if (!live() || guest || kind !== 'files' || file.openWith !== undefined ||
+          typeof file.path !== 'string' || !/\.txt$/i.test(file.path) || !appAvailable('text')) {
+        throw new DOMException('File review expired.', 'AbortError');
+      }
+      const {path, sha256, acceptedRevision, commandSignal} = file;
+      const window = await host.desktop.reviewTextFile({path, sha256, acceptedRevision, commandSignal}, context.owner, launch);
+      if (!live() || (launch && !window)) throw new DOMException('File review expired.', 'AbortError');
+      return !!window;
+    };
     const activateBeforeRead = async file => {
+      if (file.commandSignal) return reviewedText(file, false);
       if (activateFile(file)) return true;
       const checkpoint = kind === 'files' && isSavedGamePath(file.path);
       if (guest || (!checkpoint && !mirrorFileEditors.has(accountFileApp(file.path, kind)))) return false;
@@ -135,6 +154,10 @@ export function mountAccountApp(mount, host, kind, officeRecovery = null, appAge
     };
     const openFile = async file => {
       if (!valid()) throw new DOMException('Account view closed.', 'AbortError');
+      if (file.commandSignal) {
+        await reviewedText(file, true);
+        return {status:'opened'};
+      }
       // A second Files instance may have opened it while this read waited.
       if (file.openWith===undefined && activateFile(file)) return {status: 'activated'};
       if (file.openWith!==undefined && (kind!=='files' || !openChoices(file.path, file.data).some(app=>app.id===file.openWith))) {
@@ -279,6 +302,14 @@ export function mountAccountApp(mount, host, kind, officeRecovery = null, appAge
       displayName: session.public.name,
       ...(['wordcraft','pdfcraft','gridcraft','deckcraft'].includes(kind) ? {url: new URL(kind+'/index.html', document.baseURI).href} : {})});
     if (!view || typeof view.dispose !== 'function' || !(view.element instanceof HTMLElement)) throw Error('Invalid account app view.');
+    if (kind === 'text' && !guest && view.reviewVersion) {
+      host.desktop.registerTextReview?.(host.w, file => {
+        if (!valid() || !context.valid() || context.owner !== host.w.ownerSub) {
+          throw new DOMException('Text review expired.', 'AbortError');
+        }
+        return view.reviewVersion(file, authority);
+      }, host.signal);
+    }
     if (kind === 'files' && !guest) {
       element.addEventListener('webos-account-folder-changed', event => {
         if (valid() && context.valid() && event.detail?.owner === context.owner) {
@@ -292,7 +323,7 @@ export function mountAccountApp(mount, host, kind, officeRecovery = null, appAge
     if(kind==='pdfcraft')delete host.w.pdfcraftImport;
     if(officeRecovery)delete host.w[kind+'Import'];
     if (['text','wordcraft','pdfcraft','gridcraft','deckcraft'].includes(kind)) {
-      let lastPath = resource?.path ?? null, lastRevision = resource?.sha256 ?? null;
+      let lastPath = resource?.path ?? null, lastRevision = resource?.sha256 ?? null, lastAccepted = resource?.acceptedRevision;
       const synchronize = binding => {
         if (delegated) {
           const key = JSON.stringify([binding.loaded, binding.documentId, binding.path]);
@@ -302,8 +333,11 @@ export function mountAccountApp(mount, host, kind, officeRecovery = null, appAge
         if(kind==='wordcraft'&&binding.path!==null)delete host.w.wordcraftRecoveryAsCopy;
         if(kind==='pdfcraft'&&binding.path!==null)delete host.w.pdfcraftRecoveryAsCopy;
         if(officeRecovery&&binding.path!==null)delete host.w[kind+'RecoveryAsCopy'];
-        host.desktop.updateAccountFileBinding(host.w, {owner: context.owner, path: binding.path, sha256: binding.revision});
-        const changed = binding.path !== lastPath || binding.revision !== lastRevision;
+        const acceptedRevision = kind === 'text' ? binding.acceptedRevision : undefined;
+        host.desktop.updateAccountFileBinding(host.w, {owner: context.owner, path: binding.path, sha256: binding.revision,
+          ...(acceptedRevision && {acceptedRevision})});
+        const changed = binding.path !== lastPath || binding.revision !== lastRevision || acceptedRevision !== lastAccepted;
+        lastAccepted = acceptedRevision;
         lastPath = binding.path;
         lastRevision = binding.revision;
         if (!changed || guest || !binding.path || !binding.revision || !valid() || !context.valid()) return;
