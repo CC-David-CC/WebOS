@@ -607,6 +607,9 @@ def exercise(browser, app, phone=False, draft=False, final_race=False, takeover=
             begin('list',turn=TURN)
             listing=reply()
             assert type(listing.get('documentConsent')) is int and listing['documentConsent']==1 and PATH not in str(listing) and 'documentToken' not in str(listing),listing.keys()
+            if reload_case == "copy":
+                from assistant_text_brokers import check_text_listing
+                check_text_listing(listing, app)
             commands={c['id']:dict(id=listing['id'],index=i,turn=TURN)
                       for i,c in enumerate(listing['commands']) if c['appId']=='text'}
             assert not any(PATH in str(item) for item in listing['commands'])
