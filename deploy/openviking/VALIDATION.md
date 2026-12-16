@@ -1,6 +1,6 @@
 # Local qualification report · 16 December 2026
 
-**Status** — Local development candidate. Production billing and deployment qualification are outstanding. There were no live debits, public pushes, production database writes or deployments.
+**Status** — Local development candidate. Both browser paths passed isolated settlement and restart checks. Production fleet qualification is outside this run. There were no live debits, public pushes, production database writes or deployments.
 
 ## Source lineage
 
@@ -26,12 +26,24 @@ The parent changes assembly/viewer/account-app.mjs, scripts/{ai_chat_sso,open_we
 * The Files and graphing Calculator packages from the assembled viewer passed the context menu handoff, visible folder listing and calculation in both launchers. The fixture uses a simulated desktop launch and account listing. Weather used the live WebOS provider and showed the timestamp and a stale warning on a cached response. A scripted WebUI tool stream produced one confirmed calculation and exactly one evidence block before and after the tool response.
 * The pinned WordCraft CLI built from ff5edad3. The save exercise submitted a draft, fulfilled a pending WebOS ticket, verified saved SHA-256 prefix 0a5b8209b39f, then reopened the stored DOCX with a new sign-in in the locally served WordCraft browser engine. The text was visible in the editor. This exercise entered at the WordCraft service rather than a live model tool call.
 * 67 Python tests and 48 subtests passed in the combined WebOS suite, including inference, compaction, sign-in, storage, queue, ledger and real retrieval. 120 Node tests passed. Fork pgvector tests passed 248 with two separate-pool cases skipped. Open WebUI commands, accounts and streaming smoke checks passed. The clean bootstrap created and reopened the test homes. The browser toolbar test verified cancellation, launch, memory confirmation, forgetting and cross-client profile display.
-* On disposable clones, inference_api.py passed retry, insufficient balance, failure/refund, streaming, isolation and recovery against a test worker. Both inference_meter.psql and inference_public_billing_policy.psql passed. Eight signed checkpoint recovery cases each settled at 62 synthetic CC, including concurrent and repeated deliveries. Example hashed request references are 9ef28ed04b37, 0a206054ad49 and c90f54c3669c. These are separate database tests. The browser gateway returns simulated rates and receipts.
+* On disposable clones, inference_api.py passed retry, insufficient balance, failure/refund, streaming, isolation and recovery against a test worker. Both inference_meter.psql and inference_public_billing_policy.psql passed. Eight signed checkpoint recovery cases each settled at 62 synthetic CC, including concurrent and repeated deliveries. Example hashed request references are 9ef28ed04b37, 0a206054ad49 and c90f54c3669c. These are separate database tests. The first browser pass used simulated receipts. The second used the installed dispatcher and an isolated ledger.
 
-## Remaining qualification
+## Measured browser settlement
 
-The installed chat route is newer than the original assembly. The candidate incorporates the installed private channel and catalog routing in webos_compute/chat_control.py and chat_router.py. LibreChat sends signed foreground jobs and distinct compaction jobs to the private dispatch socket. Open WebUI binds its backend credential to the WebOS subject, selects its catalog model and fetches webui-receipts from the private inference gateway. The reviewed dispatcher uses the same account admission and worker meter as public inference. The checked-out assembly does not contain the full running fleet overlay or its worker checkpoints.
+The isolated gateway ran all 19 files pinned in inference.sha256, verified against the host including the four active overrides. The standalone service issued WebUI credentials bound to the signed subject. AI Chat used its private dispatch socket. WebUI used the internal HTTP route and its native receipt endpoint. A local worker bridge verified dispatch signatures, obtained authorization before inference and submitted signed llama.cpp usage to the actual meter. The model was Qwen3 1.7B on CPU. The catalog slot exercised the qwen4-llm-49-gpu pricing group of qwen-groups-20261210-v1 solely for synthetic ledger tests.
 
-Full acceptance needs an isolated instance of that dispatch service and the api.ksu.codes-compatible worker meter, test keys, a matching catalog and test balances. Verify both browser receipts, replay and insufficient balance there, including the CPU branch and GPU checkpoint paths. Do not use the live socket or charge live accounts. CPU continuations currently skip the WordCraft context adapter. The local browser harness replaces the outer desktop transport and worker billing, so it cannot establish those end-to-end guarantees.
+| Client | Subject | Input | Cached | Output | Posted CC | SHA-256 request prefix |
+|---|---|---:|---:|---:|---:|---|
+| AI Chat | A | 327 | 0 | 43 | 646 | e937f8903a7a |
+| Open WebUI | A | 794 | 3 | 45 | 1237 | 60d9046aa366 |
+| AI Chat | B | 273 | 1 | 41 | 566 | a748ddff0ab6 |
+
+Each request included three of six blocks exactly once. Each input and answer contained only its authorized code. Only A had Finch. The forgotten scale was absent. Each browser receipt matched one posted charge with zero transfer fee. Unfunded requests returned 402 with zero charge. The completed dispatch replay 6c135949257a settled once at 178 CC. An earlier independent retry test posted 199 CC once. Its initial isolation assertion reused the unfunded thread identifier, so the test now uses distinct threads.
+
+After restarting PostgreSQL, MongoDB, both chat services, the gateway, inference service, model, signed worker bridge, embeddings and OpenViking, Chromium reopened all three saved turns and clicked each citation. The request count remained 28 and balances remained 7740 and 9434. A subsequent attachment-free turn with both defaults disabled returned 23 without profile or evidence and settled at 156 CC (f9c58d165ade). Rechecking saved receipts, settings and sources preserved 29 requests and balances of 7584 and 9434. The inference bootstrap also passed on a second fresh PostgreSQL cluster.
+
+## Limits
+
+The local harness supplies the outer desktop session transport. It uses real test principals and Files homes. The signed bridge buffers streamed responses and reports local model counters. It does not exercise production GPU hardware, checkpoint transfer between physical hosts or the separate CPU continuation route. CPU continuations retain their existing behavior of skipping the WordCraft context adapter. No production fleet credentials are included. Keep the private runtime archive separate from client packages.
 
 The viewer artifact is the development-only files-preview profile with both launchers. The WordCraft engine was checked separately. Existing user data, receipts and both native histories must be retained for any later deployment. See README.md for rollback and access-retention details.

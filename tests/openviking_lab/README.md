@@ -73,3 +73,39 @@ python scripts/package_viewer_backend.py --pinned-components --output "$LAB/pack
 ```
 
 For the fork tests, set OV_PGVECTOR_TEST_DSN to a separate disposable database with vector installed. For the WebUI fixture scripts unset external PostgreSQL and PYTHONPATH overrides. Separately exercise tests/inference_api.py with TEST_INFERENCE_SERVICE and a synthetic funded/unfunded pair in TEST_INFERENCE_ACCOUNTS. Apply scripts/webos_inference/schema.sql, migrations 002 through 007, grants, meter_grants and the supplied group tariff. Run tests/inference_public_billing_policy.psql, tests/inference_meter.psql with an unencumbered synthetic actor and tests/inference_receipt_recovery.py's check_checkpoint_recovery with private test slot keys. Meter tests require the storage sponsorship migrations through 058. Keep these tests on their own clone.
+
+## Isolated billing rehearsal
+
+The first run above uses simulated receipts. For measured billing, use the private inference-runtime.tar.gz supplied with the local artifacts. This is a separate server dependency. Keep it out of the public viewer and browser builds. The tested runtime combines webos-public-inference/bounded-d92447a0345a011e with the four active meter-1214/inf overrides (__main__, catalog, webui and chatlink). The manifest deploy/openviking/inference.sha256 pins the resulting code and SQL. Use the same Python environment as the gateway with aiohttp and psycopg. Never import host keys or use a live service file.
+
+Use the same disposable cluster after the profile, revoke and forget steps and before running empty.py or followup.py. If empty.py already ran, re-enable both defaults for AI Chat in Assistant first. Shut down the simulated gateway and the WebUI backend. Retain their databases. Work from $LAB with QA and the bootstrap environment above. Use one terminal per service or local background jobs.
+
+```sh
+mkdir -m 700 runtime
+tar -C runtime -xzf "$ARTIFACTS/inference-runtime.tar.gz"
+bash "$QA/meter/bootstrap.sh"
+source "$QA/meter/environment.sh"
+python -m webos_inference >api.log 2>&1 &
+python "$QA/worker.py" >worker.log 2>&1 &
+python "$QA/gateway.py" --metered >gateway.log 2>&1 &
+```
+
+Restart WebUI with its original isolated environment and OPENAI_API_BASE_URLS=http://127.0.0.1:19137/v1. Keep the same WebUI key and test upload storage. Keep llama.cpp on 19135 with usage and cache counters. The signed worker bridge on 19136 uses the local model, caps output at 256, reserves for 2048 input tokens for these short test cases and buffers SSE until the signed receipt is submitted. Use synthetic fixtures only. Confirm that the service binds exclusively to loopback, that state/dispatch.sock exists and that the health check at http://127.0.0.1:19136/health returns loaded=true.
+
+```sh
+test -S state/dispatch.sock
+test "$PGHOST" = "$PWD/socket" && test "$WEBOS_TEST_COMPUTE_QUEUE_DATABASE" = webos_qa_compute_queue01 || exit 1
+export PGDATABASE=webos_qa_compute_queue01
+psql -X -v ON_ERROR_STOP=1 -c "select webos_ledger.signup_credit(subject)->>'status' from webos_identity.account where username='alice'"
+python "$QA/send.py" ai-chat alice
+python "$QA/send.py" open-webui alice
+python "$QA/meter_check.py"
+psql -X -v ON_ERROR_STOP=1 -c "select webos_ledger.signup_credit(subject)->>'status' from webos_identity.account where username='bobby'"
+python "$QA/send.py" ai-chat bobby
+python "$QA/receipts.py"
+# Restart the private services with the same data, environment and keys.
+python "$QA/receipts.py"
+python "$QA/empty.py"
+```
+
+Run meter_check.py before crediting Bobby. Use a fresh lab to repeat that particular check. receipts.py can be repeated without inference. It checks actual stored inputs, answers, worker counters, tariff arithmetic, a single posted ledger operation, per-user settings, browser receipts and live citations. The snapshots must have identical balances and request counts. Run the scripted tool fixture only on the simulated gateway.

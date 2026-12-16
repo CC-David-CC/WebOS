@@ -1,6 +1,6 @@
-"""Local lab only. Simulated meter, actual PostgreSQL directory and Files, real WebOS launch handlers."""
+"""Local lab only. Optional isolated meter, actual PostgreSQL directory and Files, real WebOS launch handlers."""
 
-import hmac, json, secrets
+import hmac, json, secrets, sys
 from pathlib import Path
 from types import SimpleNamespace
 from aiohttp import web, ClientSession
@@ -16,7 +16,13 @@ ai = ai_chat_sso.AIChat(issuer, origin, "credentials/ai-chat-key")
 ai.wordcraft.access.store = store
 ui = OpenWebUI(issuer, "http://127.0.0.1:5187", "credentials/open-webui-key", None)
 keys = {p.sub: secrets.token_hex() for p in users.values()}
-ui.credential = lambda sub: keys[sub]
+metered = "--metered" in sys.argv
+if metered:
+    from webos_inference.store import Store
+
+    ui.store = Store("labinfer")
+else:
+    ui.credential = lambda sub: keys[sub]
 app = web.Application()
 ai.register(app, SimpleNamespace(billing="lab", routes=["ai-chat"]))
 app.router.add_post("/internal-open-webui/session", ui.exchange)
@@ -177,7 +183,8 @@ async def api(req):
     return await model(await req.json())
 
 
-app.router.add_route("*", "/v1/{rest:.*}", api)
+if not metered:
+    app.router.add_route("*", "/v1/{rest:.*}", api)
 
 
 async def dispatch(req):
@@ -213,5 +220,6 @@ async def start(app):
         await site.start()
 
 
-app.on_startup.append(start)
+if not metered:
+    app.on_startup.append(start)
 web.run_app(app, host="127.0.0.1", port=38141, access_log=None)
