@@ -12,7 +12,7 @@ const ctx={valid:()=>true,files:{request:async(operation,data)=>{
  const res=await fetch('/lab/USERNAME',{method:'POST',headers:{'Content-Type':'application/json','X-Lab':'LABKEY'},body:JSON.stringify({operation,...data})});
  if(!res.ok)throw Error(operation+' failed');return res.json();
 }}};
-const app=mount({session:()=>session,chatAssistantBar,w:{ownerSub:owner},signal:new AbortController().signal,desktop:{launch:id=>true},
+const app=mount({ui:{confirm:confirmDesktop},session:()=>session,chatAssistantBar,w:{ownerSub:owner},signal:new AbortController().signal,desktop:{launch:id=>true},
 storage:{signedInSubject:()=>owner,accountFileContext:async()=>ctx,pickAccountFile:async()=>'/Documents/brief.md'}});
 document.body.append(app.element);await app.ready;
 </script>

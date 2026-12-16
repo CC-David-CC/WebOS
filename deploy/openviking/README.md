@@ -8,7 +8,7 @@ Open **Assistant** on either launcher. Save a name and instructions, confirm sel
 
 In Files, choose one synchronized TXT, MD or DOCX and **Ask AI Chat**. The file is attached to a new draft in Read mode after a digest check. Ask a question, then click a source to see the verified excerpt. Enable Edit explicitly for revisions. Open WebUI uses its own uploaded files. Its native file tools also check membership when called.
 
-Use `/open Calculator`, `/calculate 6*7`, `/files /Documents` or `/weather London` in either composer. Confirm the action in the parent desktop. Results appear in the toolbar and stay out of model context. Place search sends the city to WebOS Weather, then asks before loading the forecast. Check the time and stale flag. Opening a window grants no document access. Open WebUI retains its separate per-turn discovery of registered desktop commands. AI Chat retains the confirmed WordCraft save path. A skill cannot add permissions.
+Use `/open Calculator`, `/calculate 6*7`, `/files` or `/weather London` in either composer. Confirm the action in the parent desktop. Results appear in the toolbar and stay out of model context. Place search sends the city to WebOS Weather, then asks before loading the forecast. Check the time and stale flag. Files lists up to 50 names in the visible folder. Opening a window grants no document access. Open WebUI retains its separate per-turn discovery of registered desktop commands. AI Chat retains the confirmed WordCraft save path. A skill cannot add permissions.
 
 ## Local setup
 

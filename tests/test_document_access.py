@@ -74,6 +74,8 @@ class DocumentAccessTest(unittest.TestCase):
         stale = edit_turn()
         dispatch('change-chat-access',fileId=files.identity,mode='remove')
         self.assertEqual(dispatch('list-chat-files')['files'],[])
+        with self.assertRaisesRegex(ValueError,'selected file changed'):
+            dispatch('share-chat-file',path=path,expectedDigest='0'*64)
         dispatch('share-chat-file',path=path)
         dispatch('change-chat-access',fileId=files.identity,mode='edit')
         with self.assertRaisesRegex(ValueError,'permission changed'):

@@ -19,6 +19,8 @@ with sync_playwright() as p:
     )
     assert isinstance(result["id"], int)
     page.wait_for_timeout(1800)
+    page.keyboard.press("Escape")
+    page.wait_for_timeout(1300)
     page.screenshot(path="word-browser.png")
     print("PASS WordCraft reopened saved document", result["id"])
     browser.close()

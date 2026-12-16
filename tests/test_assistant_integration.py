@@ -103,3 +103,31 @@ class RetrievalTests(unittest.TestCase):
             self.assertEqual(worker.rank(*scope, [], question, lambda: []), [])
             self.assertFalse(trace)
         worker.cleanup()
+
+
+class TurnTests(unittest.IsolatedAsyncioTestCase):
+    async def test_compaction_has_separate_stable_job_and_no_assistant(self):
+        import json
+        import secrets
+        import threading
+        from unittest.mock import AsyncMock, Mock, patch
+        import ai_chat_sso
+        token, thread, job = secrets.token_urlsafe(32), str(uuid.uuid4()), str(uuid.uuid4())
+        gateway = SimpleNamespace(
+            key=secrets.token_bytes(32), lock=threading.Lock(), active=lambda grant: True,
+            turns={token: (SimpleNamespace(subject='account'), job, time.monotonic()+60, None)},
+            wordcraft=Mock())
+        req = SimpleNamespace(headers={'Authorization': 'Bearer '+token+'.'+thread},
+                              content_length=120, json=AsyncMock(side_effect=lambda: {
+                                  'model':'qwen4-chat-compact',
+                                  'messages':[{'role':'user','content':'Compress history.'}]}))
+        with patch('webos_compute.chat_router.catalog', return_value={
+                'base':'http://127.0.0.1:19135/v1', 'models':['qwen4-chat'], 'auto':{'test-gpu':19136}}), \
+             patch('webos_compute.chat_router.healthy', return_value='test-gpu'), \
+             patch('webos_compute.chat_control.generate', return_value={
+                 'choices':[{'message':{'content':'Summary'}}]}) as generate:
+            replies = [json.loads((await ai_chat_sso.AIChat.complete(gateway, req)).text) for _ in range(2)]
+        self.assertEqual(replies[0]['id'], replies[1]['id'])
+        self.assertNotEqual(replies[0]['id'], 'chatcmpl-'+job)
+        self.assertEqual(generate.call_args.args[1]['messages'], [{'role':'user','content':'Compress history.'}])
+        gateway.wordcraft.prepare.assert_not_called()

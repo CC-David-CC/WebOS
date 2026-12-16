@@ -190,6 +190,8 @@ export function mountAccountApp(mount, host, kind, officeRecovery = null, appAge
     view = mount({instanceId, sessionId, resource, files: context.files, authority, authorize,
       ...(kind === 'files' ? {
         openChoices, resolveOpenChoices,
+        askAIChat: !guest && host.askAIChat ? (path, digest) =>
+          valid() && context.valid() && host.askAIChat(context.owner, '/' + path, digest) : undefined,
         onDirectoryChange(directory) {
           if (valid() && context.valid()) host.desktop.updateFilesDirectory?.(host.w, directory);
         },

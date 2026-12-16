@@ -1,5 +1,17 @@
 from playwright.sync_api import sync_playwright
 from pathlib import Path
+import os
+
+assets = Path(os.environ["WEBOS_TEST_VIEWER"]) / "assets/desktop"
+fixture = {
+    "command-registry.mjs": assets / "command-registry.mjs",
+    "commands.mjs": Path(__file__).with_suffix(".mjs"),
+}
+for app in ("calculator", "files"):
+    for path in (assets / "apps" / app).glob("*/*"):
+        if path.suffix in (".css", ".mjs"):
+            fixture[app + "/" + path.name] = path
+
 
 with sync_playwright() as p:
     b = p.chromium.launch()
@@ -13,11 +25,26 @@ with sync_playwright() as p:
         )
         page.locator("iframe").wait_for()
         f = page.frames[1]
-        page.add_script_tag(path="commands.js")
+        page.route(
+            "**/fixtures/**",
+            lambda route: route.fulfill(
+                path=fixture[route.request.url.split("/fixtures/")[1]]
+            ),
+        )
+        page.add_style_tag(url="/fixtures/files/index.css")
+        page.evaluate("async () => { await import('/fixtures/commands.mjs'); }")
+        page.wait_for_function(
+            "window.codiDesktopCommands.list().some(c=>c.id==='inspect-folder')"
+        )
+        page.get_by_text("brief.md", exact=True).first.click(button="right")
+        page.get_by_text("Ask AI Chat", exact=True).last.click()
+        page.wait_for_function("window.asked?.length===3")
+        assert page.evaluate("window.asked") == ["test", "/brief.md", "a" * 64]
+        print("PASS packaged Files selection")
         box = f.locator("#prompt-textarea" if app == "ai-chat" else "#chat-input")
         for text, target in [
             ("/calculate 6*7", "42"),
-            ("/files /Documents", "brief.md"),
+            ("/files", "brief.md"),
             ("/open Calculator", "Opened Calculator"),
             ("/weather London", "London, GB"),
         ]:

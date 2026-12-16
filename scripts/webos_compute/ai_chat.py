@@ -129,9 +129,12 @@ def render(payload, *, wordcraft=None):
             sources = chat_sources(rows)
             def refresh():
                 return chat_sources(wordcraft.access.context(dict(actor, draft=None)))
-            if not required_tool and not re.search(r'\b(create|draft|write|compose)\b', instruction, re.I):
-                tools = []
-            whole = required_tool or re.search(r'\b(summarize|summarise|summary|entire|whole|full text)\b', instruction, re.I)
+            create = re.match(r'^\s*(?:(?:please|can you|could you|would you)\s+)?'
+                              r'(?:create|draft|write|compose)\b', instruction, re.I)
+            if not required_tool:
+                # Only an explicit request can expose a tool. A new draft cannot edit an existing file.
+                tools = [save_tool([])] if create and document_turn and not leave_unchanged else []
+            whole = required_tool or tools or re.search(r'\b(summarize|summarise|summary|entire|whole|full text)\b', instruction, re.I)
             if sources and options['search'] and not whole:
                 try:
                     hits = retrieval.rank(subject, 'ai-chat', thread, sources, instruction, refresh)
@@ -188,6 +191,9 @@ def render(payload, *, wordcraft=None):
         if not actor or not wordcraft or len(calls) != 1 or calls[0]['function']['name'] not in ('save_wordcraft_document','edit_selected_file'):
             raise ValueError('Unrecognized document operation.')
         arguments = json.loads(calls[0]['function']['arguments'])
+        if retrieval and not required_tool and (not isinstance(arguments, dict)
+                or arguments.get('target') != 'new' or calls[0]['function']['name'] != 'save_wordcraft_document'):
+            raise ValueError('A new draft cannot change an existing document.')
         if not isinstance(arguments, dict):
             raise ValueError('Invalid WordCraft request.')
         if getattr(wordcraft,'access',None) and arguments.get('target') != 'new':

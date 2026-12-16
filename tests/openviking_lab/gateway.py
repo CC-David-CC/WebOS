@@ -83,6 +83,48 @@ async def model(body):
     print(
         "generation", len(msg), len(markers), msg.count("Quoted evidence"), flush=True
     )
+    if "LAB_TOOL_TEST" in msg:
+        # Scripted SSE exercises WebUI's real tool runner and follow-up request.
+        followup = any(m["role"] == "tool" for m in body["messages"])
+        assert msg.count("Quoted evidence") == 1
+        if followup:
+            assert "42" in str([m for m in body["messages"] if m["role"] == "tool"])
+            delta = {"content": "Confirmed calculation 42"}
+        else:
+            name = "webos_calculator_calculate"
+            assert any(t["function"]["name"] == name for t in body.get("tools", []))
+            delta = {
+                "tool_calls": [
+                    {
+                        "index": 0,
+                        "id": "call_calc",
+                        "type": "function",
+                        "function": {
+                            "name": name,
+                            "arguments": json.dumps({"expression": "6*7"}),
+                        },
+                    }
+                ]
+            }
+        frames = []
+        for part, reason in [(delta, None), ({}, "stop" if followup else "tool_calls")]:
+            frames.append(
+                "data: "
+                + json.dumps(
+                    {
+                        "id": "chatcmpl-lab",
+                        "object": "chat.completion.chunk",
+                        "model": body["model"],
+                        "choices": [
+                            {"index": 0, "delta": part, "finish_reason": reason}
+                        ],
+                    }
+                )
+                + "\n\n"
+            )
+        return web.Response(
+            text="".join(frames) + "data: [DONE]\n\n", content_type="text/event-stream"
+        )
     body.update(
         model="local",
         temperature=0,
