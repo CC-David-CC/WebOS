@@ -629,3 +629,55 @@ test('Files inspects game bytes before window activation and opens the selected 
     mounted.dispose();
   }
 });
+
+test('Files pins guest office launches through stat, mount and document saves',async t=>{
+  class Element extends EventTarget {style={};replaceChildren(){}remove(){}}
+  globalThis.HTMLElement=Element;
+  globalThis.document={baseURI:"https://desktop.invalid/",createElement:()=>new Element()};
+  globalThis.window={CODI_VIEWER_PROFILE:{apps:['document-editor','spreadsheet','wordcraft']}};
+  t.after(()=>{delete globalThis.document;delete globalThis.HTMLElement;delete globalThis.window;});
+  const owner='tab-one',session={public:{kind:'anonymous',sub:owner,sid:'session'}};
+  const sha256='a'.repeat(64),first=crypto.randomUUID()+'.1',replacement=crypto.randomUUID()+'.1';
+  let acceptedRevision=first,files;
+  const ctx={owner,valid:()=>true,files:{version:async()=>({sha256,acceptedRevision})}};
+  const w={id:1,title:'Files'},calls=[],updates=[];
+  const host={w,signal:new AbortController().signal,session:()=>session,desktop:{windows:[w],
+    activateAccountFile:()=>assert.fail('Path-only guest activation'),
+    open:(...args)=>calls.push(args),openAccountFile:(...args)=>calls.push(args),
+    updateAccountFileBinding:(_,binding)=>updates.push(binding)},
+    storage:{workspaceOwner:()=>owner,workspaceFileContext:async()=>ctx,
+      workspaceMirrorContext:async()=>({...ctx,files:{stat:async()=>({sha256,acceptedRevision})}})}};
+  const mounted=mountAccountApp(props=>{files=props;return {element:new Element(),dispose(){}};},host,'files');
+  await mounted.ready;
+  for(const [app,ext] of [['document-editor','codidoc'],['spreadsheet','codisheet']]){
+    const path='Morning.'+ext,file={path,sha256,acceptedRevision:first};
+    assert.equal(await files.activateFile({path}),false);
+    acceptedRevision=replacement;
+    await assert.rejects(files.openFile(file),/changed/);
+    assert.equal(calls.length,0);
+    acceptedRevision=first;
+    await files.openFile(file);
+    assert.deepEqual(calls.pop(),[app,{version:1,storage:'temporary',owner,path:'/'+path,sha256,acceptedRevision:first}]);
+  }
+  const path='Morning.docx';
+  assert.equal(await files.activateFile({path}),false);
+  await files.openFile({path,sha256,acceptedRevision:first});
+  const [target,selected]=calls.pop();
+  assert.equal(target,'wordcraft');
+  assert.deepEqual(selected,{path,sha256,acceptedRevision:first,owner});
+  mounted.dispose();
+  for(const provided of [selected,{path,owner}]){
+    w.launchContext={storage:'account',...provided};
+    let bound;
+    const doc=mountAccountApp(props=>{
+      assert.deepEqual(props.resource,{path,sha256,acceptedRevision:first});
+      return {element:new Element(),dispose(){},fileBinding:{
+        subscribe:fn=>{bound=fn;return ()=>{};},snapshot:()=>({loaded:true,path,revision:sha256,acceptedRevision:first})}};
+    },host,'wordcraft');
+    await doc.ready;
+    assert.deepEqual(updates.pop(),selected);
+    bound({loaded:true,path,revision:sha256,acceptedRevision:replacement});
+    assert.deepEqual(updates.pop(),{...selected,acceptedRevision:replacement});
+    doc.dispose();
+  }
+});

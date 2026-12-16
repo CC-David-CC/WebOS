@@ -44,6 +44,7 @@ export function mountAccountApp(mount, host, kind, officeRecovery = null, appAge
   const commands = kind === 'gridcraft' ? gridCommands : appAgentCommands;
   const workspace = host.storage.workspaceFileContext;
   const guest = !!workspace && host.session()?.public.kind === 'anonymous';
+  const tracksFileRevision = kind === 'text' || kind === 'wordcraft';
   const delegated = !guest && commands && typeof host.registerAgentView === 'function';
   const invocations = delegated ? new WeakMap() : null;
   const instanceId = delegated ? pendingInstances.get(host.w) ?? crypto.randomUUID() : String(host.w.id);
@@ -80,11 +81,11 @@ export function mountAccountApp(mount, host, kind, officeRecovery = null, appAge
       if (launch.storage !== 'account' || launch.owner !== context.owner) throw Error('An account file launch is required.');
       const restore = ['text','wordcraft','pdfcraft','gridcraft','deckcraft'].includes(kind) && launch.restore === true;
       resource = {path: launch.path, ...(restore ? {restore: true} : launch.sha256 ? {sha256: launch.sha256} : {})};
-      if (kind === 'text' && !restore && launch.acceptedRevision) resource.acceptedRevision = launch.acceptedRevision;
+      if (tracksFileRevision && !restore && launch.acceptedRevision) resource.acceptedRevision = launch.acceptedRevision;
       if (!restore && !resource.sha256) {
         const current = await context.files.version(resource.path);
         resource.sha256 = current.sha256;
-        if (kind === 'text' && !resource.acceptedRevision && current.acceptedRevision) resource.acceptedRevision = current.acceptedRevision;
+        if (tracksFileRevision && !resource.acceptedRevision && current.acceptedRevision) resource.acceptedRevision = current.acceptedRevision;
       }
     }
     if (!valid()) throw new DOMException('Account view closed.', 'AbortError');
@@ -96,6 +97,9 @@ export function mountAccountApp(mount, host, kind, officeRecovery = null, appAge
           return !!host.desktop.activateAccountFile({path: file.path, owner: context.owner}, 'text');
         }
         const target = accountFileApp(file.path, kind);
+        // The pre-read activation carries a path only. A WordCraft draft may
+        // still belong to a previous file at that path.
+        if (guest && target === 'wordcraft') return false;
         if (isSavedGamePath(file.path) || /[.]doc$/i.test(file.path) || isPly(file.path) || isProjectJson(file.path) || isFpgaSource(file.path) || isMcraftPackage(file.path) || appSpecificFileOpeners.has(target) || restoredOfficeApps.has(target)) return false;
       }
       return !!host.desktop.activateAccountFile({path: file.path, owner: context.owner});
@@ -188,9 +192,12 @@ export function mountAccountApp(mount, host, kind, officeRecovery = null, appAge
         if (!available) throw Error('The editor for this file is unavailable. Use Download to keep a copy.');
         const path = '/' + file.path;
         const mirror = await host.storage.workspaceMirrorContext();
+        // A copy can have the same path and bytes as the selected temporary file.
+        const selected = guest && (target === 'document-editor' || target === 'spreadsheet') && file.acceptedRevision;
         const current = async () => {
           const item = await mirror.files.stat(path).catch(() => null);
-          return item?.sha256 === file.sha256 && item.status !== 'conflict';
+          return item?.sha256 === file.sha256 && item.status !== 'conflict' &&
+            (!selected || item.acceptedRevision === selected);
         };
         let matched = await current();
         if (!matched && !guest && valid() && mirror.valid()) {
@@ -199,7 +206,8 @@ export function mountAccountApp(mount, host, kind, officeRecovery = null, appAge
         }
         if (!valid() || !mirror.valid() || mirror.owner !== context.owner) throw new DOMException('Account view closed.', 'AbortError');
         if (!matched) throw Error('The selected file changed or has a conflict. Refresh Files and select it again.');
-        host.desktop.open(target,{version:1,storage:guest ? 'temporary' : 'mirror',path,sha256:file.sha256,owner:context.owner});
+        host.desktop.open(target,{version:1,storage:guest ? 'temporary' : 'mirror',path,sha256:file.sha256,
+          ...(selected && {acceptedRevision:selected}),owner:context.owner});
         return {status:'opened'};
       }
       if (target === 'audio-editor') {
@@ -333,7 +341,7 @@ export function mountAccountApp(mount, host, kind, officeRecovery = null, appAge
         if(kind==='wordcraft'&&binding.path!==null)delete host.w.wordcraftRecoveryAsCopy;
         if(kind==='pdfcraft'&&binding.path!==null)delete host.w.pdfcraftRecoveryAsCopy;
         if(officeRecovery&&binding.path!==null)delete host.w[kind+'RecoveryAsCopy'];
-        const acceptedRevision = kind === 'text' ? binding.acceptedRevision : undefined;
+        const acceptedRevision = tracksFileRevision ? binding.acceptedRevision : undefined;
         host.desktop.updateAccountFileBinding(host.w, {owner: context.owner, path: binding.path, sha256: binding.revision,
           ...(acceptedRevision && {acceptedRevision})});
         const changed = binding.path !== lastPath || binding.revision !== lastRevision || acceptedRevision !== lastAccepted;
