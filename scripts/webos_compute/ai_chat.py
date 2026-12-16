@@ -211,7 +211,8 @@ def render(payload, *, wordcraft=None):
             tools = []
         if bridge and not required_tool and not hits and not references and not tools:
             from .browser_tools import instruction as browser_instruction, requested_plot
-            browser_actions = bridge.discover(actor)
+            review = payload.get('_editor_review')
+            browser_actions = bridge.discover(actor, review) if review and not marker else bridge.discover(actor)
             if review_target is not None:
                 review_tool = review_choice(review_target,browser_actions)
                 if not review_tool:
@@ -283,7 +284,15 @@ def render(payload, *, wordcraft=None):
         if len(calls) != 1 or calls[0]['function']['name'] not in browser_actions:
             raise ValueError('Choose one permitted browser command.')
         function = calls[0]['function']
-        text = browser_actions[function['name']][1](json.loads(function['arguments']))
+        action = browser_actions[function['name']]
+        if getattr(action[1], 'editor_review', False) is True:
+            from .browser_tools import NO_EDITOR, structured_conversion
+            text = NO_EDITOR
+            if (len(result['choices']) == 1 and result.get('error') is None and result.get('type') != 'error'
+                    and result.get('status') in (None, 'completed') and result.get('incomplete_details') is None):
+                text = structured_conversion(choice, {function['name']: action}, NO_EDITOR)
+        else:
+            text = action[1](json.loads(function['arguments']))
     elif calls:
         if not body.get('tools'):
             raise ValueError('No file operation was requested.')

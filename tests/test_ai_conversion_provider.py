@@ -47,7 +47,7 @@ class ConversionProvider(unittest.IsolatedAsyncioTestCase):
 
         async def accept(request):
             self.bearer = request.headers['X-WebOS-Turn']
-            return web.json_response({}, status=self.accept_status)
+            return web.json_response(getattr(self, 'receipt', {}), status=self.accept_status)
 
         self.accept_status = 200
         upstream = web.Application()

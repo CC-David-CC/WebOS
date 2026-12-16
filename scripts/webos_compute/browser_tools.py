@@ -3,6 +3,7 @@ import asyncio
 import concurrent.futures
 import hashlib
 import json
+import math
 import os
 import re
 import secrets
@@ -308,6 +309,89 @@ class _ListingProof:
         self.expires = time.monotonic() + 120
 
 
+NO_EDITOR = 'Desktop review was not confirmed. Check the editor. Do not retry.'
+_EDITOR_DESCRIPTION = {
+    ('image-editor', 'inspect-size-v1'): 'Ask to share image width and height in pixels and whether there are unsaved edits.',
+    ('replicad', 'inspect-model-v2'): 'Ask to share the visible box or cylinder parameters in millimetres, revision and edit status.',
+    ('replicad', 'set-parameters-v2'): 'Ask to change the inspected model parameters in millimetres. No save, preview or export.',
+}
+
+
+def _record(properties):
+    return dict(type='object', properties=properties, required=list(properties), additionalProperties=False)
+
+
+_SIZE = dict(type='number', exclusiveMinimum=0, maximum=10000)
+_OFFSET = dict(type='number', minimum=-10000, maximum=10000)
+_MODEL = _record(dict(format=dict(type='string', enum=['codi.primitive-model/1']),
+                      shape=dict(type='string', enum=['box', 'cylinder']),
+                      width=_SIZE, depth=_SIZE, height=_SIZE,
+                      holeDiameter=dict(type='number', minimum=0, maximum=10000), holeX=_OFFSET, holeY=_OFFSET))
+_SET_MODEL = _record(dict(revision=dict(type='integer', minimum=0), model=_MODEL))
+
+
+def _model(value):
+    if (not isinstance(value, dict) or value.keys() != _MODEL['properties'].keys()
+            or value['format'] != 'codi.primitive-model/1' or value['shape'] not in ('box', 'cylinder')):
+        return False
+    for name in ('width', 'depth', 'height', 'holeDiameter', 'holeX', 'holeY'):
+        n = value[name]
+        if type(n) not in (float, int) or not -10000 <= n <= 10000:
+            return False
+    width, depth = value['width'], value['depth']
+    radius = value['holeDiameter'] / 2
+    x, y = abs(value['holeX']), abs(value['holeY'])
+    return (min(width, depth, value['height']) > 0 and radius >= 0 and
+            (radius == 0 or (x + radius < width / 2 and y + radius < depth / 2
+                             if value['shape'] == 'box' else math.hypot(x, y) + radius < width / 2)))
+
+
+def _editor_result(command, args, result):
+    if not isinstance(result, dict) or type(result.get('dirty')) is not bool:
+        return False
+    if command == 'inspect-size-v1':
+        return (set(result) == {'width', 'height', 'dirty'}
+                and all(file_number(result[k]) and result[k] > 0 for k in ('width', 'height')))
+    return (set(result) == {'model', 'revision', 'dirty'} and _model(result['model'])
+            and file_number(result['revision']) and (command == 'inspect-model-v2' or
+            (command == 'set-parameters-v2' and result['dirty'] and result['model'] == args['model']
+             and result['revision'] == args['revision'] + 1)))
+
+
+class EditorReview:
+    """Only a direct saved generation and its authenticated socket can mark an offer."""
+    def __init__(self, live, expires, generation):
+        self.live, self.expires, self.generation = live, expires, generation
+        self.listed = self.used = self.withdrawn = False
+        self.previous = None
+
+    def spec(self, entry, index):
+        command, app, window = entry['id'], entry['appId'], entry.get('windowId')
+        description = _EDITOR_DESCRIPTION.get((app, command))
+        if (not self.listed or not description or not isinstance(window, str)
+                or not re.fullmatch(r'[1-9][0-9]{0,15}', window) or int(window) >= 2**53
+                or set(entry) != {'id', 'appId', 'windowId', 'description', 'parameters'}):
+            return
+        if command == 'set-parameters-v2':
+            if not self.previous or self.previous[:2] != (window, index):
+                return
+            schema = _SET_MODEL
+        else:
+            schema = _record({}) if app == 'replicad' else dict(type='object', properties={}, additionalProperties=False)
+        # Compare JSON types, including false versus zero, then publish only constants.
+        if json.dumps(entry['parameters'], sort_keys=True) == json.dumps(schema, sort_keys=True):
+            return description, schema
+
+    def args_ok(self, command, args):
+        if self.used or not isinstance(args, dict):
+            return False
+        self.used = True
+        if command != 'set-parameters-v2':
+            return not args
+        return (self.previous is not None and set(args) == {'revision', 'model'} and _model(args['model'])
+                and file_number(args['revision']) and args['revision'] == self.previous[2] < 2**53 - 1)
+
+
 class BrowserTools:
     def __init__(self, gateway, cookie):
         self.gateway = gateway
@@ -427,6 +511,10 @@ class BrowserTools:
         self.loop = asyncio.get_running_loop()
         pending = {}
         blank_lists = set()
+        # A receipt belongs to this socket's current unique lifetime. It
+        # contains no file name, document token, shape, dimensions or chat text.
+        inspections = None
+        review_replies = {}
 
         source = self._digest(identity)
         receiver = object()
@@ -467,10 +555,12 @@ class BrowserTools:
             finally:
                 self._forget(key)
 
-        async def call(action, payload, revision=None, saved=None, inspect_folder=False, blank=None, conversion=None):
+        async def call(action, payload, revision=None, saved=None, inspect_folder=False, blank=None, conversion=None, editor=None):
+            nonlocal inspections
+            review, window, command = editor if editor else (None, None, None)
             guard = conversion or blank
             def live():
-                return ((conversion is not None or blank_enabled()) and unique() and guard[0]()
+                return ((editor is not None or conversion is not None or blank_enabled()) and unique() and guard[0]()
                         and time.monotonic() < min(guard[1], grant.expires))
 
             if draft and not saved:
@@ -478,6 +568,13 @@ class BrowserTools:
             policy = await authorized(saved)
             if not policy or socket.closed or (revision and revision != policy['revision']):
                 return None
+            if editor:
+                guard = (review.live, review.expires)
+                if draft or not live() or policy['applications'] is not True:
+                    if action != 'list':
+                        return None
+                    # An incompatible request may still use its ordinary tools.
+                    review = guard = None
             if guard and (not live() or policy['applications'] is not True):
                 return None
             key = secrets.token_hex(16)
@@ -488,6 +585,19 @@ class BrowserTools:
             try:
                 envelope = dict(id=key, action=action, request=payload, thread=identity[2],
                                 revision=policy['revision'])
+                if review:
+                    envelope['reviewGeneration'] = review.generation
+                    review_replies[key] = None
+                    if command == 'set-parameters-v2':
+                        prior, inspections = inspections, None
+                        if (not prior or not review.previous or prior[0] is not call.epoch
+                                or prior[1] != policy['revision'] or time.monotonic() >= prior[2]
+                                or prior[3:] != (window, payload['args']['revision'], review.previous[3])):
+                            return None
+                        envelope['reviewInspection'] = prior[5]
+                    elif command == 'inspect-model-v2':
+                        inspections = None
+                        inspect_until = time.monotonic() + 28
                 if blank and draft and action == 'execute' and saved:
                     # Only the originating draft socket receives this hint.
                     # It can keep a local focus control when the saved URL
@@ -525,7 +635,26 @@ class BrowserTools:
                     proof = None
                 if (socket.closed and not proof) or await authorized(saved) != policy:
                     return None
-                if guard and not live():
+                if review:
+                    response = review_replies[key] or {}
+                    matched = (live() and type(response.get('reviewGeneration')) is int
+                               and response['reviewGeneration'] == review.generation)
+                    if action == 'list':
+                        review.listed = matched
+                        offer = response.get('reviewSet')
+                        if (matched and inspections and inspections[0] is call.epoch
+                                and inspections[1] == policy['revision'] and time.monotonic() < inspections[2]
+                                and isinstance(offer, dict) and set(offer) == {'index', 'inspection'}
+                                and file_number(offer['index']) and offer['inspection'] == inspections[5]):
+                            review.previous = (inspections[3], offer['index'], inspections[4], inspections[5])
+                    elif matched and response.get('reviewWithdrawn') is True and value is None:
+                        review.withdrawn = True
+                        return None
+                    elif not matched or not _editor_result(command, payload['args'], value):
+                        return None
+                    elif command == 'inspect-model-v2' and time.monotonic() < inspect_until:
+                        inspections = (call.epoch, policy['revision'], inspect_until, window, value['revision'], key)
+                elif guard and not live():
                     return None
                 if proof and self._listings.get(key) is proof and time.monotonic() < proof.expires:
                     proof.approved.set_result(True)
@@ -535,13 +664,17 @@ class BrowserTools:
                     await socket.close()
                 return None
             finally:
+                review_replies.pop(key, None)
                 pending.pop(key, None)
                 blank_lists.discard(key)
                 if guard and action == 'execute' and not future.done() and not socket.closed:
                     future.cancel()
                     try:
-                        await socket.send_json(dict(type='cancel-convert' if conversion else 'cancel-blank', id=key, thread=identity[2],
-                                                    revision=policy['revision']))
+                        cancel = dict(type='cancel-convert' if conversion else 'cancel-blank', id=key,
+                                      thread=identity[2], revision=policy['revision'])
+                        if review:
+                            cancel.update(type='cancel-review', reviewGeneration=review.generation)
+                        await socket.send_json(cancel)
                     except (ConnectionError, RuntimeError):
                         pass
                 if proof and not proof.approved.done():
@@ -594,6 +727,8 @@ class BrowserTools:
                 except (ValueError, TypeError, KeyError):
                     break
                 if future and not future.done():
+                    if reply['id'] in review_replies:
+                        review_replies[reply['id']] = reply
                     proof = self._listings.get(reply['id'])
                     if proof and unique():
                         proof.received = True
@@ -622,7 +757,7 @@ class BrowserTools:
             self._forget(key)
         await asyncio.gather(*(ws.close() for group in self.connections.values() for ws in group))
 
-    async def exchange(self, identity, action, payload=None, ticket=None, saved=None, inspect_folder=False, blank=None, conversion=None):
+    async def exchange(self, identity, action, payload=None, ticket=None, saved=None, inspect_folder=False, blank=None, conversion=None, editor=None):
         group = self.connections.get(identity, {})
         # Two visible copies of a thread are ambiguous. Never pick an arbitrary window.
         if len(group) != 1:
@@ -633,6 +768,8 @@ class BrowserTools:
         options = {'blank': blank} if blank else {}
         if conversion:
             options['conversion'] = conversion
+        if editor:
+            options['editor'] = editor
         reply = await call(action, payload, ticket[1] if ticket else None, saved, inspect_folder, **options)
         if not reply or len(group) != 1 or socket not in group:
             return None
@@ -714,11 +851,13 @@ class BrowserTools:
             return files_summary(files_result('review-convert',expected,result[2]))
         return {name: (dict(type='function',function=spec),invoke)}
 
-    def discover(self, actor):
+    def discover(self, actor, review=None):
         identity = self.identity(actor)
         saved = actor['scope'].rsplit('/', 1)[1]
         turn = secrets.token_hex(16)
-        reply = self.rpc(identity, 'list', dict(turn=turn), None, saved)
+        editor = (review, None, None) if isinstance(review, EditorReview) and not actor.get('tool_draft') else None
+        extra = (False, None, None, editor) if editor else ()
+        reply = self.rpc(identity, 'list', dict(turn=turn), None, saved, *extra)
         if not reply:
             return {}
         ticket, policy, listing = reply
@@ -751,7 +890,14 @@ class BrowserTools:
                 continue
             app, command = entry['appId'], entry['id']
             description = str(entry.get('description',''))[:250]
-            if app == 'files':
+            if app in ('image-editor', 'replicad'):
+                if not editor or not bound_editors or policy['applications'] is not True:
+                    continue
+                spec = review.spec(entry, i)
+                if not spec:
+                    continue
+                description, schema = spec
+            elif app == 'files':
                 spec = files_spec(command, schema, entry.get('windowId'))
                 if not spec:
                     continue
@@ -770,12 +916,24 @@ class BrowserTools:
             name = ('browser_' + entry['appId'] + '_' + entry['id'])[:54] + '_' + str(i)
             spec = dict(type='function', function=dict(name=name, parameters=schema,
                         description=description))
-            def invoke(args, index=i, app=entry["appId"], command=entry["id"]):
+            def invoke(args, index=i, app=entry["appId"], command=entry["id"], window=entry.get("windowId")):
                 if not isinstance(args, dict) or len(json.dumps(args)) > 2000:
                     raise ValueError('Invalid browser command arguments.')
                 if app == 'files' and not valid_file_args(command,args):
                     return 'Use the advertised Files arguments and a listed .txt path with its numeric revision.'
                 request = dict(id=listing['id'], index=index, args=args, turn=turn)
+                if app in ('image-editor', 'replicad'):
+                    if not review.args_ok(command, args):
+                        return NO_EDITOR
+                    result = self.rpc(identity, 'execute', request, ticket, saved, False, None, None,
+                                      (review, window, command))
+                    if not result or not _editor_result(command, args, result[2]):
+                        return NO_EDITOR
+                    data = result[2]
+                    if app == 'image-editor':
+                        state = 'Unsaved changes.' if data['dirty'] else 'No unsaved changes.'
+                        return f"Image dimensions are {data['width']} × {data['height']} pixels. {state}"
+                    return 'Replicad parameters in millimetres. No save or export.\n\n    ' + json.dumps(data)
                 if identity[2].startswith('draft/') and app == 'files' and command == 'inspect-folder':
                     result = self.rpc(identity, 'execute', request, ticket, saved, True)
                 else:
@@ -802,6 +960,7 @@ class BrowserTools:
                     and re.fullmatch('[a-f0-9]{64}',offer['digest'])
                     and re.fullmatch('[a-f0-9-]{36}',listing['id'])):
                 invoke.review_offer = (listing['id'],offer['digest'],offer['revision'])
+            invoke.editor_review = entry['appId'] in ('image-editor', 'replicad')
             found[name] = (spec, invoke)
         return found
 
@@ -942,13 +1101,13 @@ def structured_blank(choice, actions):
     return actions[name][1]({})
 
 
-def structured_conversion(choice, actions):
+def structured_conversion(choice, actions, unavailable=NO_CONVERSION):
     message = choice['message']
     calls = message.get('tool_calls')
     if (choice.get('finish_reason') not in ('tool_calls','stop') or message.get('role','assistant') != 'assistant'
             or message.get('function_call') is not None or len(actions) != 1
             or not isinstance(calls,list) or len(calls) != 1 or not isinstance(calls[0],dict)):
-        return NO_CONVERSION
+        return unavailable
     call = calls[0]
     function = call.get('function')
     name, = actions
@@ -957,12 +1116,12 @@ def structured_conversion(choice, actions):
             or not isinstance(function,dict) or function.get('name') != name
             or set(function) != {'name','arguments'}
             or not isinstance(function.get('arguments'),str) or len(function['arguments']) > 8192):
-        return NO_CONVERSION
+        return unavailable
     for part in (choice,message,call,function):
         if (part.get('error') is not None or part.get('refusal') or part.get('recovered_from_text')
                 or part.get('execution_error') or part.get('status') not in (None,'completed')
                 or type(part.get('index',0)) is not int or part.get('index',0) != 0):
-            return NO_CONVERSION
+            return unavailable
     def unique(pairs):
         if len(dict(pairs)) != len(pairs):
             raise ValueError
@@ -970,7 +1129,7 @@ def structured_conversion(choice, actions):
     try:
         args = json.loads(function['arguments'], object_pairs_hook=unique)
     except (ValueError, RecursionError):
-        return NO_CONVERSION
+        return unavailable
     return actions[name][1](args)
 
 
