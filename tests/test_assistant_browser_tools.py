@@ -111,3 +111,17 @@ class DesktopRPC(unittest.IsolatedAsyncioTestCase):
         self.policy.update(calculator=False)
         self.assertFalse(await asyncio.wait_for(self.bridge.wait_for_connection(self.actor),0.5))
         self.assertEqual(self.bridge.waiters,{})
+
+
+class ExplicitPlot(unittest.TestCase):
+    def test_unique_graph_target(self):
+        from webos_compute.browser_tools import requested_plot
+        spec = ({'function':{'parameters':{'properties':{'expression':{}}}}}, None)
+        key = 'browser_calculator_plot_1'
+        actions = {key:spec, 'browser_calculator_calculate_0':spec}
+        self.assertEqual(requested_plot('Plot cos(x) in the same Calculator.', actions), key)
+        self.assertEqual(requested_plot('Please graph y = x^2', actions), key)
+        for text in ['Calculate sin(x)', 'Explain how to plot x', 'Plot prices', 'Plot x without using tools']:
+            self.assertIsNone(requested_plot(text, actions))
+        self.assertIsNone(requested_plot('Plot x', {}))
+        self.assertIsNone(requested_plot('Plot x', {**actions,'browser_calculator_plot_2':spec}))

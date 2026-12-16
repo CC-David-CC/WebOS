@@ -65,6 +65,7 @@ def render(payload, *, wordcraft=None):
     actor = payload.get('_wordcraft')
     documents = {}
     browser_actions = {}
+    plot_tool = None
     edits = {}
     required_tool = None
     hits, notice = [], ''
@@ -155,9 +156,13 @@ def render(payload, *, wordcraft=None):
             messages.insert(-1, {'role':'user','content':'Files shared with this chat:\n'+json.dumps(references)})
         bridge = getattr(getattr(wordcraft, 'access', None), 'browser_tools', None)
         if bridge and not required_tool and not hits and not references and not tools:
-            from .browser_tools import instruction as browser_instruction
+            from .browser_tools import instruction as browser_instruction, requested_plot
             browser_actions = bridge.discover(actor)
             if browser_actions:
+                plot_tool = requested_plot(instruction, browser_actions)
+                if plot_tool:
+                    browser_actions = {plot_tool: browser_actions[plot_tool]}
+                    body['tool_choice'] = {'type':'function','function':{'name':plot_tool}}
                 messages[0]['content'] += '\n' + browser_instruction(browser_actions)
                 tools = [spec for spec, _ in browser_actions.values()]
         body['messages'] = messages
@@ -193,7 +198,9 @@ def render(payload, *, wordcraft=None):
     calls = choice['message'].get('tool_calls')
     if required_tool and not (calls and len(calls) == 1 and calls[0]['function']['name'] == required_tool):
         raise ValueError('The requested save was not executed.')
-    if calls and browser_actions:
+    if plot_tool and not calls:
+        text = 'Calculator did not receive a plot command. No curve was added.'
+    elif calls and browser_actions:
         if len(calls) != 1 or calls[0]['function']['name'] not in browser_actions:
             raise ValueError('Choose one permitted browser command.')
         function = calls[0]['function']

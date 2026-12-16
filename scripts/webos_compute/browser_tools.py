@@ -215,3 +215,16 @@ def instruction(actions):
             if set(schema.get('required', [])) <= {'expression'}:
                 prompt += f' For “plot sin(x)”, call {name} with {{"expression":"sin(x)"}} and wait for confirmation.'
     return prompt
+
+
+def requested_plot(text, actions):
+    """Use a unique advertised graphing tool for explicit function plots only."""
+    if not re.match(r'^\s*(?:(?:please|can you|could you|would you)\s+)?'
+                    r'(?:plot|graph)\s+(?:y\s*=\s*)?[\w+*/().^ -]*\bx\b', text, re.I):
+        return None
+    if re.search(r"\b(?:instead|without|not|don't|except|cancel|explain only)\b", text, re.I):
+        return None
+    candidates = [name for name, (spec, _) in actions.items()
+                  if re.fullmatch('browser_calculator_plot_[0-9]+', name)
+                  and 'expression' in spec['function']['parameters'].get('properties', {})]
+    return candidates[0] if len(candidates) == 1 else None
