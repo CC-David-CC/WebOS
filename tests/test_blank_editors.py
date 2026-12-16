@@ -4,7 +4,6 @@ import concurrent.futures
 import json
 import os
 from pathlib import Path
-import runpy
 import threading
 import time
 import unittest
@@ -13,10 +12,11 @@ from unittest.mock import Mock, patch
 import uuid
 
 from webos_compute import ai_chat, browser_tools as ai
+from webui_command_fixture import load_commands
 
 
 ROOT = Path(__file__).resolve().parents[1]
-ow = runpy.run_path(str(ROOT/'apps/open-webui/backend/open_webui/utils/webos_commands.py'))
+ow = load_commands()
 PROMPTS = {'document-editor': 'Create an empty document.', 'spreadsheet': 'Please start a new blank spreadsheet.'}
 POLICY = dict(applications=True, calculator=False, revision='1')
 

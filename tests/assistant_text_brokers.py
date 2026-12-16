@@ -6,6 +6,7 @@ import runpy
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from unittest.mock import patch
+from webui_command_fixture import load_commands
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -53,8 +54,7 @@ def check_text_listing(listing, client):
         assert len(sent) == 2
 
     async def check_webui(paged):
-        helper = ROOT/'apps/open-webui/backend/open_webui/utils/webos_commands.py'
-        open_commands = runpy.run_path(str(helper))['open_commands']
+        open_commands = load_commands()['open_commands']
         sent = []
 
         async def call(event):
