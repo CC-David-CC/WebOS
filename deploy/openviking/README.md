@@ -51,6 +51,13 @@ python3 platform/desktop/tests/assistant-sidebar.py
 python3 platform/desktop/tests/assistant-window.py
 ```
 
+In `apps/open-webui`, use a Python environment with the app's slim requirements
+to run `python3 -B webos/upload_deletion.py` and `python3 -B webos/reply_text.py`.
+The first check exercises real TXT, Markdown and DOCX uploads and deletion
+without contacting a model. Deploy the slim WebOS loaders in
+`backend/open_webui/retrieval/loaders/{local,main}.py` together. Word body
+text is read locally with the existing XML library.
+
 With the isolated PostgreSQL schema and local ranking services described below, set `TEST_CHAT_FILES_SERVICE` to the disposable service name. Use a local test account database only. Run the integration checks with the gateway dependencies installed.
 
 ```sh
