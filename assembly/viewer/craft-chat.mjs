@@ -1,0 +1,174 @@
+/**
+ * Join one native editor and its existing signed-in Desktop command scope.
+ * The editor's credentials, binding, selections and review snapshots never
+ * enter a command list. Only Desktop can supply a confirmed, one-use request.
+ */
+export function bindCraftChat({editor,view,host,context,valid,invocations,input}) {
+  const stale = () => { throw new DOMException('Review the current document again.', 'AbortError'); };
+  const binding = () => view.fileBinding.snapshot();
+  let token, identity, resourceKey, resource, previous, working=false, disposed=false;
+  const removers=[];
+  const live=()=>!disposed && valid() && context.valid() && !host.signal.aborted &&
+    !context.files.temporary && context.owner===host.w.ownerSub;
+  function changed() {
+    const file=binding();
+    const key=JSON.stringify([file.loaded,file.documentId,file.path,file.revision,file.acceptedRevision]);
+    if(key===identity)return;
+    // Per-action snapshots always expire on save. A live editing session can
+    // follow an ordinary save to the same storage object, never Save As.
+    const resourceId=JSON.stringify([file.loaded,file.documentId,file.path,
+      file.acceptedRevision?.split('.')[0]??file.revision]);
+    previous=token&&resourceId===resourceKey?{signal:token.signal,binding:host.w.launchContext}:null;
+    if(resourceId!==resourceKey){
+      resourceKey=resourceId;
+      resource=file.loaded&&file.documentId?Object.freeze({path:file.path}):null;
+    }
+    token?.abort();
+    identity=key;
+    token=file.loaded && file.documentId ? new AbortController() : null;
+    if(typeof window!=='undefined')window.dispatchEvent(new Event('webos:craft-windows'));
+  }
+  function state() {
+    if(!live()||!token||token.signal.aborted)stale();
+    const generation=editor.generation(), life=view.lifecycle.snapshot();
+    const documentToken=host.commands.documentToken();
+    if(!Number.isSafeInteger(generation)||generation<0||!Number.isSafeInteger(life.revision)||
+       life.pending||life.quiesced||!documentToken)stale();
+    return {key:JSON.stringify([documentToken,generation,life.revision,life.dirty]),
+      signal:token.signal,generation,dirty:life.dirty,revision:life.revision,documentToken};
+  }
+  function stamp() {
+    try{return state().key;}catch{return null;}
+  }
+  function current(offer) {
+    const file=binding();
+    if(!offer||offer.signal.aborted||token?.signal!==offer.signal||stamp()!==offer.key||
+       file.documentId!==offer.documentId||(file.path||'draft:'+file.documentId)!==offer.resourceId)stale();
+    return file;
+  }
+  const bridge=Object.freeze({
+    stamp,
+    holdStep:()=>editor.holdStep?.(),
+    async afterAutosave(offer) {
+      const saved=previous, before=state();
+      if(working||!editor.afterAutosave||!offer?.dirty||before.dirty||!offer.signal.aborted||
+         saved?.signal!==offer.signal||saved.binding!==host.w.launchContext||offer.generation!==before.generation)stale();
+      const native=await editor.afterAutosave(offer.stamp,offer.revision,before.revision);
+      if(working||previous!==saved||saved.binding!==host.w.launchContext||!native?.stamp||
+         native.documentId!==offer.documentId||native.resourceId!==offer.resourceId)stale();
+      const next=Object.freeze({...offer,...before,stamp:native.stamp});
+      const file=current(next), launch=saved.binding;
+      if(!launch||launch.owner!==context.owner||launch.storage!=='account'||launch.path!==file.path||
+         launch.sha256!==file.revision||!file.acceptedRevision||launch.acceptedRevision!==file.acceptedRevision)stale();
+      return next;
+    },
+    onInput:(fn,signal)=>input?.addEventListener('change',fn,{signal}),
+    resource:()=>live()?resource:null,
+    async capture() {
+      if(working)return null;
+      const initial=state();
+      const native=await editor.capture();
+      if(!native || !native.stamp || working)return null;
+      const offer=Object.freeze({...initial,stamp:native.stamp,
+        documentId:native.documentId,resourceId:native.resourceId});
+      current(offer);
+      return offer;
+    },
+    async review(offer,id,args) {
+      current(offer);
+      if(working)stale();
+      const review=await editor.review(id,args,offer.stamp);
+      const file=current(offer);
+      if(!review||working)stale();
+      return {review,path:file.path,dirty:offer.dirty};
+    },
+    async history(direction,session){
+      // A trusted click operates on the editor's current history. Never
+      // restore an older buffer or borrow an outstanding model request.
+      if(!['undo','redo'].includes(direction)||!session.valid()||working)stale();
+      const offer=await bridge.capture();
+      if(working||!offer)stale();
+      const check=()=>{
+        if(!session.valid()||session.signal.aborted)stale();
+        return current(offer);
+      };
+      const file=check();
+      working=true;
+      try{
+        const lifetime=AbortSignal.any([host.signal,offer.signal,session.signal]);
+        await verifyFile(file,lifetime,check);
+        check.refresh=async()=>{
+          if(!await session.permitted())stale();
+          check();
+        };
+        check();
+        if(!await editor.history(direction,offer.stamp,check))stale();
+      }finally{working=false;}
+    }
+  });
+
+  async function verifyFile(file,signal,check){
+    if(file.path){
+      const latest=await context.files.version(file.path,{signal});
+      if(latest.sha256!==file.revision || latest.acceptedRevision!==file.acceptedRevision)stale();
+    }
+    check();
+  }
+
+  async function perform(id,args,signal) {
+    const grant=host.claimCraftReview(signal,id,args);
+    if(!grant||working)stale();
+    const {offer}=grant;
+    const check=()=>{
+      if(signal.aborted)stale();
+      grant.check();
+      return current(offer);
+    };
+    const file=check();
+    const candidate=Object.freeze({});
+    check.refresh=async()=>{
+      if(!await grant.verified())stale();
+      check();
+    };
+    working=true;
+    try {
+      // Do not even request a file version until the user accepts. Native
+      // saves separately enforce their original digest and revision.
+      await verifyFile(file,signal,check);
+      check();
+      const request={command:id,documentId:offer.documentId,resourceId:offer.resourceId};
+      invocations.set(candidate,{request,check});
+      const outcome=await editor.execute(id,args,offer.stamp,candidate,check);
+      if(invocations.has(candidate)||!outcome?.stamp||!outcome.result||signal.aborted)stale();
+      // A successful edit can change the lifecycle revision. Only its
+      // originating offer can advance to the editor-verified new state.
+      const after=state();
+      if(after.signal!==offer.signal||offer.signal.aborted||after.generation!==offer.generation)stale();
+      grant.finish(after.key,Object.freeze({...offer,...after,stamp:outcome.stamp}));
+      return outcome.result;
+    } finally {
+      invocations.delete(candidate);
+      working=false;
+    }
+  }
+  function dispose(){
+    if(disposed)return;
+    disposed=true;
+    token?.abort();
+    for(const remove of removers.reverse())remove();
+  }
+  try {
+    changed();
+    removers.push(view.fileBinding.subscribe(changed));
+    removers.push(host.commands.bindDocument(()=>live()?token?.signal:null));
+    for(const descriptor of editor.commands) {
+      removers.push(host.commands.register(descriptor,(args,{signal})=>perform(descriptor.id,args,signal)));
+    }
+    removers.push(host.connectCraft(bridge,host.signal));
+    host.signal.addEventListener('abort',dispose,{once:true});
+    return dispose;
+  } catch(error) {
+    dispose();
+    throw error;
+  }
+}

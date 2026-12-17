@@ -4,6 +4,7 @@
 import {textRecovery} from './text-recovery.mjs';
 import {wordcraftRecovery} from './wordcraft-recovery.mjs';
 import {pdfcraftRecovery} from './pdfcraft-recovery.mjs';
+import {bindCraftChat} from './craft-chat.mjs';
 import {accountFileApp,accountFileOpenChoices,isPly,isFpgaSource,isMcraftPackage,isProjectJson,isSavedGamePath,isTextCraftSource} from './file-associations.mjs';
 
 const restoredOfficeApps = new Set(['document-editor','spreadsheet','data-explorer']);
@@ -38,15 +39,19 @@ export function mountAccountApp(mount, host, kind, officeRecovery = null, appAge
   const element = document.createElement('div');
   element.className = 'window-content';
   element.textContent = 'Opening ' + host.w.title + '…';
-  let view, disposed = false, offLifecycle, offBinding, offAgentView;
+  let view, disposed = false, offLifecycle, offBinding, offAgentView, chatEditor, offChat;
   const listeners = new Set();
   const authority = Object.freeze({});
   const commands = kind === 'gridcraft' ? gridCommands : appAgentCommands;
   const workspace = host.storage.workspaceFileContext;
   const guest = !!workspace && host.session()?.public.kind === 'anonymous';
-  const tracksFileRevision = kind === 'text' || kind === 'wordcraft';
+  const craft = ['wordcraft','gridcraft','pdfcraft'].includes(kind);
+  const tracksFileRevision = kind === 'text' || craft;
+  const chat = craft && !guest && host.session()?.public.kind === 'registered' && host.commands &&
+    typeof host.connectCraft === 'function' && typeof host.claimCraftReview === 'function';
+  const input = chat ? new EventTarget() : null;
   const delegated = !guest && commands && typeof host.registerAgentView === 'function';
-  const invocations = delegated ? new WeakMap() : null;
+  const invocations = delegated || chat ? new WeakMap() : null;
   const instanceId = delegated ? pendingInstances.get(host.w) ?? crypto.randomUUID() : String(host.w.id);
   if (delegated) pendingInstances.delete(host.w);
   const launched = w => {
@@ -221,6 +226,10 @@ export function mountAccountApp(mount, host, kind, officeRecovery = null, appAge
       return {status: 'opened'};
     };
     view = mount({instanceId, sessionId, resource, files: context.files, authority, authorize,
+      ...(chat && !context.files.temporary ? {manualInput:()=>input.dispatchEvent(new Event('change')),registerChatEditor(editor) {
+        if(chatEditor)throw Error('This window already has a chat editor.');
+        chatEditor=editor;
+      }} : {}),
       ...(kind === 'files' ? {
         openChoices, resolveOpenChoices,
         audioReview: !guest && typeof host.audioReview === 'function' ? signal =>
@@ -403,6 +412,10 @@ export function mountAccountApp(mount, host, kind, officeRecovery = null, appAge
     });
     await view.ready;
     if (!valid()) throw new DOMException('Account view closed.', 'AbortError');
+    if(chatEditor && context.valid()){
+      try{offChat=bindCraftChat({editor:chatEditor,view,host,context,valid,invocations,input});}
+      catch{console.warn('Chat controls are unavailable for this window.');}
+    }
   })();
   ready.catch(error => { if (mounted() && !view?.retry) element.textContent = 'Could not open this app: ' + error.message; });
   return {
@@ -423,6 +436,6 @@ export function mountAccountApp(mount, host, kind, officeRecovery = null, appAge
     inspect: async () => { if (!view) await ready; return view.inspect?.(); },
     execute: async (request, candidate) => { if (!view) await ready; return view.execute(request, candidate); },
     async requestClose() { if (!view) return true; return typeof view.requestClose === 'function' ? await view.requestClose() : true; },
-    dispose() { if (disposed) return; disposed = true; offAgentView?.(); offLifecycle?.(); offBinding?.(); listeners.clear(); view?.dispose(); element.remove(); }
+    dispose() { if (disposed) return; disposed = true; offChat?.(); offAgentView?.(); offLifecycle?.(); offBinding?.(); listeners.clear(); view?.dispose(); element.remove(); }
   };
 }

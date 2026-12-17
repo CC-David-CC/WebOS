@@ -9,9 +9,12 @@ import re
 import secrets
 import threading
 import time
+import unicodedata
 import uuid
 
 from aiohttp import web, WSMsgType
+
+from . import craft
 
 # Only the complete, direct user instruction can ask Desktop about a closed
 # editor. A file, quotation, skill expansion or assistant reply is not input.
@@ -310,6 +313,8 @@ class _ListingProof:
 
 
 NO_EDITOR = 'Desktop review was not confirmed. Check the editor. Do not retry.'
+NO_HISTORY = ('Choose one open WordCraft, GridCraft or PdfCraft window for live editing, '
+              'or name one editor in your request. No history action was sent.')
 _EDITOR_DESCRIPTION = {
     ('image-editor', 'inspect-size-v1'): 'Ask to share image width and height in pixels and whether there are unsaved edits.',
     ('replicad', 'inspect-model-v2'): 'Ask to share the visible box or cylinder parameters in millimetres, revision and edit status.',
@@ -347,6 +352,8 @@ def _model(value):
 
 
 def _editor_result(command, args, result):
+    if command in craft.SCHEMAS:
+        return craft.valid_result(command, result, args)
     if not isinstance(result, dict) or type(result.get('dirty')) is not bool:
         return False
     if command == 'inspect-size-v1':
@@ -373,6 +380,11 @@ class EditorReview:
     def __init__(self, live, expires, generation):
         self.live, self.expires, self.generation = live, expires, generation
         self.listed = self.used = self.withdrawn = False
+        self.craft_live = False
+        self.instruction = ''
+        self.check_sources = None
+        self.history = {}
+        self.history_command = None
         self.previous = None
 
     def spec(self, entry, index):
@@ -393,9 +405,17 @@ class EditorReview:
             return description, schema
 
     def args_ok(self, command, args):
-        if self.used or not isinstance(args, dict):
+        if not self.listed or self.used:
             return False
         self.used = True
+        if not isinstance(args, dict):
+            return False
+        if self.history or command in craft.HISTORY:
+            return (command == self.history_command and command in craft.HISTORY and
+                    craft.valid_args(command, args) and args['direction'] == self.history.get(craft.application(command)))
+        if command in craft.SCHEMAS:
+            return (craft.valid_args(command, args) and
+                    (not self.craft_live or craft.allowed_live_args(command, args, self.instruction)))
         if command != 'set-parameters-v2':
             return not args
         return (self.previous is not None and set(args) == {'revision', 'model'} and _model(args['model'])
@@ -573,6 +593,15 @@ class BrowserTools:
                 return ((editor is not None or conversion is not None or blank_enabled()) and unique() and guard[0]()
                         and time.monotonic() < min(guard[1], grant.expires))
 
+            async def sources_current():
+                if not review or not review.check_sources or command not in craft.SCHEMAS:
+                    return True
+                try:
+                    # Never read shared files on the socket event loop.
+                    return await asyncio.wait_for(asyncio.to_thread(review.check_sources), 3) is True
+                except Exception:
+                    return False
+
             if draft and not saved:
                 return None
             policy = await authorized(saved)
@@ -634,7 +663,7 @@ class BrowserTools:
                         if not live() or time.monotonic() >= deadline:
                             return None
                         if time.monotonic() >= recheck:
-                            if await asyncio.wait_for(authorized(saved), 1) != policy:
+                            if await asyncio.wait_for(authorized(saved), 1) != policy or not await sources_current():
                                 return None
                             recheck = time.monotonic() + 1
                         await asyncio.wait({future}, timeout=.05)
@@ -671,7 +700,8 @@ class BrowserTools:
                     elif matched and response.get('reviewWithdrawn') is True and value is None:
                         review.withdrawn = True
                         return None
-                    elif not matched or not _editor_result(command, payload['args'], value):
+                    elif (not matched or not _editor_result(command, payload['args'], value)
+                          or not await sources_current() or not live()):
                         return None
                     elif command == 'inspect-model-v2' and time.monotonic() < inspect_until:
                         inspections = (call.epoch, policy['revision'], inspect_until, window, value['revision'], key)
@@ -879,12 +909,21 @@ class BrowserTools:
         identity = self.identity(actor)
         saved = actor['scope'].rsplit('/', 1)[1]
         turn = secrets.token_hex(16)
-        editor = (review, None, None) if isinstance(review, EditorReview) and not actor.get('tool_draft') else None
+        editor = ((review, None, None) if isinstance(review, EditorReview) and not actor.get('tool_draft')
+                  and not actor.get('draft') and type(review.generation) is int and 0 < review.generation < 2**53
+                  else None)
+        if isinstance(review, EditorReview) and review.history and (not editor or review.listed or review.used):
+            return {}
         extra = (False, None, None, editor) if editor else ()
         reply = self.rpc(identity, 'list', dict(turn=turn), None, saved, *extra)
         if not reply:
             return {}
         ticket, policy, listing = reply
+        if editor and isinstance(listing, dict) and listing.get('craftExpired') is True:
+            review.craft_live = True
+            return {}
+        if editor and isinstance(listing, dict) and 'craftLive' in listing:
+            review.craft_live = True
         if not isinstance(listing, dict) or not isinstance(listing.get('id'), str):
             return {}
         entries = listing.get('commands')
@@ -894,13 +933,45 @@ class BrowserTools:
         # editor commands. Keep indexes in the original snapshot for all apps.
         version = listing.get('documentConsent')
         bound_editors = type(version) is int and version == 1
+        # The wrapper echoes this turn only after checking the direct saved
+        # generation. Never expose a Craft command through the generic path.
+        items = (craft.descriptors(listing, turn) if editor and review.listed and
+                 policy.get('applications') is True else {})
+        if editor and review.craft_live:
+            # A malformed or expired live selection must not fall back to a
+            # different editor, unrelated apps, or a saved document operation.
+            live = craft.live_indices(listing, items)
+            items = {i: item for i, item in items.items() if i in live}
+        if editor and review.history:
+            # Decide uniqueness before dropping windows with missing history
+            # commands. An old editor cannot redirect Undo to another window.
+            targets = {(item['appId'], item['windowId']) for item in items.values()
+                       if item['appId'] in review.history}
+            items = {i: item for i, item in items.items()
+                     if item['appId'] in review.history and item['id'] in craft.HISTORY}
+            if len(targets) != 1 or len(items) != 1:
+                return {}
+            review.history_command = next(iter(items.values()))['id']
+        else:
+            items = {i: item for i, item in items.items() if item['id'] not in craft.HISTORY}
+            # An app name alone cannot choose between two open copies. The
+            # user can pick the exact window with Start live editing.
+            windows = {app: {c['windowId'] for c in items.values() if c['appId'] == app}
+                       for app in craft.APPS}
+            items = {i: item for i, item in items.items() if len(windows[item['appId']]) == 1}
+        craft_items = [(i, item, item['description'], item['parameters']) for i, item in items.items()]
         # Lazy offers follow existing app commands, sometimes far beyond the
         # first dozen. Keep the original snapshot index for every invocation.
         preferred = {}
         others = []
         for i, entry in enumerate(entries):
+            if editor and (review.craft_live or review.history):
+                break
             if not isinstance(entry, dict) or not all(isinstance(entry.get(k), str) and
                     re.fullmatch(r'[a-zA-Z0-9_-]{1,48}', entry[k]) for k in ('appId', 'id')):
+                continue
+            if (entry['appId'].lower() in craft.APPS or entry['id'] in craft.SCHEMAS
+                    or entry['appId'].lower().startswith(tuple(app + '_' for app in craft.APPS))):
                 continue
             if (entry['id'] == 'new-blank' or entry['id'].replace('_','-') == 'review-convert'
                     or (entry['appId']+'_'+entry['id']).replace('-','_').startswith('files_review_convert')):
@@ -936,24 +1007,29 @@ class BrowserTools:
             elif len(others)<12:
                 others.append(item)
         found = {}
-        for i, entry, description, schema in [*preferred.values(), *others][:12]:
+        # The thirteen fixed editor commands have a separate bounded budget.
+        # Keep the original Desktop index, even for a late editor in the list.
+        ordinary = [*preferred.values(), *others][:12]
+        for i, entry, description, schema in [*craft_items, *ordinary]:
             name = ('browser_' + entry['appId'] + '_' + entry['id'])[:54] + '_' + str(i)
             spec = dict(type='function', function=dict(name=name, parameters=schema,
                         description=description))
             def invoke(args, index=i, app=entry["appId"], command=entry["id"], window=entry.get("windowId")):
-                if not isinstance(args, dict) or len(json.dumps(args)) > 2000:
+                if app not in craft.APPS and (not isinstance(args, dict) or len(json.dumps(args)) > 2000):
                     raise ValueError('Invalid browser command arguments.')
                 if app == 'files' and not valid_file_args(command,args):
                     return 'Use the advertised Files arguments and a listed .txt path with its numeric revision.'
                 request = dict(id=listing['id'], index=index, args=args, turn=turn)
-                if app in ('image-editor', 'replicad'):
+                if app in craft.APPS or app in ('image-editor', 'replicad'):
                     if not review.args_ok(command, args):
                         return NO_EDITOR
                     result = self.rpc(identity, 'execute', request, ticket, saved, False, None, None,
                                       (review, window, command))
-                    if not result or not _editor_result(command, args, result[2]):
+                    if not result or result[0] != ticket or result[1] != policy or not _editor_result(command, args, result[2]):
                         return NO_EDITOR
                     data = result[2]
+                    if app in craft.APPS:
+                        return craft_summary(command, args, data)
                     if app == 'image-editor':
                         state = 'Unsaved changes.' if data['dirty'] else 'No unsaved changes.'
                         return f"Image dimensions are {data['width']} × {data['height']} pixels. {state}"
@@ -984,9 +1060,59 @@ class BrowserTools:
                     and re.fullmatch('[a-f0-9]{64}',offer['digest'])
                     and re.fullmatch('[a-f0-9-]{36}',listing['id'])):
                 invoke.review_offer = (listing['id'],offer['digest'],offer['revision'])
-            invoke.editor_review = entry['appId'] in ('image-editor', 'replicad')
+            if entry['appId'] in craft.APPS:
+                invoke.craft_app, invoke.craft_command = entry['appId'], entry['id']
+            invoke.editor_review = entry['appId'] in (*craft.APPS, 'image-editor', 'replicad')
             found[name] = (spec, invoke)
         return found
+
+
+def _quoted_editor_text(value):
+    # Render untrusted editor content as a literal Markdown block. Isolate
+    # pasted links, line breaks and direction overrides from the receipt.
+    safe = ''.join(c if c in '\n\t' or unicodedata.category(c) not in ('Cc','Cf','Zl','Zp')
+                   else f'\\u{ord(c):04x}' for c in value)
+    return '\n\n    ' + safe.replace('\n', '\n    ')
+
+
+def craft_summary(command, args, data):
+    """Plain-language receipts only for validated structured results."""
+    if command in craft.HISTORY:
+        app = {'word-history':'WordCraft', 'grid-history':'GridCraft', 'pdf-history':'PdfCraft'}[command]
+        action = 'Undid' if data['status'] == 'undone' else 'Redid'
+        return f'{action} one edit in {app}.'
+    if command == 'read-document':
+        part = 'selection' if data['scope'] == 'selection' else 'document'
+        text = data['text']
+        if not text:
+            return f'WordCraft found no more text in the {part} at that position.'
+        more = f" Continue from character {args.get('start', 0) + len(text)}." if data['truncated'] else ''
+        return f'WordCraft {part} text.{more}' + _quoted_editor_text(text)
+    if command == 'insert-text':
+        action = 'Replaced the selection' if data['status'] == 'replaced' else 'Inserted text at the cursor'
+        return action + ' in WordCraft. The draft has not been saved.'
+    if command == 'select-text':
+        return 'Selected the requested phrase in WordCraft.'
+    if command == 'move-cursor':
+        return f"Moved the WordCraft cursor to the {args['position']} of the document."
+    if command in ('format-selection', 'grid-format-cells'):
+        action = 'Applied' if args['enabled'] else 'Removed'
+        if command == 'format-selection':
+            return f"{action} {args['style']} formatting in WordCraft. The draft has not been saved."
+        return f"{action} {args['style']} formatting in GridCraft at {data['range']}."
+    if command == 'grid-read-cells':
+        kind = 'formulas' if data['formulas'] else 'values'
+        lines = ['Sheet ' + data['sheet']]
+        for row in data['values']:
+            lines.append('  |  '.join(v.replace('\n', '\\n').replace('\t', '\\t') or '(empty)' for v in row))
+        return f"GridCraft {kind} in {data['range']}." + _quoted_editor_text('\n'.join(lines))
+    if command.startswith('grid-'):
+        action = 'Selected' if data['status'] == 'selected' else 'Updated'
+        return f"{action} {data['range']} in GridCraft."
+    if command.startswith('pdf-'):
+        state = 'Unsaved changes.' if data['dirty'] else 'No unsaved changes.'
+        return f"PdfCraft is showing page {data['page']} of {data['pages']}, rotated {data['rotation']}°. {state}"
+    return NO_EDITOR
 
 
 def files_summary(result):
@@ -1135,11 +1261,14 @@ def structured_conversion(choice, actions, unavailable=NO_CONVERSION):
     call = calls[0]
     function = call.get('function')
     name, = actions
+    # A JSON serializer can escape every UTF-16 code unit in a 2,000-unit
+    # editor request. The decoded input must still pass craft.valid_args.
+    maximum = 12288 if getattr(actions[name][1], 'craft_app', None) in craft.APPS else 8192
     if (call.get('type') != 'function' or not isinstance(call.get('id'),str) or not call['id'].strip()
             or len(call['id']) > 256 or set(call) - {'id','type','index','function','status'}
             or not isinstance(function,dict) or function.get('name') != name
             or set(function) != {'name','arguments'}
-            or not isinstance(function.get('arguments'),str) or len(function['arguments']) > 8192):
+            or not isinstance(function.get('arguments'),str) or len(function['arguments']) > maximum):
         return unavailable
     for part in (choice,message,call,function):
         if (part.get('error') is not None or part.get('refusal') or part.get('recovered_from_text')
