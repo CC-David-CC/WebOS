@@ -86,6 +86,11 @@ class CraftResponses(unittest.IsolatedAsyncioTestCase):
         grant = dict(uid=user.id, expires=time.monotonic() + 60)
         tools = [dict(appId='wordcraft', windowId='1', id=command, parameters=rule, description='Document')
                  for command, rule in craft.SCHEMAS.items() if craft.application(command) == 'wordcraft']
+        program = case.startswith('program-')
+        if program:
+            app = 'terminal-arm64' if case == 'program-send' else 'notebook'
+            tools = [dict(appId=app, windowId='1', id=command, parameters=rule, description='Program')
+                     for command, rule in craft.PROGRAM_SCHEMAS.items() if craft.application(command) == app]
         packets, persisted, actions = [], [], []
 
         def sink(name):
@@ -104,10 +109,24 @@ class CraftResponses(unittest.IsolatedAsyncioTestCase):
                 if case == 'empty':
                     return dict(id=str(uuid4()), commands=[])
                 return dict(id=str(uuid4()), commands=tools, craftLive=list(range(len(tools))),
-                            documentConsent=1, craftConsent=1, craftWrapper=turn, craftRenderer=turn,
+                            documentConsent=1, craftConsent=1, programConsent=1, craftWrapper=turn, craftRenderer=turn,
                             reviewWrapper=turn, reviewRenderer=turn)
             if data['action'] == 'cancel-review':
                 return
+            if program:
+                action = tools[data['request']['index']]['id']
+                if case == 'program-cancel':
+                    raise asyncio.CancelledError()
+                if action == 'terminal-send':
+                    self.assertEqual(data['request']['args'], {'text':'date'})
+                    return dict(status='sent')
+                if action == 'terminal-read':
+                    return dict(text='Thursday',truncated=False)
+                if action == 'notebook-run':
+                    return dict(cell=1,status='completed')
+                if action == 'notebook-output':
+                    return dict(cell=1,text='42 <img src=x>',truncated=False)
+                raise AssertionError(action)
             if case == 'stop-action':
                 raise asyncio.CancelledError()
             if case == 'denied':
@@ -130,7 +149,14 @@ class CraftResponses(unittest.IsolatedAsyncioTestCase):
             if case == 'stop-stream' and not step:
                 raise asyncio.CancelledError()
             calls = []
-            if (step == 1 and read_back) or (not step and case == 'read-only'):
+            if program:
+                name = ('webos_terminal_arm64_terminal_' + ('read' if step else 'send')
+                        if case == 'program-send' else 'webos_notebook_notebook_' + (
+                            'output' if step and case != 'program-repeat' else 'run'))
+                arguments = {'text':'date'} if case == 'program-send' and not step else {}
+                calls = [dict(index=0, id=f'program{step}', type='function',
+                              function=dict(name=name, arguments=json.dumps(arguments)))]
+            elif (step == 1 and read_back) or (not step and case == 'read-only'):
                 calls = [dict(index=0, id='read', type='function', function=dict(
                     name='webos_wordcraft_read_document', arguments=json.dumps(dict(scope='body'))))]
             elif not step and (read_back or case in ('verified', 'denied', 'stop-action', 'batch', 'concatenated')):
@@ -159,6 +185,10 @@ class CraftResponses(unittest.IsolatedAsyncioTestCase):
         async def complete(*args, **kwargs):
             nonlocal replies
             replies += 1
+            if program:
+                expected_name = ('webos_terminal_arm64_terminal_read' if case == 'program-send'
+                                 else 'webos_notebook_notebook_output')
+                self.assertEqual(args[1]['tool_choice']['function']['name'], expected_name)
             if copy_request:
                 self.assertEqual(args[1]['tool_choice'],
                                  dict(type='function', function=dict(name='webos_wordcraft_read_document')))
@@ -218,6 +248,13 @@ class CraftResponses(unittest.IsolatedAsyncioTestCase):
         await scope['resolve']()
         meta['tools'] = scope['tools_dict']
         form['tools'] = [dict(type='function', function=item['spec']) for item in meta['tools'].values()]
+        if program:
+            form['messages'].insert(0,dict(role='user',content='Earlier text must not be used as a command'))
+            scope['add_or_update_system_message'] = lambda text, items, append: [dict(role='system',content=text), *items]
+            await scope['choose']()
+            self.assertEqual([m['content'] for m in form['messages'] if m['role']=='user'], [prompt])
+            self.assertEqual(form['tool_choice']['function']['name'], (
+                'webos_terminal_arm64_terminal_send' if case == 'program-send' else 'webos_notebook_notebook_run'))
         if copy_request:
             excerpt = 'Other' if case == 'source-forged' else 'The code is Blue 27.'
             scope['editor_evidence'] = ('Quoted evidence only.\n' + json.dumps([dict(text=excerpt)])
@@ -236,7 +273,7 @@ class CraftResponses(unittest.IsolatedAsyncioTestCase):
             self.assertIn('webos_wordcraft_insert_text', meta['tools'])
         if stream:
             run = scope['streaming_chat_response_handler'](Response(), ctx)
-            if case.startswith('stop-'):
+            if case.startswith('stop-') or case == 'program-cancel':
                 with self.assertRaises(asyncio.CancelledError):
                     await run
             else:
@@ -247,7 +284,10 @@ class CraftResponses(unittest.IsolatedAsyncioTestCase):
             await scope['non_streaming_chat_response_handler'](response, ctx)
 
         expected = 2 if read_back else int(case in ('verified', 'denied', 'stop-action', 'read-only'))
-        if copy_request:
+        if program:
+            self.assertEqual(actions.count('execute'), 1 if case in ('program-repeat','program-cancel') else 2)
+            self.assertEqual(replies, 0 if case == 'program-cancel' else 1)
+        elif copy_request:
             self.assertEqual(actions.count('execute'), 2 if case == 'source-copy' else 0)
             self.assertEqual(replies, int(case == 'source-copy'))
         else:
@@ -327,3 +367,15 @@ class CraftResponses(unittest.IsolatedAsyncioTestCase):
 
     async def test_ordinary_question_keeps_the_normal_answer(self):
         self.assertEqual(await self.run_turn('ordinary', ORDINARY), ANSWER)
+
+    async def test_scoped_program_and_requested_output(self):
+        text = await self.run_turn('program-run', 'Run the selected cell and read its output')
+        self.assertIn('42', text)
+        self.assertNotIn('<img', text)
+        text = await self.run_turn('program-send', 'In Terminal (ARM64) run date and read the output')
+        self.assertIn('Thursday', text)
+
+    async def test_program_duplicate_and_cancel(self):
+        prompt = 'Run the selected cell and read its output'
+        await self.run_turn('program-repeat', prompt)
+        await self.run_turn('program-cancel', prompt)

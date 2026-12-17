@@ -232,7 +232,10 @@ def render(payload, *, wordcraft=None):
             review.instruction = instruction
             catalog = bridge.discover(actor, review)
             live_editor = review.craft_live
-            if live_editor and (not catalog or (named and not any(
+            if review.program_action and (references or instruction != latest['content']):
+                return {'text': craft.LIVE_HELP['program-sources'], 'finish': 'stop', 'usage': {}}
+            ordinary_program_chat = review.program_selected and not review.program_action
+            if live_editor and ((not catalog and not ordinary_program_chat) or (named and not any(
                     getattr(run, 'craft_app', None) == named for _, run in catalog.values()))):
                 return {'text': 'Check the editor selected for live editing in this chat. No action was sent.',
                         'finish': 'stop', 'usage': {}}
@@ -325,7 +328,7 @@ def render(payload, *, wordcraft=None):
                 except Exception:
                     # Losing the backing store cannot keep a source grant alive.
                     return False
-            if before_sources or preferences:
+            if before_sources or preferences or review.program_action:
                 review.check_sources = sources_current
         if review_target is not None:
             if not bridge or required_tool or references or hits or live_editor:
@@ -337,7 +340,7 @@ def render(payload, *, wordcraft=None):
             craft_only = bool(live_editor or named_editor)
             if craft_only:
                 browser_actions = {name: pair for name, pair in browser_actions.items()
-                                   if getattr(pair[1], 'craft_app', None) in craft.APPS and
+                                   if getattr(pair[1], 'craft_app', None) in craft.ALL_APPS and
                                    (not named or pair[1].craft_app == named) and
                                    (not live_editor or
                                     craft.allowed_source_action(pair[1].craft_command, instruction))}
@@ -348,6 +351,8 @@ def render(payload, *, wordcraft=None):
             if browser_actions:
                 plot_tool = requested_plot(instruction, browser_actions)
                 selected = review_tool or plot_tool
+                if live_editor and review.program_action:
+                    selected = next(iter(browser_actions))
                 if live_editor and not selected:
                     inserts = [name for name, (_, run) in browser_actions.items()
                                if getattr(run, 'craft_command', None) == 'insert-text']
@@ -365,6 +370,9 @@ def render(payload, *, wordcraft=None):
                     if any(getattr(run, 'craft_app', None) for _, run in browser_actions.values()):
                         messages[0]['content'] += '\n' + _craft_message(False)
                 tools = [spec for spec, _ in browser_actions.values()]
+        if live_editor and review.program_action:
+            # Keep all previous messages, preferences and source text out of code generation.
+            messages = [dict(role='system', content=craft.PROGRAM_GUIDANCE), dict(role='user', content=instruction)]
         body['messages'] = messages
         if tools:
             body.update(tools=tools, parallel_tool_calls=False)

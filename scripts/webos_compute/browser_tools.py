@@ -352,7 +352,7 @@ def _model(value):
 
 
 def _editor_result(command, args, result):
-    if command in craft.SCHEMAS:
+    if command in craft.ALL_SCHEMAS:
         return craft.valid_result(command, result, args)
     if not isinstance(result, dict) or type(result.get('dirty')) is not bool:
         return False
@@ -381,6 +381,8 @@ class EditorReview:
         self.live, self.expires, self.generation = live, expires, generation
         self.listed = self.used = self.withdrawn = False
         self.craft_live = False
+        self.program_selected = False
+        self.program_action = None
         self.cursor_copy = None
         self.instruction = ''
         self.check_sources = None
@@ -414,7 +416,11 @@ class EditorReview:
         if self.history or command in craft.HISTORY:
             return (command == self.history_command and command in craft.HISTORY and
                     craft.valid_args(command, args) and args['direction'] == self.history.get(craft.application(command)))
-        if command in craft.SCHEMAS:
+        if command in craft.PROGRAM_SCHEMAS:
+            return (self.craft_live and command == self.program_action and
+                    craft.program_steps(self.instruction, craft.application(command))[:1] == (command,)
+                    and craft.permitted_program_args(command, args, self.instruction))
+        if command in craft.ALL_SCHEMAS:
             return (craft.valid_args(command, args) and
                     (not self.cursor_copy or (command == 'insert-text' and self.cursor_copy.permits(args))) and
                     (not self.craft_live or craft.allowed_live_args(command, args, self.instruction)))
@@ -596,7 +602,7 @@ class BrowserTools:
                         and time.monotonic() < min(guard[1], grant.expires))
 
             async def sources_current():
-                if not review or not review.check_sources or command not in craft.SCHEMAS:
+                if not review or not review.check_sources or command not in craft.ALL_SCHEMAS:
                     return True
                 try:
                     # Never read shared files on the socket event loop.
@@ -944,6 +950,12 @@ class BrowserTools:
             # different editor, unrelated apps, or a saved document operation.
             live = craft.live_indices(listing, items)
             items = {i: item for i, item in items.items() if i in live}
+            if items and next(iter(items.values()))['appId'] in craft.PROGRAMS:
+                steps = craft.program_steps(review.instruction, next(iter(items.values()))['appId'])
+                # AI Chat can perform exactly the first requested step.
+                review.program_selected = True
+                review.program_action = steps[0] if steps else None
+                items = {i: c for i, c in items.items() if c['id'] == review.program_action}
         if editor and review.history:
             # Decide uniqueness before dropping windows with missing history
             # commands. An old editor cannot redirect Undo to another window.
@@ -959,7 +971,7 @@ class BrowserTools:
             # An app name alone cannot choose between two open copies. The
             # user can pick the exact window with Start live editing.
             windows = {app: {c['windowId'] for c in items.values() if c['appId'] == app}
-                       for app in craft.APPS}
+                       for app in craft.ALL_APPS}
             items = {i: item for i, item in items.items() if len(windows[item['appId']]) == 1}
         craft_items = [(i, item, item['description'], item['parameters']) for i, item in items.items()]
         # Lazy offers follow existing app commands, sometimes far beyond the
@@ -972,8 +984,10 @@ class BrowserTools:
             if not isinstance(entry, dict) or not all(isinstance(entry.get(k), str) and
                     re.fullmatch(r'[a-zA-Z0-9_-]{1,48}', entry[k]) for k in ('appId', 'id')):
                 continue
-            if (entry['appId'].lower() in craft.APPS or entry['id'] in craft.SCHEMAS
-                    or entry['appId'].lower().startswith(tuple(app + '_' for app in craft.APPS))):
+            if (entry['appId'].lower().replace('_', '-') in craft.ALL_APPS
+                    or entry['id'].lower().replace('_', '-') in craft.ALL_SCHEMAS
+                    or entry['appId'].lower().replace('-', '_').startswith(
+                        tuple(app.replace('-', '_') + '_' for app in craft.ALL_APPS))):
                 continue
             if (entry['id'] == 'new-blank' or entry['id'].replace('_','-') == 'review-convert'
                     or (entry['appId']+'_'+entry['id']).replace('-','_').startswith('files_review_convert')):
@@ -1017,7 +1031,7 @@ class BrowserTools:
             spec = dict(type='function', function=dict(name=name, parameters=schema,
                         description=description))
             def invoke(args, index=i, app=entry["appId"], command=entry["id"], window=entry.get("windowId")):
-                if app not in craft.APPS and (not isinstance(args, dict) or len(json.dumps(args)) > 2000):
+                if app not in craft.ALL_APPS and (not isinstance(args, dict) or len(json.dumps(args)) > 2000):
                     raise ValueError('Invalid browser command arguments.')
                 if app == 'files' and not valid_file_args(command,args):
                     return 'Use the advertised Files arguments and a listed .txt path with its numeric revision.'
@@ -1025,7 +1039,7 @@ class BrowserTools:
                     # Bind the target check, Desktop approval and receipt to the same address.
                     args = craft.canonical_args(command, args)
                 request = dict(id=listing['id'], index=index, args=args, turn=turn)
-                if app in craft.APPS or app in ('image-editor', 'replicad'):
+                if app in craft.ALL_APPS or app in ('image-editor', 'replicad'):
                     if not review.args_ok(command, args):
                         return NO_EDITOR
                     result = self.rpc(identity, 'execute', request, ticket, saved, False, None, None,
@@ -1033,7 +1047,7 @@ class BrowserTools:
                     if not result or result[0] != ticket or result[1] != policy or not _editor_result(command, args, result[2]):
                         return NO_EDITOR
                     data = result[2]
-                    if app in craft.APPS:
+                    if app in craft.ALL_APPS:
                         return craft_summary(command, args, data)
                     if app == 'image-editor':
                         state = 'Unsaved changes.' if data['dirty'] else 'No unsaved changes.'
@@ -1065,9 +1079,9 @@ class BrowserTools:
                     and re.fullmatch('[a-f0-9]{64}',offer['digest'])
                     and re.fullmatch('[a-f0-9-]{36}',listing['id'])):
                 invoke.review_offer = (listing['id'],offer['digest'],offer['revision'])
-            if entry['appId'] in craft.APPS:
+            if entry['appId'] in craft.ALL_APPS:
                 invoke.craft_app, invoke.craft_command = entry['appId'], entry['id']
-            invoke.editor_review = entry['appId'] in (*craft.APPS, 'image-editor', 'replicad')
+            invoke.editor_review = entry['appId'] in (*craft.ALL_APPS, 'image-editor', 'replicad')
             found[name] = (spec, invoke)
         return found
 
@@ -1082,6 +1096,8 @@ def _quoted_editor_text(value):
 
 def craft_summary(command, args, data):
     """Plain-language receipts only for validated structured results."""
+    if command in craft.PROGRAM_SCHEMAS:
+        return craft.program_receipt(command, data)
     if command in craft.HISTORY:
         app = {'word-history':'WordCraft', 'grid-history':'GridCraft', 'pdf-history':'PdfCraft'}[command]
         action = 'Undid' if data['status'] == 'undone' else 'Redid'
@@ -1268,7 +1284,8 @@ def structured_conversion(choice, actions, unavailable=NO_CONVERSION):
     name, = actions
     # A JSON serializer can escape every UTF-16 code unit in a 2,000-unit
     # editor request. The decoded input must still pass craft.valid_args.
-    maximum = 12288 if getattr(actions[name][1], 'craft_app', None) in craft.APPS else 8192
+    app = getattr(actions[name][1], 'craft_app', None)
+    maximum = craft.PROGRAM_ARGUMENT_LIMIT if app in craft.PROGRAMS else 12288 if app in craft.APPS else 8192
     if (call.get('type') != 'function' or not isinstance(call.get('id'),str) or not call['id'].strip()
             or len(call['id']) > 256 or set(call) - {'id','type','index','function','status'}
             or not isinstance(function,dict) or function.get('name') != name

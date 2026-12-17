@@ -1,6 +1,6 @@
 # Shared assistant for the two WebOS chat clients
 
-[Use OpenViking on ksu.codes](https://github.com/CC-David-CC/open-webui/blob/webos/craft-agent/webos/USING-OPENVIKING.md) for a step-by-step demo with two sample documents. This page describes the integration for maintainers.
+[Use OpenViking on ksu.codes](https://github.com/CC-David-CC/open-webui/blob/webos/craft-live/webos/USING-OPENVIKING.md) for a step-by-step demo with two sample documents. This page describes the integration for maintainers.
 
 The [editor controls and replay guide](../../docs/craft-editor-control.md) covers the separate Desktop permission for an open WordCraft, GridCraft or PdfCraft window. OpenViking ranks passages from permitted sources. Desktop and the native editor check each requested change. Both chat apps retain the existing account billing paths.
 
