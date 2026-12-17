@@ -381,6 +381,7 @@ class EditorReview:
         self.live, self.expires, self.generation = live, expires, generation
         self.listed = self.used = self.withdrawn = False
         self.craft_live = False
+        self.cursor_copy = None
         self.instruction = ''
         self.check_sources = None
         self.history = {}
@@ -415,6 +416,7 @@ class EditorReview:
                     craft.valid_args(command, args) and args['direction'] == self.history.get(craft.application(command)))
         if command in craft.SCHEMAS:
             return (craft.valid_args(command, args) and
+                    (not self.cursor_copy or (command == 'insert-text' and self.cursor_copy.permits(args))) and
                     (not self.craft_live or craft.allowed_live_args(command, args, self.instruction)))
         if command != 'set-parameters-v2':
             return not args
@@ -1019,6 +1021,9 @@ class BrowserTools:
                     raise ValueError('Invalid browser command arguments.')
                 if app == 'files' and not valid_file_args(command,args):
                     return 'Use the advertised Files arguments and a listed .txt path with its numeric revision.'
+                if app == 'gridcraft':
+                    # Bind the target check, Desktop approval and receipt to the same address.
+                    args = craft.canonical_args(command, args)
                 request = dict(id=listing['id'], index=index, args=args, turn=turn)
                 if app in craft.APPS or app in ('image-editor', 'replicad'):
                     if not review.args_ok(command, args):

@@ -298,6 +298,48 @@ class CraftProvider(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(self.generations), 13)
         self.assertEqual(len(self.settlements), 13)
 
+    async def test_gridcraft_single_cell_range_matches_approval_dispatch_and_receipt(self):
+        for live in (None, 'gridcraft'):
+            for prompt, command, fields, result in [
+                ('Read A1', 'grid-read-cells', dict(formulas=True),
+                 dict(sheet='Costs', values=[['=SUM(B1:B1)']], formulas=True)),
+                ('Set A1 to 42', 'grid-set-cells', dict(values=[['42']]), dict(status='edited')),
+                ('Apply bold to A1', 'grid-format-cells', dict(style='bold', enabled=True), dict(status='formatted')),
+                ('Select A1', 'grid-select-cells', {}, dict(status='selected')),
+            ]:
+                with self.subTest(live=live, command=command):
+                    args = dict(fields, range='A1:A1')
+                    task = await self.offer(prompt + ' in GridCraft.', command, args, live=live)
+                    event = await self.socket.receive()
+                    self.socket.reply(event, dict(result, range='A1'), reviewGeneration=self.epoch)
+                    answer = await self.finish(task)
+                    self.assertEqual(event['action'], 'execute')
+                    self.assertEqual(event['request'], dict(self.expected, args=dict(fields, range='A1')))
+                    self.assertEqual(event['reviewGeneration'], self.epoch)
+                    self.assertEqual(event['thread'], self.thread)
+                    self.assertIn('A1', answer)
+                    self.assertNotIn('A1:A1', answer)
+                    if command == 'grid-read-cells':
+                        self.assertIn('=SUM(B1:B1)', answer)
+        self.assertEqual(len(self.generations), 8)
+        self.assertEqual(len(self.settlements), 8)
+
+    async def test_gridcraft_single_cell_range_cannot_change_target_or_accept_a_mismatched_receipt(self):
+        text = 'Set A1 to 42 in GridCraft.'
+        for command, args in [
+            ('grid-set-cell', dict(cell='A1:A1', input='42')),
+            ('grid-set-cells', dict(range='B1:B1', values=[['42']])),
+            ('grid-set-cells', dict(range='A1:A1', values=[['42', '43']])),
+            ('grid-set-cells', dict(range='A1:A1', values=[['42']], extra=True)),
+        ]:
+            task = await self.offer(text, command, args, live='gridcraft')
+            self.assertEqual(await self.finish(task), browser_tools.NO_EDITOR)
+        for wrong in ('B1', 'A1:A1', 'A1:A2'):
+            task = await self.offer(text, 'grid-set-cells', dict(range='A1:A1', values=[['42']]), live='gridcraft')
+            event = await self.socket.receive()
+            self.socket.reply(event, dict(status='edited', range=wrong), reviewGeneration=self.epoch)
+            self.assertEqual(await self.finish(task), browser_tools.NO_EDITOR)
+
     async def test_live_turn_uses_direct_and_ranked_data_without_source_writes(self):
         for mode, rank in [('read', False), ('edit', True)]:
             self.share(mode, rank=rank)
@@ -316,6 +358,28 @@ class CraftProvider(unittest.IsolatedAsyncioTestCase):
             self.assertNotIn('save_wordcraft_document', str(self.model))
         self.access.retrieval.rank.assert_called_once()
         self.assertEqual(len(self.generations), 2)
+
+    async def test_direct_copy_needs_one_structured_value_present_in_this_source(self):
+        text = 'Using my notes, insert the meeting day at the cursor in WordCraft.'
+        for rank in (True, False):
+            self.share('edit', rank=rank)
+            result = await self.run_action(text, 'insert-text', dict(mode='at-cursor', text='Tuesday'),
+                                           dict(status='inserted', saved=False), live='wordcraft')
+            self.assertIn('Inserted', result)
+            name, = self.catalog
+            self.assertIn('wordcraft_insert-text_', name)
+            self.assertEqual(self.model['tool_choice'], {'type': 'function', 'function': {'name': name}})
+            self.assertNotIn('Tuesday', self.model['messages'][0]['content'])
+            for bad in ('Wednesday', 'Docs/Notes.txt', 'short words', 'Tuesday [[a]]'):
+                task = await self.offer(text, 'insert-text', dict(mode='at-cursor', text=bad), live='wordcraft')
+                self.assertEqual(await self.finish(task), browser_tools.NO_EDITOR)
+            self.assertEqual(await self.finish(await self.offer(text, live='wordcraft')), browser_tools.NO_EDITOR)
+
+    async def test_missing_attachment_cannot_copy_from_history(self):
+        text = 'From the attached notice, insert the name at the cursor in WordCraft.'
+        task = await self.offer(text, 'insert-text', dict(mode='at-cursor', text='Tuesday'), live='wordcraft')
+        self.assertEqual(await self.finish(task), browser_tools.NO_EDITOR)
+        self.assertNotIn('tool_choice', self.model)
 
     async def test_only_selected_editor_even_when_all_windows_are_present(self):
         for app in craft.APPS:
@@ -581,6 +645,21 @@ class CraftProvider(unittest.IsolatedAsyncioTestCase):
 
 
 class DirectInstruction(unittest.TestCase):
+    def test_canonical_args_only_shortens_valid_identical_grid_range_endpoints(self):
+        args = dict(range='XFD1048576:XFD1048576', values=[['=SUM(B1:B1)']])
+        self.assertEqual(craft.canonical_args('grid-set-cells', args), dict(args, range='XFD1048576'))
+        self.assertEqual(args['range'], 'XFD1048576:XFD1048576')
+        for value in ('A1', 'A1:B1', 'A1:A17', 'A2:A1', 'A1:A1:A1', 'a1:a1', 'A1:A1 ', 'A01:A01',
+                      'XFE1:XFE1', 'A1048577:A1048577', '', None, []):
+            args = dict(range=value)
+            self.assertIs(craft.canonical_args('grid-read-cells', args), args)
+        for command, args in [('grid-set-cell', dict(cell='A1:A1', input='42')),
+                              ('grid-set-cells', dict(range='A1:A1', values=[['1', '2']])),
+                              ('grid-format-cells', dict(range='A1:A1', style='bold', enabled=1)),
+                              ('grid-select-cells', dict(range='A1:A1', sheet='other')),
+                              ('read-document', dict(range='A1:A1'))]:
+            self.assertIs(craft.canonical_args(command, args), args)
+
     def test_history_matches_a_whole_direct_message_and_never_repeats(self):
         for text, expected in [('Undo','undo'), ('Undo that.','undo'), ('Please redo the last edit in WordCraft','redo'),
                                ('Could you undo the previous change, please?', 'undo'), ('WordCraft: redo once!', 'redo'),

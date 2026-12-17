@@ -14,6 +14,8 @@ MODEL = dict(format='codi.primitive-model/1', shape='box', width=40, depth=40, h
 IMAGE = 'inspect-size-v1'
 INSPECT = 'inspect-model-v2'
 SET = 'set-parameters-v2'
+DISABLED_AGENT = dict(mcp=[], web_search=False, file_search=False, execute_code=False,
+                      memory=False, skills=False, artifacts='')
 
 
 def listing():
@@ -44,7 +46,7 @@ class GraphicsProvider(unittest.IsolatedAsyncioTestCase):
         self.receipt['generationCreatedAt'] += 1
         self.generate.return_value = dict(choices=[dict(message=dict(content='ordinary'))])
         bearer = await self.submit(text=TEXT, **start)
-        task = asyncio.create_task(self.complete(bearer, text=TEXT))
+        task = asyncio.create_task(self.complete(bearer, text=TEXT, model=start.get('model', fixture.ai_chat.MODEL)))
         request = await self.socket.receive_json(timeout=2)
         self.assertEqual(request['action'], 'list')
         self.generation = request.get('reviewGeneration')
@@ -97,6 +99,35 @@ class GraphicsProvider(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn('browser_replicad_set-parameters-v2_5',self.names)
         self.assertEqual(self.generate.call_count,3)
         self.assertEqual(self.settle.call_count,3)
+
+    async def test_disabled_model_spec_defaults_allow_only_the_saved_editor_review(self):
+        gpu = dict(model='qwen4-test-gpu', ephemeralAgent=DISABLED_AGENT)
+        await self.begin(**gpu)
+        self.assertEqual(self.generation, self.receipt['generationCreatedAt'])
+        self.assertIn('browser_image-editor_inspect-size-v1_3', self.names)
+        result = await self.finish(await self.begin(3, **gpu), dict(width=42, height=61, dirty=False))
+        self.assertIn('42 × 61', result)
+        for extra in [dict(echo=False), dict(discrepancy=True), dict(files=[]), dict(manualSkills=[]),
+                      dict(editedContent='edit'), dict(isRegenerate=True), dict(isContinued=True)]:
+            await self.begin(**gpu, **extra)
+            self.assertEqual(self.names, ['browser_weather_forecast_6'])
+        # The same extra field remains outside the conversion allowlist.
+        response = await self.complete(await self.submit(ephemeralAgent=DISABLED_AGENT))
+        self.assertEqual(response['choices'][0]['message']['content'], tools.NO_CONVERSION)
+
+    async def test_partial_or_active_model_spec_options_do_not_grant_review(self):
+        invalid = [None, [], {}, False, dict(DISABLED_AGENT, extra=False),
+                   dict(DISABLED_AGENT, mcp=['tool']), dict(DISABLED_AGENT, mcp={}),
+                   dict(DISABLED_AGENT, artifacts='automatic'), dict(DISABLED_AGENT, artifacts=False)]
+        for key, value in DISABLED_AGENT.items():
+            invalid.append({k:v for k,v in DISABLED_AGENT.items() if k != key})
+            if value is False:
+                invalid.extend(dict(DISABLED_AGENT, **{key:v}) for v in (0, True, None, 'false'))
+        for agent in invalid:
+            with self.subTest(agent=agent):
+                await self.begin(ephemeralAgent=agent)
+                self.assertIsNone(self.generation)
+                self.assertEqual(self.names, ['browser_weather_forecast_6'])
 
     async def test_old_and_unbound_brokers_keep_unrelated_tools(self):
         for options in [dict(echo=False),dict(discrepancy=True),dict(files=[{}]),dict(isRegenerate=True),

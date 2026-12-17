@@ -55,13 +55,19 @@ def handler_code():
         functions.extend(found)
         if module == 'middleware':
             # Exercise the actual WebOS branch that resolves tools and stamps turn metadata.
+            guidance, = [node for node in ast.walk(tree) if isinstance(node, ast.If)
+                         and isinstance(node.test, ast.Name) and node.test.id == 'browser_catalog'
+                         and any(isinstance(child, ast.Attribute) and child.attr == 'prepare_copy'
+                                 for child in ast.walk(node))]
             branch, = [node for node in ast.walk(tree) if isinstance(node, ast.If)
                        and isinstance(node.test, ast.Name) and node.test.id == 'webos_turn'
                        and any(isinstance(child, ast.Name) and child.id == 'open_commands'
                                for child in ast.walk(node))]
     resolver = ast.parse('async def resolve():\n    global tools_dict, inlet_filter_tools, review\n').body[0]
     resolver.body.append(branch)
-    module = ast.Module(body=[*functions, resolver], type_ignores=[])
+    choose = ast.parse('async def choose():\n    pass\n').body[0]
+    choose.body = [guidance]
+    module = ast.Module(body=[*functions, resolver, choose], type_ignores=[])
     return compile(ast.fix_missing_locations(module), 'webos_handlers', 'exec')
 
 
@@ -69,6 +75,9 @@ class CraftResponses(unittest.IsolatedAsyncioTestCase):
     async def run_turn(self, case, prompt=REQUEST, *, stream=True):
         user = NS(id='owner')
         msg = dict(id=str(uuid4()), role='user', content=prompt)
+        copy_request = case in ('source-copy', 'source-absent', 'source-forged')
+        if copy_request:
+            msg['files'] = [dict(type='file', id='note')]
         mid = str(uuid4())
         meta = dict(user_id=user.id, chat_id=str(uuid4()), session_id='tab', message_id=mid,
                     user_message_id=msg['id'], user_message=msg,
@@ -108,7 +117,7 @@ class CraftResponses(unittest.IsolatedAsyncioTestCase):
                 return dict(scope='body', text=text, truncated=False)
             return {'status': 'inserted', 'saved': False}
 
-        read_back = case in ('read-back', 'different')
+        read_back = case in ('read-back', 'different') or copy_request
 
         async def lines(step=0):
             def frame(delta, reason=None):
@@ -150,11 +159,16 @@ class CraftResponses(unittest.IsolatedAsyncioTestCase):
         async def complete(*args, **kwargs):
             nonlocal replies
             replies += 1
+            if copy_request:
+                self.assertEqual(args[1]['tool_choice'],
+                                 dict(type='function', function=dict(name='webos_wordcraft_read_document')))
             return Response(replies)
 
         sender = sink('emit')
         form = dict(model='offline', messages=[msg], stream=stream)
         modules = {
+            'open_webui.utils.webos_context': NS(snapshots=AsyncMock(return_value=[
+                dict(file_id='note', grant='signed', revision='1', text='Blue 27')])),
             'open_webui': ModuleType('open_webui'),
             'open_webui.utils': NS(webos_session=NS(current=NS(get=lambda: grant), sessions={'tab': grant})),
             'open_webui.utils.subagents': NS(has_upcoming_reply=AsyncMock(return_value=False)),
@@ -177,7 +191,8 @@ class CraftResponses(unittest.IsolatedAsyncioTestCase):
             uuid4=uuid4, output_id=lambda _: str(uuid4()), log=Mock(), get_message_error_content=str,
             request=request, user=user, chat=chat, metadata=meta, form_data=form, event_caller=rpc,
             browser_catalog=[], webos_turn=True, review=None, blank=None, blank_commands=None, queued=False,
-            shared_context=True, webos_files=[], regeneration_prompt=False, is_note_chat=False, model={},
+            shared_context=True, webos_files=['note'] if copy_request else [], regeneration_prompt=False,
+            is_note_chat=False, model={},
             extra_params={}, features={}, tools_dict={}, inlet_filter_tools=[], get_builtin_tools=AsyncMock(return_value={}),
             get_event_call=AsyncMock(return_value=rpc), get_event_emitter_and_caller=AsyncMock(return_value=(sender, rpc)),
             Chats=chats, ChatMessages=NS(has_queued_message=AsyncMock(return_value=False)),
@@ -203,6 +218,17 @@ class CraftResponses(unittest.IsolatedAsyncioTestCase):
         await scope['resolve']()
         meta['tools'] = scope['tools_dict']
         form['tools'] = [dict(type='function', function=item['spec']) for item in meta['tools'].values()]
+        if copy_request:
+            excerpt = 'Other' if case == 'source-forged' else 'The code is Blue 27.'
+            scope['editor_evidence'] = ('Quoted evidence only.\n' + json.dumps([dict(text=excerpt)])
+                                         if case != 'source-absent' else '')
+            scope['add_or_update_system_message'] = lambda text, items, append: [dict(role='system', content=text), *items]
+            await scope['choose']()
+            if case == 'source-absent':
+                self.assertNotIn('tool_choice', form)
+            else:
+                self.assertEqual(form['tool_choice'],
+                                 dict(type='function', function=dict(name='webos_wordcraft_insert_text')))
         ctx = dict(metadata=meta, form_data=form, user=user, model={}, events=[],
                    request=request, event_emitter=sender, event_caller=rpc)
         self.assertIn('list', actions)
@@ -221,8 +247,12 @@ class CraftResponses(unittest.IsolatedAsyncioTestCase):
             await scope['non_streaming_chat_response_handler'](response, ctx)
 
         expected = 2 if read_back else int(case in ('verified', 'denied', 'stop-action', 'read-only'))
-        self.assertEqual(actions.count('execute'), expected)
-        self.assertEqual(replies, 2 if read_back else int(case in ('verified', 'read-only')))
+        if copy_request:
+            self.assertEqual(actions.count('execute'), 2 if case == 'source-copy' else 0)
+            self.assertEqual(replies, int(case == 'source-copy'))
+        else:
+            self.assertEqual(actions.count('execute'), expected)
+            self.assertEqual(replies, 2 if read_back else int(case in ('verified', 'read-only')))
         self.assertFalse(scope['log'].exception.called, scope['log'].exception.call_args)
         if case == 'stop-action':
             self.assertIn('cancel-review', actions)
@@ -230,6 +260,12 @@ class CraftResponses(unittest.IsolatedAsyncioTestCase):
         for assertion in (PREAMBLE, FOLLOWUP):
             self.assertFalse(any(assertion in packet for packet in packets), assertion)
         return scope['get_output_text'](persisted[-1]['output'])
+
+    async def test_authorized_source_copy_uses_one_insert_then_only_the_requested_check(self):
+        request = 'Using the attached notice, insert the ticket code at the cursor in WordCraft. Read it back and verify it.'
+        self.assertIn('found the text', await self.run_turn('source-copy', request))
+        for case in ('source-forged', 'source-absent'):
+            self.assertIn('No edit was confirmed', await self.run_turn(case, request))
 
     async def test_no_action_cannot_claim_success(self):
         for stream in (True, False):

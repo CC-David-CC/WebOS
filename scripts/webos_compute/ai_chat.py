@@ -348,6 +348,15 @@ def render(payload, *, wordcraft=None):
             if browser_actions:
                 plot_tool = requested_plot(instruction, browser_actions)
                 selected = review_tool or plot_tool
+                if live_editor and not selected:
+                    inserts = [name for name, (_, run) in browser_actions.items()
+                               if getattr(run, 'craft_command', None) == 'insert-text']
+                    if len(inserts) == 1:
+                        review.cursor_copy = craft.CursorCopy.requested(
+                            instruction, (row.get('text') for row in hits or references))
+                        if review.cursor_copy and review.cursor_copy.passages:
+                            selected = inserts[0]
+                            messages[0]['content'] += '\n' + review.cursor_copy.guidance
                 if selected:
                     browser_actions = {selected: browser_actions[selected]}
                     body['tool_choice'] = {'type':'function','function':{'name':selected}}

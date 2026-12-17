@@ -166,6 +166,19 @@ class GraphicsStart(ConversionStart):
     """A direct saved request is eligible only after its own start receipt."""
     domain = b'editor-review-v1\0'
 
+    @classmethod
+    def from_submission(cls, gateway, grant, start, record, request):
+        # LibreChat's model menu sends this exact profile even with every
+        # tool off. Ignore it for editor eligibility only, preserving the POST.
+        agent = start.get('ephemeralAgent')
+        flags = {'web_search', 'file_search', 'execute_code', 'memory', 'skills'}
+        if (isinstance(agent, dict) and agent.keys() == flags | {'mcp', 'artifacts'}
+                and agent['mcp'] == [] and agent['artifacts'] == ''
+                and all(agent[key] is False for key in flags)):
+            start = start.copy()
+            del start['ephemeralAgent']
+        return super().from_submission(gateway, grant, start, record, request)
+
 
 class AIChat:
     def __init__(self, accounts, origin, key_file):

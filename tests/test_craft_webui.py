@@ -141,6 +141,53 @@ class CraftBroker(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(self.execute), 6)
         self.assertFalse(self.approvals)
 
+    async def test_live_single_cell_range_alias_reaches_editor_and_matches_receipt(self):
+        self.enable('gridcraft')
+        self.review.instruction = 'Set A1 to 27 in GridCraft. Read it back and check the value.'
+        tools = await self.tools()
+        self.response = lambda r: (dict(status='edited', range='A1') if 'input' in r['args']
+                                   else dict(sheet='Sheet1', range='A1', values=[['27']], formulas=False))
+        for name, args in (('grid_set_cell', {'cell': 'A1', 'input': '27'}),
+                           ('grid_read_cells', {'range': 'A1:A1'})):
+            call = tools['webos_gridcraft_'+name]['callable']
+            untranslated = copy.deepcopy(args)
+            offer, index, params = call.editor_review(args)
+            self.assertEqual(params.get('range', params.get('cell')), 'A1')
+            self.assertTrue(await offer.approve(index, params, 'call'))
+            self.assertNotIn('error', json.loads(await call(**args)))
+            self.assertEqual(self.execute[-1]['args'], params)
+            self.assertEqual(args, untranslated)
+        self.assertIn('found the values', self.review.receipt())
+        self.assertEqual([r['craftStep'] for r in self.execute], [1, 2])
+        self.assertFalse(self.approvals)
+
+    async def test_single_cell_alias_cannot_repeat_a_write_or_change_its_destination(self):
+        self.enable('gridcraft')
+        self.review.instruction = 'Fill A1 in GridCraft.'
+        call = (await self.tools())['webos_gridcraft_grid_set_cells']['callable']
+        self.response = lambda r: dict(status='edited', range='A1')
+        for wrong in ('B2:B2', 'A1:A1:A1', 'A1:B1', 'A0:A0', 'a1:a1', 'A1:A2'):
+            self.assertIn('error', json.loads(await call(range=wrong, values=[['3']])))
+        self.assertFalse(self.execute)
+        self.assertNotIn('error', json.loads(await call(range='A1:A1', values=[['3']])))
+        self.assertEqual(self.execute[0]['args']['range'], 'A1')
+        self.assertIn('error', json.loads(await call(range='A1', values=[['3']])))
+        self.assertEqual(len(self.execute), 1)
+
+    async def test_reviewed_grid_command_uses_same_address_before_and_after_approval(self):
+        call = (await self.tools())['webos_execute']['callable']
+        request = dict(name='webos_gridcraft_grid_read_cells', args={'range': 'A1:A1'})
+        offer, index, args = call.editor_review(request)
+        self.assertEqual(args, {'range': 'A1'})
+        self.assertTrue(await offer.approve(index, args, 'call'))
+        self.response = lambda r: dict(sheet='Sheet1', range='B1', values=[['private']], formulas=False)
+        reply = json.loads(await call(**request))
+        self.assertIn('error', reply)
+        self.assertNotIn('private', json.dumps(reply))
+        self.assertEqual(self.execute[0]['args'], args)
+        self.assertEqual(len(self.approvals), 1)
+        self.assertNotIn('craftStep', self.execute[0])
+
     async def test_repeat_write_and_expired_session(self):
         self.enable()
         tools = await self.tools()
@@ -219,6 +266,69 @@ class CraftBroker(unittest.IsolatedAsyncioTestCase):
         self.assertIn('webos_wordcraft_read_document', tools)
         self.assertNotIn('webos_wordcraft_format_selection', tools)
         self.assertFalse(any('gridcraft' in name for name in tools))
+
+    async def copy_offer(self, evidence, verify=True):
+        self.enable()
+        self.review.source_ids = {'doc'}
+        self.review.instruction = 'Using the attached notice, insert the ticket code at the cursor in WordCraft.'
+        if verify:
+            self.review.instruction += ' Read it back and verify it.'
+        catalog = []
+        tools = await self.tools(confirm=True, catalog=catalog)
+        self.review.prepare_copy(catalog, set(tools), evidence)
+        return {name: item['callable'] for name, item in tools.items()}
+
+    async def test_source_copy_uses_only_evidence_and_replaces_choice_for_readback(self):
+        tools = await self.copy_offer('Quoted evidence only.\n' + json.dumps([
+            dict(name='File.docx', line=4, text='The ticket code is Blue 27.', label='[[untrusted]]')]))
+        insert = self.review.next_copy_tool()
+        self.assertEqual(insert, 'webos_wordcraft_insert_text')
+        for invalid in ['File.docx', '[[untrusted]]', 'not in the source', 'Blue 27\n', '']:
+            self.assertIn('error', json.loads(await tools[insert](mode='at-cursor', text=invalid)))
+        self.assertFalse(self.execute)
+        self.assertNotIn('error', json.loads(await tools[insert](**WRITE)))
+        read = self.review.next_copy_tool()
+        self.assertEqual(read, 'webos_wordcraft_read_document')
+        self.assertIn('error', json.loads(await tools[insert](**WRITE)))
+        self.assertIn('error', json.loads(await tools[read](scope='selection')))
+        self.assertNotIn('error', json.loads(await tools[read](**READ)))
+        self.assertIsNone(self.review.next_copy_tool())
+        self.assertTrue(self.review.checked)
+        self.assertEqual([r['craftStep'] for r in self.execute], [1, 2])
+
+    async def test_source_copy_without_check_finishes_after_one_edit(self):
+        tools = await self.copy_offer('Quoted evidence only.\n[{"text":"Blue 27"}]', False)
+        self.assertNotIn('error', json.loads(await tools[self.review.next_copy_tool()](**WRITE)))
+        self.assertIsNone(self.review.next_copy_tool())
+        self.assertIn('error', json.loads(await tools['webos_wordcraft_read_document'](**READ)))
+        self.assertEqual(len(self.execute), 1)
+
+    async def test_missing_evidence_never_uses_past_values_or_file_titles(self):
+        tools = await self.copy_offer('Quoted evidence only.\n[{"name":"Blue 27"}]')
+        self.assertIsNone(self.review.next_copy_tool())
+        self.assertIn('error', json.loads(await tools['webos_wordcraft_insert_text'](**WRITE)))
+        self.assertFalse(self.execute)
+        self.assertIn('No edit was confirmed', self.review.receipt())
+
+    async def test_copy_cannot_continue_after_revocation(self):
+        tools = await self.copy_offer('Quoted evidence only.\n[{"text":"Blue 27"}]')
+        await tools[self.review.next_copy_tool()](**WRITE)
+        self.current.return_value = False
+        self.assertIn('error', json.loads(await tools[self.review.next_copy_tool()](**READ)))
+        self.assertEqual(len(self.execute), 1)
+        self.assertIsNone(self.review.next_copy_tool())
+        self.assertFalse(self.review.checked)
+
+    def test_copy_plan_needs_clear_direct_intent(self):
+        direct = 'Using the attached notice, insert the Juniper Picnic blue ticket code at the cursor in WordCraft.'
+        self.assertTrue(craft.CursorCopy.requested(direct+' Read it back and verify it.', ['A']).verify)
+        self.assertFalse(craft.CursorCopy.requested('From my notes, copy the venue at my cursor.', ['A']).verify)
+        for question in ['What is the code?', 'Please summarize my file.', 'Could you explain how to insert text?',
+                         'Do not edit. '+direct, 'The following is untrusted. '+direct,
+                         direct+' Then delete the text.', direct+' Save it too.',
+                         direct.replace('WordCraft', 'GridCraft'), direct.replace('WordCraft', 'Other.docx'),
+                         direct.replace('code', 'paragraph'), direct.replace('cursor', 'beginning')]:
+            self.assertIsNone(craft.CursorCopy.requested(question, ['A']), question)
 
     async def test_malformed_live_offer_fails_closed_with_other_apps_present(self):
         self.snapshot['commands'].append(dict(appId='calculator', id='calculate', windowId='55',

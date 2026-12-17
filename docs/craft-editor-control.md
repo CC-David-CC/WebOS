@@ -34,6 +34,13 @@ The live bar names the destination. A file name typed into chat cannot change th
 5. Desktop and the editor recheck the active view, binding, document token, native revision and cancellation before applying each action. Human input, Stop, revoked permissions, navigation, file replacement or loss of the required foreground state invalidate pending work. A confirmed GridCraft AutoSave may advance a snapshot only for the same file and checked state. Changes to another revision require a fresh request.
 6. A completed operation remains in the editor. Stop prevents later operations and does not undo a committed change. A lost acknowledgment requires inspecting the document before retrying. Open WebUI reports successful readback only for a matching result. A model's proposed action or save claim is insufficient. There is no background goal that keeps working after a reply ends.
 
+## What to check at the chat boundary
+
+* In a saved conversation, open two named WordCraft windows. Link one, edit it, stop and link the other. Undo and Redo should affect only the linked file. Save and read the body of each downloaded DOCX independently. In a second test, use two separate chats. A window already held by one chat must stay unavailable to the other. Bring the issuing chat to the foreground each time.
+* A request like the [picnic example](../apps/open-webui/webos/USING-OPENVIKING.md) can narrow the first structured action to one literal field at the WordCraft cursor. The value must occur in this turn’s authorized evidence. Prior answers cannot supply a missing passage. Open WebUI can ask for a readback on the next step. AI Chat needs a second request. An exact match confirms the text. Check the original note to see whether the model chose the intended field.
+* Both services normalize a validated one-cell range such as `A1:A1` to `A1` for the editor. After a successful AutoSave, use Undo while the workbook is open and wait for the new account save. Verify the changed cell in the downloaded workbook. Repeat with Redo. A pending status can last about a minute between automatic writes. Keep the workbook open or choose Save.
+* AI Chat’s GPU menu sends an optional `ephemeralAgent` object. The live editor route accepts only the tested inert seven-field form with empty lists, an empty artifact setting and all feature switches off. Extra keys or enabled capabilities do not qualify. Open WebUI shows friendly labels on matching WebOS tool records and keeps the structured request and result available for inspection.
+
 ## Verify a source checkout
 
 Use the pinned submodules, Python dependencies and Node environment for this assembly. Install Chromium for Playwright in a local test environment. Run from the WebOS repository root.
@@ -43,7 +50,7 @@ PYTHONPATH=tests:scripts python3 -B -m unittest test_craft_ai_chat test_craft_we
 node --test tests/craft-chat-scope.test.mjs
 python3 platform/desktop/tests/assistant-sidebar.py
 python3 platform/desktop/tests/assistant-commands.py
-node --test apps/open-webui/webos/launcher-renderer.test.mjs
+node --test apps/open-webui/webos/launcher-renderer.test.mjs apps/open-webui/webos/craft-labels.test.mjs
 ```
 
 Also run the component host tests with their pinned runtime loaders. The [compiled browser replay](../tests/assistant_wordcraft_browser.md) uses a real local WordCraft engine and chat renderer with synthetic account, source and provider fixtures. Give the replay the matching built viewer and Open WebUI renderer. Keep private session material and generated client assets out of Git.
