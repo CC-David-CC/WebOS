@@ -102,6 +102,13 @@ class CraftBroker(unittest.IsolatedAsyncioTestCase):
             self.assertTrue(all(n.startswith('webos_'+app+'_') for n in tools))
             self.assertTrue(all(tool['callable'].live_craft_review is self.review for tool in tools.values()))
 
+    async def test_attached_document_read_cannot_open_selected_editor(self):
+        self.enable('wordcraft')
+        self.review.instruction = 'Read the attached document.'
+        self.assertEqual(await self.tools(), {})
+        self.assertIsNone(self.review.craft_mode)
+        self.assertFalse(self.execute)
+
     async def test_ordinary_ask_is_one_shot_and_never_leaks_arguments(self):
         tools = await self.tools()
         self.assertIn('webos_execute', tools)

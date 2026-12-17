@@ -109,6 +109,7 @@ def render(payload, *, wordcraft=None):
     documents = {}
     browser_actions = {}
     live_editor = craft_only = False
+    needs_editor = False
     preferences = ''
     plot_tool = review_tool = blank_target = None
     edits = {}
@@ -235,12 +236,15 @@ def render(payload, *, wordcraft=None):
                     getattr(run, 'craft_app', None) == named for _, run in catalog.values()))):
                 return {'text': 'Check the editor selected for live editing in this chat. No action was sent.',
                         'finish': 'stop', 'usage': {}}
-            if live_editor and craft.direct_save(instruction):
-                return {'text': craft.SAVE_HELP, 'finish': 'stop', 'usage': {}}
+            if live_editor:
+                help_key = 'save' if craft.direct_save(instruction) else craft.other_destination(instruction)
+                if help_key:
+                    return {'text': craft.LIVE_HELP[help_key], 'finish': 'stop', 'usage': {}}
         # A saved DOCX request keeps the existing file workflow outside a
         # live session. A specifically named editor is never a substitute file.
         saved_document = named == 'wordcraft' and (wants_save or _new_wordcraft_document(instruction))
         named_editor = named and not saved_document and review_target is None
+        needs_editor = bool(named_editor and not live_editor and craft.requested_editor(instruction) == named)
         if named_editor and not live_editor and references and any(
                 cmd not in ('read-document','grid-read-cells','pdf-inspect-pages') and
                 craft.allowed_source_action(cmd, instruction) for cmd in craft.SCHEMAS):
@@ -425,6 +429,10 @@ def render(payload, *, wordcraft=None):
             return unconfirmed()
     choice = result['choices'][0]
     calls = choice['message'].get('tool_calls')
+    if needs_editor and (not calls or not browser_actions):
+        # Keep the real worker and usage so the gateway can finish the first
+        # turn. A text answer cannot establish that an editor acted.
+        return {**unconfirmed(), 'text': craft.LIVE_HELP['choose']}
     if not calls and live_editor and browser_actions:
         # With a selected editor and a requested action, only the native
         # receipt can establish what happened. Never display an invented edit.

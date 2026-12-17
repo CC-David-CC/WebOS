@@ -181,6 +181,57 @@ class CraftProvider(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(answer, 'Tuesday [Source · line 1](/ai-chat/webos-source/' + 'b'*24 + ')')
         self.assertEqual(len(self.generations), 1)
 
+    async def test_named_edit_without_editor_keeps_metering_but_never_claims_success(self):
+        def fabricated(result, choice, message):
+            message['content'] = 'I inserted FIRST and saved the document.'
+        for request in ['Please insert FIRST at the cursor in WordCraft.', 'Rotate page 1 right in PdfCraft.',
+                        'Set A1 to 42 in GridCraft.']:
+            task = await self.offer(request, mutate=lambda p: p.update(commands=[]), edit_answer=fabricated)
+            answer = await self.finish(task)
+            self.assertIn('choose the editor', answer)
+            self.assertNotIn('FIRST', answer)
+            self.assertFalse(self.catalog)
+            self.assertEqual(self.settlements[-1][1]['usage']['total_tokens'], 13)
+        result = await self.finish(await self.offer('What is WordCraft?', mutate=lambda p: p.update(commands=[])))
+        self.assertEqual(result, 'Ordinary answer')
+
+    async def test_live_file_choice_cannot_be_replaced_by_prose(self):
+        for app, text in [
+            ('wordcraft', 'Insert “draft” into Other.docx in WordCraft.'),
+            ('wordcraft', 'Put “YES” in “Project Blue.docx”.'),
+            ('wordcraft', 'Insert a sentence in my other file.'),
+            ('wordcraft', 'Insert text into “Budget” in WordCraft.'),
+            ('wordcraft', 'Append this to file B only.'),
+            ('wordcraft', 'Open the second file and insert “second”.'),
+            ('wordcraft', 'In WordCraft window 2 insert “orange”.'),
+            ('wordcraft', 'Append a note to both WordCraft documents.'),
+            ('gridcraft', 'Update A1 of the other workbook.'),
+            ('gridcraft', 'Change A1 in Budget.xlsx to 17.'),
+            ('pdfcraft', 'Rotate the first page in the PDF named Travel Plan.'),
+            ('pdfcraft', 'Rotate page 1 of Trip.pdf.'),
+        ]:
+            with self.subTest(text=text):
+                self.assertFalse(any(craft.allowed_source_action(c, text) for c in craft.SCHEMAS))
+                answer = await self.finish(await self.offer(text, live=app))
+                self.assertIn('choose the file', answer)
+                self.assertIsNone(self.model)
+        for text in ('Add a memory that I prefer green.', 'Add this to my saved notes.'):
+            answer = await self.finish(await self.offer(text, live='wordcraft'))
+            self.assertIn('No action was sent', answer)
+            self.assertIsNone(self.model)
+        for text in ('Read the attached document.', 'Summarize the attached document.',
+                     'What does the attached report.docx say?', 'Add an event to Calendar.',
+                     'Which date is in the shared report?', 'Read the source spreadsheet.',
+                     'What page is mentioned in the attached PDF?'):
+            self.assertFalse(any(craft.allowed_source_action(c, text) for c in craft.SCHEMAS), text)
+            self.assertIsNone(craft.live_request(text, 'wordcraft'))
+        for text in ('Insert “Do not open Other.docx” at the cursor.',
+                     'Using Notes.docx, insert the date into WordCraft.',
+                     'Insert the date from the attached document at the cursor.',
+                     'Use my shared notes to revise this document.',
+                     'Add the second paragraph to this document.'):
+            self.assertTrue(craft.allowed_source_action('insert-text', text), text)
+
     async def test_live_action_needs_direct_intent_without_sources(self):
         for text, live, command, args in [
             ('What is selected in WordCraft?', 'wordcraft', 'insert-text', dict(mode='at-cursor', text='bad')),

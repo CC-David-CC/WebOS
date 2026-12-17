@@ -25,6 +25,8 @@ All three use the editor's Undo and Redo history. The history follows the open d
 
 ## How a turn stays with the right document
 
+The live bar names the destination. A file name typed into chat cannot change that selection. To change files, press **Stop**, select the destination in **Tools** and check the live bar. Keep separate conversations for separate projects. Comparing a readback with a submitted edit checks what reached the editor. Compare the contents with the actual source to check the facts.
+
 1. An embedded signed-in composer can ask Desktop for the current app names, IDs and short static hints over a single response port. The prefix stays in the composer. The catalog excludes the calling chat, background tools, disabled entries and menu actions. Desktop checks the exact app again after the launch confirmation. No live grant is created by launching.
 2. A person enables app requests and chooses the exact window in a saved chat. The grant is in memory, limited to one conversation and one document. Another chat cannot claim that same window while it is in use. Separate chats can have separate windows. Only the foreground chat can issue an editor operation.
 3. The initiating composer marks the turn before discovery. Desktop keeps its own snapshot of the session, grant and editor state. A request cannot inherit a new grant after Stop, including when the original window is reselected. The Open WebUI wrapper correlates the saved chat and response ID. AI Chat binds the observed submission and server generation to its active socket. Ordinary app access remains subject to existing per-action controls.

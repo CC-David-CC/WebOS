@@ -92,6 +92,8 @@ class CraftResponses(unittest.IsolatedAsyncioTestCase):
             actions.append(data['action'])
             turn = data['request']['turn']
             if data['action'] == 'list':
+                if case == 'empty':
+                    return dict(id=str(uuid4()), commands=[])
                 return dict(id=str(uuid4()), commands=tools, craftLive=list(range(len(tools))),
                             documentConsent=1, craftConsent=1, craftWrapper=turn, craftRenderer=turn,
                             reviewWrapper=turn, reviewRenderer=turn)
@@ -242,6 +244,21 @@ class CraftResponses(unittest.IsolatedAsyncioTestCase):
                     receipt = await self.run_turn('no-call', prompt, stream=stream)
                     self.assertIn('Use Save in the editor', receipt)
 
+    async def test_unavailable_editor_never_claims_a_successful_edit(self):
+        for stream in (True, False):
+            receipt = await self.run_turn('empty', 'Insert FIRST at the cursor in WordCraft.', stream=stream)
+            self.assertIn('choose the editor', receipt)
+
+    async def test_other_file_or_memory_has_no_live_action(self):
+        for stream in (True, False):
+            for prompt, message in [
+                ('Insert “draft” into Other.docx in WordCraft.', 'choose the file'),
+                ('Insert “draft” into my other file.', 'choose the file'),
+                ('Add this to my saved notes.', 'No action was sent'),
+            ]:
+                with self.subTest(stream=stream, prompt=prompt):
+                    self.assertIn(message, await self.run_turn('no-call', prompt, stream=stream))
+
     async def test_other_editor_is_unavailable(self):
         receipt = await self.run_turn('mismatch', 'In GridCraft, set A1 to 17.')
         self.assertIn('No action was sent', receipt)
@@ -260,7 +277,7 @@ class CraftResponses(unittest.IsolatedAsyncioTestCase):
         self.assertIn('lost confirmation', denial)
 
     async def test_verification_needs_matching_readback(self):
-        self.assertIn('found the expected text', await self.run_turn('read-back'))
+        self.assertIn('found the text sent to WordCraft', await self.run_turn('read-back'))
         self.assertIn('could not verify', await self.run_turn('different'))
 
     async def test_confirmed_read_keeps_summary(self):
