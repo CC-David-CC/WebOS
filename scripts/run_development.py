@@ -39,6 +39,22 @@ def load_app(name, slug):
     sys.modules[name] = package
     spec.loader.exec_module(package)
 
+def gateway_inference():
+    """A separate public API is the sole owner of recovery on a shared database."""
+    mode = os.environ.get('WEBOS_INFERENCE_ACCOUNTS_ONLY', '0')
+    if mode == '0':
+        api = configured_inference()
+        return api, api
+    service = os.environ.get('WEBOS_INFERENCE_PGSERVICE')
+    if mode != '1' or not service:
+        raise ValueError('Account-only inference requires the existing PostgreSQL service')
+    # Account Management and the chat bridges use only the store. Creating a
+    # second API lifecycle here could interrupt another process's active jobs.
+    from types import SimpleNamespace
+    from webos_inference.store import Store
+    return SimpleNamespace(store=Store(service)), None
+
+
 def relay_sessions(accounts):
     if getattr(accounts, 'pg_service', None):
         from webos_accounts.directory import registered_directory
@@ -169,7 +185,7 @@ def compute_gateway_type(directory, monitor, chat=None, mail=None, management=No
         raise ValueError('The PostgreSQL compute queue requires bound credit billing')
     if text_enabled and billing == 'legacy':
         raise ValueError('The text worker requires an explicit GPU billing mode')
-    if not (moodle or monitor_enabled or render_enabled or text_enabled or monitor or chat or mail or management or ledger or contracts or property_maintenance or accounting or records or surveys or wiki or assets or hiring or shifts or fleet or crm or helpdesk or legal or time_tracking or invoicing or expenses or childcare or field_service or turnover or earthcraft or town_clerk or cap_table or point_of_sale or inventory or previews or branch_workspace):
+    if not (inference or moodle or monitor_enabled or render_enabled or text_enabled or monitor or chat or mail or management or ledger or contracts or property_maintenance or accounting or records or surveys or wiki or assets or hiring or shifts or fleet or crm or helpdesk or legal or time_tracking or invoicing or expenses or childcare or field_service or turnover or earthcraft or town_clerk or cap_table or point_of_sale or inventory or previews or branch_workspace):
         return FileGateway
     from webos_compute.jobs import ComputeUnavailable, Jobs, QueueUnavailable
     queue_type = Jobs
@@ -911,7 +927,7 @@ async def create_application(public_root, private_root, origin, *, account_trans
             from moodle_bridge import MoodleBridge
             moodle = MoodleBridge(accounts, store,
                                   Path(os.environ['CREDENTIALS_DIRECTORY']) / 'moodle-bridge-key')
-        inference = configured_inference()
+        inference, local_api = gateway_inference()
         gateway_type = compute_gateway_type(private_root, monitor, chat, mail, management, mail_control,
                                             ledger, contracts, property_maintenance, moodle=moodle, ai_chat=ai_chat, accounting=accounting, records=records, surveys=surveys, wiki=wiki, assets=assets, hiring=hiring, shifts=shifts, fleet=fleet, crm=crm, helpdesk=helpdesk, legal=legal, time_tracking=time_tracking, invoicing=invoicing, expenses=expenses, childcare=childcare, field_service=field_service, turnover=turnover, earthcraft=earthcraft, town_clerk=town_clerk, cap_table=cap_table, point_of_sale=point_of_sale, inventory=inventory, posting_delivery=posting_delivery, accounts=accounts, previews=previews, branch_workspace=branch_workspace, compute_queue_service=postgres_compute_queue_service, inference=inference)
         gateway = gateway_type(store, accounts.config()['identity'], quotas=quotas, max_requests_per_minute=4096, **gateway_options)
@@ -927,8 +943,8 @@ async def create_application(public_root, private_root, origin, *, account_trans
                 app.router.add_post('/internal-open-webui/session', ai_chat.open_webui.exchange)
                 if ai_chat.open_webui.retrieval:
                     app.router.add_post('/internal-open-webui/context', ai_chat.open_webui.context)
-        if inference:
-            inference.register(app)
+        if local_api:
+            local_api.register(app)
         install_weather(app)
         app.add_subapp('/gateway', gateway.app())
         if monitor is not None:
