@@ -71,7 +71,7 @@ def render(payload, *, wordcraft=None):
     plot_tool = review_tool = blank_target = None
     edits = {}
     required_tool = None
-    hits, notice = [], ''
+    hits, notice, citation_labels = [], '', None
     retrieval = getattr(getattr(wordcraft, 'access', None), 'retrieval', None)
     references = []
     if conversion_live or actor:
@@ -172,7 +172,7 @@ def render(payload, *, wordcraft=None):
         elif marker and after.startswith('read only)') and not re.search(r'\b(?:create|draft|write)\b', instruction, re.I):
             tools = []
         if retrieval:
-            from .retrieval import chat_sources, evidence_prompt, Unavailable
+            from .retrieval import answer_key, answer_labels, chat_sources, evidence_prompt, Unavailable
             subject, thread = actor['subject'], actor['scope'].rsplit('/', 1)[1]
             options = wordcraft.access.assistant.options(subject, 'ai-chat', thread)
             preferences = wordcraft.access.assistant.context(subject, instruction) if options['preferences'] else ''
@@ -201,7 +201,8 @@ def render(payload, *, wordcraft=None):
             if hits:
                 tools = []
                 references = []
-                messages.insert(-1, {'role':'user','content':evidence_prompt(hits)})
+                citation_labels = answer_labels(hits, answer_key())
+                messages.insert(-1, {'role':'user','content':evidence_prompt(hits, citation_labels)})
         if references:
             messages.insert(-1, {'role':'user','content':'Files shared with this chat:\n'+json.dumps(references)})
         bridge = getattr(getattr(wordcraft, 'access', None), 'browser_tools', None)
@@ -329,5 +330,5 @@ def render(payload, *, wordcraft=None):
         text += wordcraft.selection_receipts(actor['scope'],edits)
     if retrieval and actor and not calls:
         from .retrieval import cited_answer
-        text = notice + cited_answer(text, hits)
+        text = notice + cited_answer(text, hits, citation_labels)
     return {'text': text, '_worker':worker, 'finish': 'stop' if calls else (choice.get('finish_reason') or 'stop'), 'usage': result.get('usage') or {}}

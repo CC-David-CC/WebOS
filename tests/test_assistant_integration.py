@@ -6,7 +6,7 @@ import unittest
 import uuid
 
 from webos_compute.assistant import Assistant
-from webos_compute.retrieval import Retrieval, Source, Changed, cited_answer
+from webos_compute.retrieval import Retrieval, Source, Changed, answer_labels, cited_answer, evidence_prompt
 
 SERVICE = os.getenv('TEST_CHAT_FILES_SERVICE')
 
@@ -157,6 +157,13 @@ class RetrievalTests(unittest.TestCase):
                 label = hits[0]['label']
                 self.assertIn(code, worker.resolve(*scope, sources, label)['text'])
                 self.assertIn('unverified', cited_answer('[[bogus]]', hits))
+                labels = answer_labels(hits, '013579246')
+                reference = '[[' + labels[label] + ']]'
+                self.assertIn(reference, evidence_prompt(hits, labels))
+                self.assertNotIn(label, evidence_prompt(hits, labels))
+                self.assertIn('/webos-source/' + label, cited_answer(reference, hits, labels))
+                with self.assertRaises(Changed):
+                    worker.resolve(*scope, sources, labels[label])
                 for _, _, other in cases:
                     if other != code:
                         self.assertNotIn(other, str(hits))
@@ -186,6 +193,38 @@ class RetrievalTests(unittest.TestCase):
         worker.cleanup()
 
 
+class ReferenceTests(unittest.TestCase):
+    def test_model_labels_are_exact_and_local_to_an_answer(self):
+        import json
+        hits = [dict(label=c * 24, name='[[untrusted]].txt', line=i + 1, text='A passage')
+                for i, c in enumerate('abc')]
+        labels = answer_labels(hits, '001234567')
+        markers = ['[[' + c + '001234567' + c + ']]' for c in 'ABC']
+        quoted = json.loads(evidence_prompt(hits, labels).split('\n', 1)[1])
+        self.assertEqual([hit['label'] for hit in quoted], markers)
+        self.assertEqual([hit['label'] for hit in hits], [c * 24 for c in 'abc'])
+        for i, (marker, hit) in enumerate(zip(markers, hits)):
+            self.assertIn('/webos-source/' + hit['label'], cited_answer(marker, hits, labels))
+            self.assertIn('unverified', cited_answer(marker, hits, answer_labels(hits, '001234568')))
+            # A single changed character must never resolve to a different passage.
+            for start in range(2, len(marker) - 2):
+                for char in 'ABC0123456789':
+                    if char == marker[start]:
+                        continue
+                    wrong = marker[:start] + char + marker[start + 1:]
+                    self.assertEqual(cited_answer(wrong, hits, labels), '[unverified source]')
+        self.assertIn('unverified', cited_answer('[[untrusted]]', hits, labels))
+
+    def test_reject_ambiguous_input(self):
+        hit = dict(label='d' * 24)
+        for invalid in (None, True, 123456789, '', '12345678', '12345678A', '1234567890', '12345678９', '123456789\n'):
+            with self.assertRaises(ValueError):
+                answer_labels([hit], invalid)
+        for invalid in ([], [hit, hit], [dict(label='d' * 23)], [dict(label=c * 24) for c in 'abcd']):
+            with self.assertRaises(ValueError):
+                answer_labels(invalid, '123456789')
+
+
 class TurnTests(unittest.IsolatedAsyncioTestCase):
     async def test_webui_only_requests_citations_for_ranked_evidence(self):
         import json
@@ -203,7 +242,7 @@ class TurnTests(unittest.IsolatedAsyncioTestCase):
         service.assistant = Mock()
         service.retrieval = Mock()
         doc = dict(file_id=str(uuid.uuid4()), revision='1', grant='read', name='notes.md', text='A sample')
-        hit = dict(label='approved', name='notes.md', line=9, text=doc['text'])
+        hit = dict(label='e' * 24, name='notes.md', line=9, text=doc['text'])
         for mode in ('ranked', 'direct', 'outage', 'summary', 'memory'):
             with self.subTest(mode=mode):
                 service.assistant.options.return_value = dict(search=mode!='direct', preferences=mode=='memory')
@@ -216,7 +255,22 @@ class TurnTests(unittest.IsolatedAsyncioTestCase):
                 reply = json.loads((await service.context(request)).text)
                 self.assertEqual(service.retrieval.rank.call_count, int(mode in ('ranked', 'outage')))
                 self.assertEqual(bool(reply['notice']), mode=='outage')
-                self.assertEqual(reply['links'], [dict(label='approved', line=9)] if mode=='ranked' else [])
+                self.assertEqual(reply['links'], [dict(label=hit['label'], line=9)] if mode=='ranked' else [])
+                self.assertNotIn('citation_labels', reply)
+                data['citation_key'] = '001234567'
+                updated = json.loads((await service.context(request)).text)
+                if mode == 'ranked':
+                    self.assertEqual(updated['links'], reply['links'])
+                    self.assertEqual(updated['citation_labels'], {hit['label']: 'A001234567A'})
+                    self.assertNotIn(hit['label'], updated['evidence'])
+                    self.assertEqual(json.loads(updated['evidence'].split('\n', 1)[1]),
+                                     [dict(hit, label='[[A001234567A]]')])
+                    data['citation_key'] = None
+                    from aiohttp.web import HTTPConflict
+                    with self.assertRaises(HTTPConflict):
+                        await service.context(request)
+                else:
+                    self.assertEqual(updated, reply)
                 if mode=='memory':
                     self.assertEqual(reply['preferences'], 'Remembered sample')
                     self.assertFalse(reply['evidence'])

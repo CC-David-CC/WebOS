@@ -70,7 +70,7 @@ class OpenWebUI(AIChat):
             raise web.HTTPForbidden()
         if not request.content_length or request.content_length > 1024 * 1024:
             raise web.HTTPBadRequest()
-        from webos_compute.retrieval import Source, Unavailable, evidence_prompt
+        from webos_compute.retrieval import Source, Unavailable, answer_labels, evidence_prompt
         data = await request.json()
         with self.lock:
             grant = self.sessions.get(data.get('session'))
@@ -102,7 +102,9 @@ class OpenWebUI(AIChat):
                         except Unavailable:
                             reply['notice'] = 'Search unavailable. Used the full shared text.'
                     if hits:
-                        reply['evidence'] = evidence_prompt(hits)
+                        if 'citation_key' in data:
+                            reply['citation_labels'] = answer_labels(hits, data['citation_key'])
+                        reply['evidence'] = evidence_prompt(hits, reply.get('citation_labels'))
                         reply['links'] = [dict(label=h['label'], line=h['line']) for h in hits]
                     else:
                         if sum(len(s.text.encode()) for s in sources) > 24000:

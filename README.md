@@ -2,7 +2,7 @@
 
 ## OpenViking and the two WebOS chat apps
 
-**[Try the three-question OpenViking demo on ksu.codes](https://github.com/CC-David-CC/open-webui/blob/webos/assistant-sidebar/webos/USING-OPENVIKING.md)**.
+**[Try the three-question OpenViking demo on ksu.codes](https://github.com/CC-David-CC/open-webui/blob/webos/source-citations/webos/USING-OPENVIKING.md)**.
 The walkthrough includes two practice files, instructions for phones and desktops, and steps to check sources, use saved information and control access to tools.
 
 This branch pins the matching [Desktop](platform/desktop), [Open WebUI](apps/open-webui) and [AI Chat](apps/ai-chat) components. The [integration guide](deploy/openviking/README.md) explains the **Sources and tools** menu, service boundaries, build and tests. Use the [live viewer manifest](https://ksu.codes/viewer-release.json) to identify the active assembly.
@@ -28,7 +28,7 @@ the `wasm32-unknown-unknown` target. WordCraft also uses Trunk 0.21.14 and the
 `wasm-bindgen-cli` version in its `Cargo.lock`.
 
 ```sh
-git clone --branch webos/assistant-sidebar --recurse-submodules https://github.com/CC-David-CC/WebOS.git
+git clone --branch webos/source-citations --recurse-submodules https://github.com/CC-David-CC/WebOS.git
 cd WebOS
 git submodule status --recursive
 npm ci --ignore-scripts --no-audit --no-fund

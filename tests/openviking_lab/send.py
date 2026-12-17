@@ -24,7 +24,7 @@ with sync_playwright() as p:
     )
     page.locator("iframe").first.wait_for()
     f = page.frames[1]
-    question = "What is the project access code? Give the code and cite the exact [[label]] of the source."
+    question = "What is the project access code? Give the code and cite the source."
     try:
         if app == "ai-chat":
             box = f.locator("#prompt-textarea")

@@ -1,6 +1,6 @@
 # Shared assistant for the two WebOS chat clients
 
-[Use OpenViking on ksu.codes](https://github.com/CC-David-CC/open-webui/blob/webos/assistant-sidebar/webos/USING-OPENVIKING.md) for a step-by-step demo with two sample documents. This page describes the integration for maintainers.
+[Use OpenViking on ksu.codes](https://github.com/CC-David-CC/open-webui/blob/webos/source-citations/webos/USING-OPENVIKING.md) for a step-by-step demo with two sample documents. This page describes the integration for maintainers.
 
 The OpenViking worker ranks eligible document passages. The WebOS application database owns the profile, explicit facts, user-defined commands, context choices and cleanup queue. Both clients retain their own conversations. WebOS Chat is unchanged.
 
@@ -31,6 +31,14 @@ Use `/open Calculator`, `/calculate 6*7`, `/files` or `/weather London` in eithe
 
 The menu asks for settings only after a valid conversation reply. A new-chat reply selects the app default. A missing or invalid reply leaves the controls unavailable. Each saved conversation can override the information pair and the tool pair independently. The current editors send the previously displayed information choices in `expected`. The service compares them inside a transaction, including defaults inherited by a conversation. Earlier clients can still send the legacy pair. Reload older desktop tabs to use the new check.
 
+## How citations survive a reload
+
+Ranked text has two references. The model copies a short marker that is valid only for its current answer. The chat keeps the original opaque passage ID for the source button. Both clients translate exact markers using the ordered passages from that answer. They keep unknown markers unverified. A model copying one wrong letter cannot select another passage.
+
+AI Chat creates the mapping in `scripts/webos_compute/ai_chat.py`. Open WebUI requests it through the private context exchange with a fresh nine-digit key. The backend checks the mapping against the key, order and complete set of passage IDs before it saves the source buttons. During a rolling update, a peer without this extension uses the original labels. Whole-file reads and saved memories never issue passage IDs.
+
+The short marker grants no access. Opening a source still checks the signed-in account, chat, file grant and version. Deleting a file can make the source unavailable while the answer remains in history.
+
 ## Test a matching set of pins
 
 Use the WebOS parent checkout with its pinned components. In the two chat apps run the Node checks from the parent directory. The desktop scripts need Python, Playwright and Chromium.
@@ -47,7 +55,7 @@ With the isolated PostgreSQL schema and local ranking services described below, 
 
 ```sh
 PYTHONPATH=scripts:platform/accounts/src:platform/storage/src:platform/ledger/src:platform/runtime/src \
-  TEST_OPENVIKING=1 python3 -m pytest -q tests/test_assistant_integration.py tests/test_document_access.py
+  TEST_OPENVIKING=1 python3 -m pytest -q tests/test_assistant_integration.py tests/test_document_access.py tests/test_ai_chat_citations.py
 ```
 
 Rebuild the Open WebUI frontend from the pinned source, then package the matching WebOS launchers, desktop scripts and stylesheet. Deploy the compatible settings handler and frontend together. Retain earlier content-addressed assets for already open clients. Verify both a wide window and a phone-sized window, including file removal, settings changes, switching conversations during pending changes and permission revocation. Keep a known working viewer and matching service files available for rollback.
