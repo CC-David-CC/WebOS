@@ -107,20 +107,35 @@ class Assistant:
         if app not in ('ai-chat', 'open-webui'):
             raise ValueError('Invalid chat application.')
         default = uuid.UUID(int=0)
-        key = subject, app, default if thread == 'default' else uuid.UUID(thread)
+        target = default if thread == 'default' else uuid.UUID(thread)
+        if target == default and thread != 'default':
+            raise ValueError('Invalid conversation.')
+        key = subject, app, target
         with psycopg.connect(service=self.service, connect_timeout=4) as db:
+            if update is not None:
+                # The first conversation write also depends on the app default.
+                # Serialize both scopes even before a settings row exists.
+                db.execute('SELECT pg_advisory_xact_lock(hashtextextended(%s,0))', (subject + '/' + app,))
+            row = db.execute("""SELECT preferences,search FROM webos_assistant.chat_context
+                                WHERE subject=%s AND app=%s AND thread IN (%s,%s)
+                                ORDER BY (thread=%s) DESC LIMIT 1""", (subject, app, default, target, target)).fetchone()
+            preferences, search = row or (True, True)
             if update is not None:
                 values = update.get('preferences'), update.get('search')
                 if not all(type(value) is bool for value in values):
                     raise ValueError('Choose valid context settings.')
+                # Older desktops send the pair only. Updated editors include
+                # the values shown to the person making the change.
+                if 'expected' in update:
+                    seen = update['expected']
+                    if (not isinstance(seen, dict) or seen.get('preferences') is not preferences
+                            or seen.get('search') is not search):
+                        raise ValueError('Settings changed. Refresh before saving.')
                 db.execute("""INSERT INTO webos_assistant.chat_context
                     (subject,app,thread,preferences,search) VALUES (%s,%s,%s,%s,%s)
                     ON CONFLICT(subject,app,thread) DO UPDATE SET preferences=excluded.preferences,
                     search=excluded.search""", (*key, *values))
-            row = db.execute("""SELECT preferences,search FROM webos_assistant.chat_context
-                                WHERE subject=%s AND app=%s AND thread IN (%s,%s)
-                                ORDER BY (thread=%s) DESC LIMIT 1""", (*key, default, key[2])).fetchone()
-        preferences, search = row or (True, True)
+                preferences, search = values
         return dict(preferences=preferences, search=search)
 
     def tools(self, subject, app, thread, update=None):

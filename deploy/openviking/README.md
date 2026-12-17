@@ -1,18 +1,56 @@
 # Shared assistant for the two WebOS chat clients
 
-This is an isolated development build. The OpenViking worker handles ranking only. The WebOS application database owns the profile, explicit facts, user-defined commands, context choices and cleanup queue. Both clients retain their own conversations. WebOS Chat is unchanged.
+[Use OpenViking on ksu.codes](https://github.com/CC-David-CC/open-webui/blob/webos/assistant-sidebar/webos/USING-OPENVIKING.md) for a step-by-step demo with two sample documents. This page describes the integration for maintainers.
+
+The OpenViking worker ranks eligible document passages. The WebOS application database owns the profile, explicit facts, user-defined commands, context choices and cleanup queue. Both clients retain their own conversations. WebOS Chat is unchanged.
 
 ## Controls
+
+Choose **Office** and **Open WebUI** or **AI Chat** after signing in. **Sources and tools** sits on the right in a wide window. In a narrower or shorter window the button above the conversation opens a drawer. **Files**, **Settings** and **Tools** take the user directly to each group. **Hide** or **Close** preserves the draft. Only a request to open an app can start it, subject to its permissions and confirmations.
 
 Open **Office > Assistant** to manage shared settings and compare the two apps’ defaults. You can also open **Assistant** inside AI Chat or Open WebUI. The desktop window does not open a conversation or issue a model request. Use **Reload saved settings** after edits in another window. Save each change before editing another section.
 
 For the signed-in launcher, include `--assistant signed-in --ai-chat enabled --open-webui enabled` in the viewer build and enable the shared assistant backend described below. The launcher is optional. It adds no database table, changes no saved defaults and leaves conversation overrides in place. The desktop owns the settings window in `platform/desktop/assistant.mjs`. OpenViking remains private.
 
-Save a name and instructions, confirm selected text or a typed memory, edit or forget a fact, or define a short command like `/brief`. Type the command at the start of your message. Changes affect fresh turns. The two checkboxes on a new chat set defaults for that app. Saved threads can override them. Turning off preferences excludes the profile, skills and saved facts. Turning off search sends the authorized text directly when it fits. Switch Read off or remove the attachment to stop sharing it. Old replies can still contain quotes.
+Save a name and instructions, confirm selected text or a typed memory, edit or forget a fact, or define a short command like `/brief`. Type the command at the start of your message. Changes affect fresh turns. The information and tool switches on a new chat set defaults for that app. Saved threads can override them. Turning off preferences excludes the profile, skills and saved facts. Turning off search sends the authorized text directly when it fits. In AI Chat, choose **Pause** or **Remove** to suspend or end a grant. In Open WebUI detach a draft upload or start a fresh chat to leave earlier attachments out. An uploaded file can remain in storage. Old replies can still contain quotes.
 
 In Files, choose one synchronized TXT, MD or DOCX and **Ask AI Chat**. The file is attached to a new draft in Read mode after a digest check. Ask a question, then click a source to see the verified excerpt. Enable Edit explicitly for revisions. Open WebUI uses its own uploaded files. Its native file tools also check membership when called.
 
 Use `/open Calculator`, `/calculate 6*7`, `/files` or `/weather London` in either composer. Confirm the action in the parent desktop. Results appear in the toolbar and stay out of model context. Place search sends the city to WebOS Weather, then asks before loading the forecast. Check the time and stale flag. Files lists up to 50 names in the visible folder. Opening a window grants no document access. Open WebUI retains its separate per-turn discovery of registered desktop commands. AI Chat retains the confirmed WordCraft save path. A skill cannot add permissions.
+
+## How the pieces fit
+
+| Component | Role |
+| --- | --- |
+| `platform/desktop/active-system/desktop-apps.js` and `style.css` | Mount the panel next to the existing chat frame. Scope settings to a verified conversation, close pending prompts on navigation and keep keyboard focus inside the open drawer. |
+| `platform/desktop/assistant.mjs` | Manage the shared account profile, memories and prompts, plus defaults for each app. |
+| `apps/open-webui/webos/app.mjs` and `src/lib/utils/webosDocuments.js` in that app | Exchange attachment names, states and picker availability with the signed-in composer. Open WebUI owns the local file picker, upload and its saved chat history. |
+| `apps/ai-chat/webos/app.mjs` | Display account file grants, pending confirmations, source excerpts, the cost meter and per-conversation access controls. |
+| `scripts/webos_compute/assistant.py` | Store profile, optional shared information and browser tool choices. Compare the displayed information pair or tool revision before accepting a change. |
+| `scripts/webos_compute/retrieval.py` and `scripts/open_webui_sso.py` | Rank passages within the current account, app and conversation. Recheck file identity when opening a source. |
+
+The menu asks for settings only after a valid conversation reply. A new-chat reply selects the app default. A missing or invalid reply leaves the controls unavailable. Each saved conversation can override the information pair and the tool pair independently. The current editors send the previously displayed information choices in `expected`. The service compares them inside a transaction, including defaults inherited by a conversation. Earlier clients can still send the legacy pair. Reload older desktop tabs to use the new check.
+
+## Test a matching set of pins
+
+Use the WebOS parent checkout with its pinned components. In the two chat apps run the Node checks from the parent directory. The desktop scripts need Python, Playwright and Chromium.
+
+```sh
+node --test apps/open-webui/webos/*.test.mjs
+node --test apps/ai-chat/webos/tests/*.test.mjs
+node --test tests/open-webui-package.test.mjs
+python3 platform/desktop/tests/assistant-sidebar.py
+python3 platform/desktop/tests/assistant-window.py
+```
+
+With the isolated PostgreSQL schema and local ranking services described below, set `TEST_CHAT_FILES_SERVICE` to the disposable service name. Use a local test account database only. Run the integration checks with the gateway dependencies installed.
+
+```sh
+PYTHONPATH=scripts:platform/accounts/src:platform/storage/src:platform/ledger/src:platform/runtime/src \
+  TEST_OPENVIKING=1 python3 -m pytest -q tests/test_assistant_integration.py tests/test_document_access.py
+```
+
+Rebuild the Open WebUI frontend from the pinned source, then package the matching WebOS launchers, desktop scripts and stylesheet. Deploy the compatible settings handler and frontend together. Retain earlier content-addressed assets for already open clients. Verify both a wide window and a phone-sized window, including file removal, settings changes, switching conversations during pending changes and permission revocation. Keep a known working viewer and matching service files available for rollback.
 
 ## Local setup
 

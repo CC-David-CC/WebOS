@@ -13,6 +13,46 @@ SERVICE = os.getenv('TEST_CHAT_FILES_SERVICE')
 
 @unittest.skipUnless(SERVICE, 'requires disposable assistant schema')
 class AccountTests(unittest.TestCase):
+    def test_context_edits_cannot_replace_a_newer_sibling_setting(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from threading import Barrier
+
+        assistant = Assistant(SERVICE)
+        who = SimpleNamespace(sub=str(uuid.uuid4()), kind='registered')
+        thread = str(uuid.uuid4())
+        def request(scope, **change):
+            operation = 'assistant-set-options' if change else 'assistant-options'
+            return assistant.dispatch(who, dict(operation=operation, resource='open-webui', thread=scope, **change))
+
+        initial = request('default')
+        self.assertEqual(initial, dict(preferences=True, search=True))
+        barrier = Barrier(2)
+        def save(key):
+            barrier.wait(timeout=5)
+            try:
+                return request('default', expected=initial, **{**initial, key: False})
+            except ValueError as exc:
+                self.assertIn('Settings changed', str(exc))
+                return None
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            results = list(pool.map(save, ['search', 'preferences']))
+        self.assertEqual(results.count(None), 1)
+        saved = request('default')
+        self.assertIn(saved, results)
+        self.assertNotEqual(saved['search'], saved['preferences'])
+        self.assertEqual(request(thread), saved)
+        for stale in (initial, None, {}, 1, {key: int(val) for key, val in saved.items()}):
+            with self.assertRaisesRegex(ValueError, 'Settings changed'):
+                request(thread, expected=stale, **initial)
+        self.assertEqual(request(thread), saved)
+        request('default', preferences=False, search=False, expected=saved)
+        self.assertEqual(request(thread), dict(preferences=False, search=False))
+        request(thread, expected=request(thread), **initial)
+        self.assertEqual(request(thread), initial)
+        self.assertEqual(request('default'), dict(preferences=False, search=False))
+        with self.assertRaisesRegex(ValueError, 'Invalid conversation'):
+            request(str(uuid.UUID(int=0)), **initial)
+
     def test_browser_grant_precedence_and_revocation(self):
         subject, other, thread = (str(uuid.uuid4()) for _ in range(3))
         tools = Assistant(SERVICE).tools
@@ -63,6 +103,31 @@ class AccountTests(unittest.TestCase):
 
 @unittest.skipUnless(SERVICE and os.getenv('TEST_OPENVIKING') == '1', 'requires real local OpenViking')
 class RetrievalTests(unittest.TestCase):
+    def test_open_webui_guide_sources(self):
+        from pathlib import Path
+
+        webos = Path(__file__).resolve().parents[1] / 'apps/open-webui/webos'
+        if not (webos / 'USING-OPENVIKING.md').is_file():
+            self.skipTest('requires the pinned Open WebUI guide')
+        question, = [line[2:] for line in (webos / 'USING-OPENVIKING.md').read_text().splitlines()
+                     if line.startswith('> ')]
+        worker = Retrieval(SERVICE)
+        for app in ('open-webui', 'ai-chat'):
+            scope = str(uuid.uuid4()), app, str(uuid.uuid4())
+            previous = None
+            for suffix, code in [('a', 'LILAC-482'), ('b', 'CEDAR-719')]:
+                file = webos / 'examples' / f'picnic-{suffix}.txt'
+                self.assertNotIn(code, question)
+                documents = [Source(str(uuid.uuid4()), str(uuid.uuid4()), '1', file.name, file.read_text())]
+                for _ in range(2):
+                    best = worker.rank(*scope, documents, question, lambda: documents)[0]
+                    self.assertEqual(best['line'], 9)
+                    self.assertIn(code, worker.resolve(*scope, documents, best['label'])['text'])
+                if previous:
+                    with self.assertRaises(Changed):
+                        worker.resolve(*scope, documents, previous)
+                previous = best['label']
+
     def test_isolation_and_revocation(self):
         worker = Retrieval(SERVICE)
         a,b,thread = (str(uuid.uuid4()) for _ in range(3))
