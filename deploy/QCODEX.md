@@ -1,16 +1,35 @@
 # Publish qcodex with a WebOS edition
 
-Use this checklist for the separate signed-in ARM64 app. For first-time installation see the [private service instructions](https://github.com/CC-David-CC/webos-qcodex/blob/webos/qcodex-desktop/server/README.md). An upgrade from the credit release needs the existing account and metering schema, the same managed credential and the existing scoped compute balance reader. No new database grants, pricing changes or worker restarts are needed.
+Use this checklist for the separate signed-in ARM64 app. For first-time installation see the [private service instructions](https://github.com/CC-David-CC/webos-qcodex/blob/webos/qcodex-auto/server/README.md). An upgrade from the credit release needs the existing account and metering schema, the same managed credential and the existing scoped compute balance reader. No new database grants, pricing changes or worker restarts are needed.
 
 ## Check a drawing or spreadsheet
 
-Sign in and open **Programming**, then **qcodex**. Start the terminal and run `qcodex`. These [example requests](https://github.com/CC-David-CC/webos-qcodex/blob/webos/qcodex-cad/README.md#try-a-drawing-or-spreadsheet) use an empty drawing or sheet.
+Sign in and open **Programming**, then **qcodex**. Start the terminal and run `qcodex`. These [example requests](https://github.com/CC-David-CC/webos-qcodex/blob/webos/qcodex-auto/README.md#try-a-drawing-or-spreadsheet) use an empty drawing or sheet.
 
-Approving **Open** starts the app. Before allowing live editing, check the window number and file. Use **Stop** to disconnect. **View** hands the drawing or sheet to you. **Undo** and **Redo** use the editor's own history. Save in the editor and reopen the file in Files to keep working later. Stopping desktop commands leaves the terminal's normal access to your Files in place.
+Signed-in qcodex can launch apps and link one editor without confirmation dialogs. Use **Apps** to pause desktop actions before connecting, or **Stop** to disconnect. **View** hands the drawing or sheet to you. **Undo** and **Redo** use the editor's own history. Save in the editor and reopen the file in Files to keep working later. Stopping desktop commands leaves the terminal's normal access to your Files in place.
+
+## Update the two terminals
+
+Build Terminal (ARM64) first. qcodex imports `output.mjs` and `workspace.mjs` from the Terminal (ARM64) checkout. Pin that exact revision in the WebOS parent and rebuild qcodex against it. Keep both Linux disks separate. A change to the shared browser code requires new app bundles for both launchers. Check the bundle hashes in the app catalog and update the [public cache edition](PUBLIC-APP-CACHE.md) in the same release.
+
+1. In `apps/terminal-arm64` and `apps/qcodex`, run `node --test tests/*.test.mjs` with the parent dependencies available.
+2. Sign in to a test account. In both shells, type quickly, correct a word with the arrow keys and Backspace, and paste a command. Check that **Ctrl+C** interrupts `sleep 20` and returns a prompt. Confirm the shell still controls hidden input.
+3. Run `ls` and `ls -la` from `/workspace`. Each listing of the default home folders should make one Files list request. Repeat across the 2.5-second desktop refresh. On a large folder, check that metadata refreshes in groups as the walk continues. Add a file from Files, list the folder again, and verify that opening the file reads the latest contents.
+4. In qcodex, press Tab to complete a directory in Bash. Run `qcodex`, type a long sentence quickly, correct it, clear it and paste two lines. Check that pasted text waits for Enter. Time the first line during startup separately from a second line after the program has finished loading. Type another shell command while output scrolls and check it runs just once. Measure the time between the final key and its appearance on screen. Repeat after startup. Exit with `/quit`.
+5. When changing qcodex's Rust interface, follow its [ARM64 recipe](https://github.com/CC-David-CC/webos-qcodex/blob/webos/qcodex-auto/guest/native/README.md). Rebuild the native pair and guest, check the program and disk hashes against both lock files, then rebuild the qcodex bundle and cache edition. Retain the previous disk for running clients and rollback. Check that the standalone ARM64 guest is unchanged.
+6. Compare the Linux disk and runtime hashes with the previous edition. Keep the existing disk hashes for a browser-only change. Run the [packaged guest tests](https://github.com/CC-David-CC/webos-qcodex/blob/webos/qcodex-auto/guest/GUEST.md#test-the-interactive-prompt-without-an-account) against the new assets. A quick `/quit` followed immediately by Enter should return to Bash. Verify both launchers after cutover, including switching to WordCraft and returning to the terminal.
+
+## Check automatic desktop access
+
+Publish Desktop and the Terminal (ARM64) and qcodex browser bundles together in one cache edition. Reuse the pinned guest disk and CADCraft engine when unchanged. Verify that a fresh browser receives all three builds. Save drafts before refreshing an older tab.
+
+1. Ask qcodex to open WordCraft, write a heading and a body, italicize the body, then add another paragraph. Verify the full text in WordCraft and the model read-back. Expect no launch or link dialogs.
+2. In Bash, repeat the insertion with text still selected. Require a refusal before editing and an unchanged document. Use `webos call LINK move-cursor '{"position":"end"}'` to append safely on that same link. Verify Undo and Redo. An uncertain command result or changed native selection must still stop the link.
+3. Replace a document after listing its window and confirm that the old choice cannot link to the replacement. Check that `webos release LINK` keeps the first window open for a switch. After **Stop**, verify that launch and link both stay paused until a person chooses **Allow requests**. Check that AI Chat and Open WebUI retain their own confirmation rules.
 
 ## Release the drawing controls
 
-Use the CADCraft and Desktop pins from the same parent as the qcodex pin. This viewer change uses the existing guest disk, private service, credit policy and model settings. The qcodex browser bundle supplies the terminal commands when a new terminal starts. Reopen qcodex and CADCraft on the new edition before testing.
+Use the CADCraft and Desktop pins from the same parent as the qcodex pin. The drawing controls alone require no change to the guest disk, private service, credit policy or model settings. The qcodex browser bundle supplies the terminal commands when a new terminal starts. Reopen qcodex and CADCraft on the new edition before testing.
 
 1. In the CADCraft checkout run the web crate tests with `cargo test --locked -p cadcraft-web`. Use the pinned fonts and translations. Build from `apps/cadcraft-web` with `trunk build --locked --release`. Package the entry page, generated JavaScript, WebAssembly, snippets and notices with the matching source commit, source tree and file digests. Keep the generated WebAssembly outside Git.
 2. Include this engine and the CADCraft account host when building the viewer. Use the viewer builder's external bootstrap, retain prior immutable assets and publish the new catalog and edition marker together. Never replace a file under an existing immutable hash. Check both viewer roots after the switch.
@@ -19,7 +38,7 @@ Use the CADCraft and Desktop pins from the same parent as the qcodex pin. This v
 ## Assemble from source
 
 1. Resolve the approved WebOS parent, the Desktop Git submodule and the full SHA-256 commit of `apps/qcodex` in `component-sources.json`. Check the published branch tips, all component pins and both current viewer roots. Preserve the live launcher catalog, including the Public Safety entries, Files integration, other apps, chat clients and protected previews.
-2. Use the [guest recipe](https://github.com/CC-David-CC/webos-qcodex/blob/webos/qcodex-desktop/guest/GUEST.md) with the pinned ARM64 base, runtime archive, CLI and notices. Rebuild the guest after any wrapper change. Verify the wrapper, disk and reassembled compressed pieces against the guest and runtime locks. Keep all generated outputs outside Git. Leave Terminal (ARM64) alone.
+2. Use the [guest recipe](https://github.com/CC-David-CC/webos-qcodex/blob/webos/qcodex-auto/guest/GUEST.md) with the pinned ARM64 base, runtime archive, CLI and notices. Rebuild the guest after any wrapper change. Verify the wrapper, disk and reassembled compressed pieces against the guest and runtime locks. Keep all generated outputs outside Git. Keep the original Terminal (ARM64) disk separate and verify it against its own lock.
 3. Use the viewer builder with `--terminal account-home --qcodex-inputs DIRECTORY`. Check the new qcodex bundle and all source digests. Retain previously published immutable directories and disk paths so older tabs still load. Follow [Public app caching and editions](PUBLIC-APP-CACHE.md) for the new edition marker and both header policies. Verify the profile, the two launch catalogs, existing previews and the digest of every file in the final release.
 4. Prepare the matching `webos_qcodex` package and `scripts/run_development.py` for the signing gateway. Its balance callback must use the authenticated account's compute statement. Keep the guest and browser free of account credentials. The split signing process stays in accounts-only inference mode. The public Responses adapter and inference workers retain their own configuration.
 

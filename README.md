@@ -4,9 +4,9 @@ For releases, follow the [edition and browser cache checklist](deploy/PUBLIC-APP
 
 ## qcodex in the browser
 
-Sign in to WebOS and open **Apps**, **Programming**, **qcodex**. Follow the [file, document and saved chat guide](https://github.com/CC-David-CC/webos-qcodex/blob/webos/qcodex-desktop/README.md). Commands run automatically and can change your entire WebOS Files drive. The app shows model and chat naming charges separately. Opening the terminal and choosing a saved chat are free.
+Sign in to WebOS and open **Apps**, **Programming**, **qcodex**. Follow the [file, document and saved chat guide](https://github.com/CC-David-CC/webos-qcodex/blob/webos/qcodex-auto/README.md). Commands run automatically and can change your entire WebOS Files drive. The app shows model and chat naming charges separately. Opening the terminal and choosing a saved chat are free.
 
-Try “Open WordCraft, write a short greeting in the new window and read it back.” Check the window before allowing live editing. You can use **Apps** to select an open WordCraft, GridCraft or PdfCraft document. Local images can go to the model and private chat history. For a picture, give its path in Files. WebOS does not fetch image URLs or capture the screen.
+Try “Open WordCraft, write a short greeting in the new window and read it back.” qcodex can open an app and link one WordCraft, GridCraft, CADCraft or PdfCraft window automatically. Use **Apps** to choose an open document or pause desktop actions. Choose **Stop** or take over in the editor to end live editing. Local images can go to the model and private chat history. For a picture, give its path in Files. WebOS does not fetch image URLs or capture the screen.
 
 The [launcher catalog](apps/CATALOG.md) and [deployment guide](deploy/QCODEX.md) cover the separate ARM64 guest and account integration. The original Terminal (ARM64) remains available.
 
