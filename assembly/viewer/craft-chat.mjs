@@ -46,8 +46,28 @@ export function bindCraftChat({editor,view,host,context,valid,invocations,input}
        file.documentId!==offer.documentId||(file.path||'draft:'+file.documentId)!==offer.resourceId)stale();
     return file;
   }
+  let writer;
+  // Only Desktop holds the private bridge. This writer is never listed as a
+  // command and cannot be selected by a chat argument or an untrusted event.
+  async function openWriter(offer,session,signal) {
+    if(working || writer || !session.valid() || signal.aborted)stale();
+    const file=current(offer), target=resource;
+    const attached=()=>live()&&!session.signal.aborted&&resource===target&&session.valid();
+    const check=()=>{
+      if(!attached()||signal.aborted||offer.signal!==token?.signal)stale();
+    };
+    working=true;
+    try {
+      await verifyFile(file,signal,check);
+      const native=await editor.openWriter(session.signal,attached,check);
+      check();
+      writer={native,attached,session};
+      session.signal.addEventListener('abort',()=>{if(writer?.session===session)writer=null;},{once:true});
+    } finally {working=false;}
+  }
   const bridge=Object.freeze({
     stamp,
+    ...(typeof editor.openWriter==='function'?{openWriter}:{}),
     holdStep:()=>editor.holdStep?.(),
     async afterAutosave(offer) {
       const saved=previous, before=state();
@@ -115,9 +135,35 @@ export function bindCraftChat({editor,view,host,context,valid,invocations,input}
     check();
   }
 
+  async function performWriter(id,args,signal,grant) {
+    const active=writer, proof=token;
+    if(!active||active.session!==grant.writer||!active.attached()||!proof)stale();
+    const check=()=>{
+      if(signal.aborted||!active.attached()||proof!==token||proof.signal.aborted||writer!==active)stale();
+      grant.check();
+    };
+    check();
+    const file=binding(), candidate=Object.freeze({});
+    working=true;
+    try {
+      await verifyFile(file,signal,check);
+      const request={command:id,documentId:file.documentId,resourceId:file.path||'draft:'+file.documentId};
+      invocations.set(candidate,{request,check});
+      const result=await active.native.write(id,args,candidate,check);
+      check();
+      if(invocations.has(candidate)||!result)stale();
+      grant.finish();
+      return result;
+    } finally {
+      invocations.delete(candidate);
+      working=false;
+    }
+  }
+
   async function perform(id,args,signal) {
     const grant=host.claimCraftReview(signal,id,args);
     if(!grant||working)stale();
+    if(grant.writer)return performWriter(id,args,signal,grant);
     const {offer}=grant;
     const check=()=>{
       if(signal.aborted)stale();
