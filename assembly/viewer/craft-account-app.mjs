@@ -22,7 +22,8 @@ function fileFromDevice(file) {
 
 /** Mount a native layer editor in its own classic Desktop account window. */
 export function mountCraftAccount(host, {app, name, extension, recovery, deviceImport = false, reviewWindowClose = false, forceWebGL = false,
-  setupOriginals, commands = scopedCommands, accountControls = false, artworkExtensions, accountAutosave = true, accountOpenTimeoutMs, legacyExtensions = []}) {
+  setupOriginals, commands = scopedCommands, accountControls = false, artworkExtensions, accountAutosave = true, accountOpenTimeoutMs, legacyExtensions = [],
+  connectEditor}) {
   const extensions = [extension,...legacyExtensions];
   const projectPath = path => craftProjectPath(path, extension, legacyExtensions);
   const element = document.createElement('div');
@@ -56,6 +57,7 @@ export function mountCraftAccount(host, {app, name, extension, recovery, deviceI
   const instanceId = !guest && typeof host.registerAgentView === 'function' ? crypto.randomUUID() : null;
   let native, storage, context, dialog, journal, drafts, autosave, accountSession, windowLease;
   let loaded = false, windowCloseApproved = false;
+  let editor;
   let autosaveKey, autoEnabled = false;
   let lastDialog = 0n;
   let agentPath, bindingId;
@@ -68,6 +70,7 @@ export function mountCraftAccount(host, {app, name, extension, recovery, deviceI
   const bind = resource => {
     check();
     host.desktop.updateAccountFileBinding(host.w, {owner:context.owner, ...resource});
+    editor?.bindingChanged();
     if (instanceId && resource.path !== agentPath) {
       agentPath = resource.path;
       bindingId = crypto.randomUUID();
@@ -327,7 +330,8 @@ export function mountCraftAccount(host, {app, name, extension, recovery, deviceI
         ? launch.sha256
         : (await context.files.version(path, {signal:abort.signal})).sha256;
       check();
-      resource = {path, sha256};
+      resource = {path, sha256,...(connectEditor && !guest && !launch.restore && launch.acceptedRevision &&
+        {acceptedRevision:launch.acceptedRevision})};
     }
 
     const url = new URL(`${app}/index.html`, document.baseURI);
@@ -342,7 +346,8 @@ export function mountCraftAccount(host, {app, name, extension, recovery, deviceI
       url.searchParams.set('profile', context.owner);
     }
     if (forceWebGL) url.searchParams.set('webgl', '1');
-    storage = createCraftStorage({name, extension, legacyExtensions, files:context.files, operations:host.documentOperations, valid});
+    storage = createCraftStorage({name, extension, legacyExtensions, files:context.files, operations:host.documentOperations, valid,
+      trackRevision:!!connectEditor && !guest});
     native = connectCraftAccount(frame, {
       app, name, url, signal:abort.signal, originalStore, accountOpenTimeoutMs, onSave:packet => void save(packet), onDialog:handleDialog,
       onAssemblyExport:app === 'pcbcraft' ? packet => void exportAssembly(packet) : undefined,
@@ -357,6 +362,7 @@ export function mountCraftAccount(host, {app, name, extension, recovery, deviceI
       },
       onUnavailable(reason) {
         loaded = false;
+        editor?.dispose();
         frame.inert = true;
         dialog?.abort();
         drafts?.stop();
@@ -436,6 +442,10 @@ export function mountCraftAccount(host, {app, name, extension, recovery, deviceI
     if (openLocal) openLocal.hidden = false;
     message(guest ? (resource ? `Opened in this tab: ${resource.path}` : 'New temporary project.') : recoveryMessage);
     drafts.schedule();
+    if (connectEditor && !guest && host.commands && host.connectCraft) {
+      editor = connectEditor({host, context, storage, native, frame, element, accountSession, signal:abort.signal,
+        valid:() => loaded && valid() && !frame.inert && !dialog && !windowLease});
+    }
     if (instanceId) host.registerAgentView({
       windowId:host.w.id, name, signal:abort.signal,
       instanceId, sessionId:session.public.sid, accountId:context.owner,
@@ -460,6 +470,7 @@ export function mountCraftAccount(host, {app, name, extension, recovery, deviceI
 
   function dispose() {
     if (abort.signal.aborted) return;
+    editor?.dispose();
     abort.abort();
     dialog?.abort();
     drafts?.stop();

@@ -25,8 +25,9 @@ function nativeIdentity(value, path, name) {
   return Object.freeze({generation:value.generation,documentId:value.documentId});
 }
 
-export function createCraftStorage({name, extension, legacyExtensions, files, operations, valid}) {
+export function createCraftStorage({name, extension, legacyExtensions, files, operations, valid, trackRevision = false}) {
   const projectPath = path => craftProjectPath(path, extension, legacyExtensions);
+  const pin = version => trackRevision && version?.acceptedRevision ? {acceptedRevision:version.acceptedRevision} : {};
   let identity = null, binding = null, pending = null, lastTicket = 0n;
 
   function check() {
@@ -55,12 +56,13 @@ export function createCraftStorage({name, extension, legacyExtensions, files, op
       const file = await files.read(path);
       check();
       if (!operation.current() || file?.sha256 !== expected || !(file.data instanceof Uint8Array) ||
+          (trackRevision && resource.acceptedRevision && resource.acceptedRevision !== file.acceptedRevision) ||
           !file.data.byteLength || file.data.byteLength > MAX_BYTES) throw Error('The account project changed or could not be read.');
       const native = nativeIdentity(await adopt(path, file.data), path, name);
       check();
       if (!operation.setDocument(key(path))) throw Error('This account editor changed during Open.');
       identity = native;
-      binding = Object.freeze({path, sha256:expected});
+      binding = Object.freeze({path, sha256:expected, ...pin(file)});
       return binding;
     } finally {
       operation.finish();
@@ -85,19 +87,20 @@ export function createCraftStorage({name, extension, legacyExtensions, files, op
       if (operation.claimDocument(key(path))) {
         let current;
         try {
-          current = (await files.version(path, {signal})).sha256;
+          current = await files.version(path, {signal});
         } catch (error) {
           check();
           // A missing or unavailable server file leaves a usable local copy.
           if (signal?.aborted) throw error;
         }
         check();
-        if (current === draft.revision && operation.current()) {
+        if (current?.sha256 === draft.revision && operation.current() &&
+            (!trackRevision || current.acceptedRevision === draft.acceptedRevision)) {
           const admitted = nativeIdentity(await adopt(path, bytes), path, name);
           check();
           if (!operation.setDocument(key(path))) throw Error('This account editor changed during recovery.');
           identity = admitted;
-          binding = Object.freeze({path, sha256:current});
+          binding = Object.freeze({path, sha256:current.sha256, ...pin(current)});
           return binding;
         }
       }
@@ -130,7 +133,8 @@ export function createCraftStorage({name, extension, legacyExtensions, files, op
       operation = operations.begin('save');
       if (!operation?.claimDocument(key(path))) throw Error('This project is busy in another window.');
       check();
-      const result = await files.write(path, bytes, expected, {signal:operation.signal});
+      const previous = expected && binding.acceptedRevision;
+      const result = await files.write(path, bytes, expected, {signal:operation.signal,...(previous && {previousRevision:previous})});
       durable = true;
       check();
       if (!operation.current() || !sha(result?.sha256)) throw Error('Could not verify the account write.');
@@ -141,7 +145,7 @@ export function createCraftStorage({name, extension, legacyExtensions, files, op
       if (!exact(receipt, request) || receipt.adopted !== true || !operation.setDocument(key(path))) {
         throw Error(`${name} did not accept the saved account revision.`);
       }
-      binding = Object.freeze({path, sha256:result.sha256});
+      binding = Object.freeze({path, sha256:result.sha256, ...pin(result)});
       pending = null;
       return binding;
     } catch (error) {

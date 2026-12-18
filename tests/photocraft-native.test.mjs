@@ -78,6 +78,34 @@ test('Detached originals use only the active LightCraft frame and can be read du
   assert.equal(sent.some(packet => packet.requestId === '4'),false);
 });
 
+test('CADCraft must consume the exact one-use gate at the native command boundary', async t => {
+  const {frame,native,receive,sent}=fixture(t,'cadcraft','CADCraft');
+  receive('ready');
+  await native.ready;
+  const step={documentId:'1',revision:'7',path:null,command:'cad-circle',args:{center:[0,0],radius:4}};
+  let calls=0;
+  const result=native.liveDrawing(step,()=>{calls++;});
+  const gate=frame.contentWindow.__webosCadCommit;
+  const [packet]=sent;
+  for (const change of [{revision:'8'},{path:'x.dxf'},{documentId:'2'},{generation:'b'.repeat(32)},
+      {requestId:'other'},{args:'{}'},{command:'cad-fit'}]) assert.equal(gate({...packet,...change}),false);
+  assert.equal(calls,0);
+  assert.equal(gate(packet),true);
+  assert.equal(gate(packet),false);
+  assert.equal(calls,1);
+  receive('live-result',{requestId:packet.requestId,result:{entityCount:1},projectState:{documentId:'1',revision:'8'}});
+  assert.deepEqual(await result,{result:{entityCount:1},revision:'8'});
+  assert.ok(!('__webosCadCommit' in frame.contentWindow));
+
+  let cancelled=false;
+  const late=native.liveDrawing(step,()=>{if(cancelled)throw Error('stopped');});
+  cancelled=true;
+  assert.throws(()=>frame.contentWindow.__webosCadCommit(sent[1]),/stopped/);
+  receive('live-result',{requestId:sent[1].requestId,result:{entityCount:2},projectState:{documentId:'1',revision:'9'}});
+  await assert.rejects(late);
+  assert.ok(!('__webosCadCommit' in frame.contentWindow));
+});
+
 test('The shared native connection accepts only its selected Craft app namespace', async t => {
   const {native,receive,sent}=fixture(t,'vectorcraft','VectorCraft');
   receive('ready',{type:'photocraft:account-ready'});

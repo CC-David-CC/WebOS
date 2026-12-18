@@ -196,6 +196,37 @@ export function connectCraftAccount(frame, {app, name, url, signal, originalStor
     importFile(name, bytes) {
       return startProject(null, bytes, null, false, name);
     },
+    async liveDrawing({documentId, revision, path, command, args}, authorize) {
+      check();
+      const target = frame.contentWindow;
+      if (app !== 'cadcraft' || typeof authorize !== 'function' || '__webosCadCommit' in target) {
+        throw Error('This drawing is not ready for live editing.');
+      }
+      const requestId = desktop.crypto.randomUUID(), expires = performance.now() + 10_000;
+      const body = {requestId, documentId, revision, path, command, args:JSON.stringify(args)};
+      let used = false;
+      // The renderer checks this on its WASM stack after draining its inbox.
+      // A message posted while allowed is not permission to run it later.
+      const gate = data => {
+        if (used || performance.now() >= expires || data?.generation !== generation ||
+            data.type !== prefix + 'live-command' || Object.keys(body).some(key => data[key] !== body[key])) return false;
+        check();
+        authorize();
+        used = true;
+        return true;
+      };
+      Object.defineProperty(target, '__webosCadCommit', {configurable:true, value:gate});
+      try {
+        const reply = await exchange('live-command', body, [], 'live-result',
+          data => data.requestId === requestId, 12_000, false);
+        if (!used || reply.projectState?.documentId !== documentId || !reply.result) {
+          throw Error('Check the drawing, finish any active command and reconnect before continuing.');
+        }
+        return {result:reply.result, revision:reply.projectState.revision};
+      } finally {
+        if (target.__webosCadCommit === gate) delete target.__webosCadCommit;
+      }
+    },
     async operation({documentId, path, command, args}) {
       const requestId = desktop.crypto.randomUUID();
       const packet = await exchange('operation',{requestId,documentId,path,command,args:JSON.stringify(args)},[],

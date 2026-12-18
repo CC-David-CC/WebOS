@@ -4,14 +4,16 @@ import {MAX_BYTES, craftProjectPath} from './craft-account-storage.mjs';
 
 export function createCraftRecovery({app, name, extension, legacyExtensions}) {
   function capture(value) {
-    const {path, revision, bytes, nativeRevision} = value;
+    const {path, revision, bytes, nativeRevision, acceptedRevision} = value;
     if (path !== null) craftProjectPath(path, extension, legacyExtensions);
     if (!(path === null ? revision === null : typeof revision === 'string' && /^[0-9a-f]{64}$/.test(revision)) ||
+        (acceptedRevision !== undefined && (!path || typeof acceptedRevision !== 'string' ||
+          !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}\.[1-9][0-9]{0,18}$/.test(acceptedRevision))) ||
         typeof nativeRevision !== 'string' || !/^[0-9]{1,20}$/.test(nativeRevision) ||
         !(bytes instanceof Blob) || bytes.size < 8 || bytes.size > MAX_BYTES) {
       throw Error(`Invalid ${name} recovery snapshot.`);
     }
-    return {path, revision, bytes, nativeRevision};
+    return {path, revision, bytes, nativeRevision, ...(acceptedRevision && {acceptedRevision})};
   }
 
   return createOfficeRecovery(app, name, {
@@ -58,7 +60,8 @@ export function trackCraftDraft({journal, native, storage, valid, onError}) {
       if (current.dirty) {
         const bytes = await native.captureRecovery({...current,revision:current.recoveryRevision});
         if (!canPublish()) return;
-        await journal.write({path:binding?.path ?? null, revision:binding?.sha256 ?? null, bytes, nativeRevision:current.recoveryRevision});
+        await journal.write({path:binding?.path ?? null, revision:binding?.sha256 ?? null, bytes, nativeRevision:current.recoveryRevision,
+          ...(binding?.acceptedRevision && {acceptedRevision:binding.acceptedRevision})});
       } else {
         if (!canPublish() || storage.inspect().pending) return;
         await journal.clear();

@@ -130,6 +130,7 @@ export function createCraftSession({app, appName, native, storage, drafts, autos
       }
     },
     snapshot:observe,
+    currentProject:() => state && {...state},
     subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); },
     async quiesce(scope = 'session') {
       const reviewed = check(scope);

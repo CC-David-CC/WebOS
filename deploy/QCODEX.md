@@ -2,6 +2,20 @@
 
 Use this checklist for the separate signed-in ARM64 app. For first-time installation see the [private service instructions](https://github.com/CC-David-CC/webos-qcodex/blob/webos/qcodex-desktop/server/README.md). An upgrade from the credit release needs the existing account and metering schema, the same managed credential and the existing scoped compute balance reader. No new database grants, pricing changes or worker restarts are needed.
 
+## Check a drawing or spreadsheet
+
+Sign in and open **Programming**, then **qcodex**. Start the terminal and run `qcodex`. These [example requests](https://github.com/CC-David-CC/webos-qcodex/blob/webos/qcodex-cad/README.md#try-a-drawing-or-spreadsheet) use an empty drawing or sheet.
+
+Approving **Open** starts the app. Before allowing live editing, check the window number and file. Use **Stop** to disconnect. **View** hands the drawing or sheet to you. **Undo** and **Redo** use the editor's own history. Save in the editor and reopen the file in Files to keep working later. Stopping desktop commands leaves the terminal's normal access to your Files in place.
+
+## Release the drawing controls
+
+Use the CADCraft and Desktop pins from the same parent as the qcodex pin. This viewer change uses the existing guest disk, private service, credit policy and model settings. The qcodex browser bundle supplies the terminal commands when a new terminal starts. Reopen qcodex and CADCraft on the new edition before testing.
+
+1. In the CADCraft checkout run the web crate tests with `cargo test --locked -p cadcraft-web`. Use the pinned fonts and translations. Build from `apps/cadcraft-web` with `trunk build --locked --release`. Package the entry page, generated JavaScript, WebAssembly, snippets and notices with the matching source commit, source tree and file digests. Keep the generated WebAssembly outside Git.
+2. Include this engine and the CADCraft account host when building the viewer. Use the viewer builder's external bootstrap, retain prior immutable assets and publish the new catalog and edition marker together. Never replace a file under an existing immutable hash. Check both viewer roots after the switch.
+3. Test a rectangle and circle in a signed-in model-space drawing. Check count and coordinates, history, handoff, Stop during a queued edit, selection of a second window, and a DXF save and reopen. Test GridCraft entry and read-back separately. Verify that the two chat clients have gained no CAD command permissions. Keep the previous viewer, gateway root and header configuration available for one rollback under the shared lock.
+
 ## Assemble from source
 
 1. Resolve the approved WebOS parent, the Desktop Git submodule and the full SHA-256 commit of `apps/qcodex` in `component-sources.json`. Check the published branch tips, all component pins and both current viewer roots. Preserve the live launcher catalog, including the Public Safety entries, Files integration, other apps, chat clients and protected previews.

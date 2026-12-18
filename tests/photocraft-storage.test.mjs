@@ -38,6 +38,26 @@ test('The shared account storage enforces the native format of the selected edit
   assert.equal(reads,1);
 });
 
+test('a CADCraft window tracks item identity even after a same-byte replacement',async()=>{
+  const path='Documents/Part.dxf', version=crypto.randomUUID()+'.1', next=version.slice(0,-1)+'2';
+  const spec={name:'CADCraft',extension:'.dxf',trackRevision:true};
+  const file={path,sha256:BASE,acceptedRevision:version};
+  const {store}=fixture({
+    async read(){return {...file,data:Uint8Array.of(1)};},
+    async write(destination,bytes,expected,options){
+      assert.equal(expected,BASE);
+      assert.equal(options.previousRevision,version);
+      return {sha256:WRITTEN,acceptedRevision:next};
+    }
+  },spec);
+  await assert.rejects(store.open({...file,acceptedRevision:next},()=>assert.fail()),/changed/);
+  assert.deepEqual(await store.open(file,project),file);
+  assert.deepEqual(await store.save(save(path),acknowledged),{path,sha256:WRITTEN,acceptedRevision:next});
+  const restored=fixture({async version(){return file;}},spec);
+  assert.equal(await restored.store.restore({path,revision:BASE,acceptedRevision:next,bytes:new Blob(['draft'])},project),null);
+  assert.equal(restored.store.inspect().binding,null);
+});
+
 test('Open requires the observed Storage revision and an exact native adoption', async () => {
   const {store} = fixture();
   const resource = {path:FILENAME,sha256:BASE};
