@@ -2,7 +2,7 @@
 
 Read [How to publish a WebOS edition](deploy/PUBLIC-APP-CACHE.md) before switching either viewer root. It includes checks for cached public apps and the separate protected previews.
 
-This branch lists 183 launchers, 151 visible to guests. Signed-in users can start **qcodex** from **Programming**. [Try a first project and resume it](https://github.com/CC-David-CC/webos-qcodex/blob/webos/qcodex/README.md) or use the [guide to editing beside chat](docs/craft-editor-control.md). Check the [viewer manifest](https://ksu.codes/viewer-release.json) for the active release and component revisions.
+This branch lists 183 launchers, 151 visible to guests. Signed-in users can start **qcodex** from **Programming**. [Try a first project and resume it](https://github.com/CC-David-CC/webos-qcodex/blob/webos/qcodex-credit/README.md) or use the [guide to editing beside chat](docs/craft-editor-control.md). Check the [viewer manifest](https://ksu.codes/viewer-release.json) for the active release and component revisions.
 
 ## Earlier releases
 
