@@ -6,13 +6,13 @@ Use this checklist for the separate signed-in ARM64 app. For first-time installa
 
 Sign in and open **Programming**, then **qcodex**. Start the terminal and run `qcodex`. These [example requests](https://github.com/CC-David-CC/webos-qcodex/blob/webos/qcodex-word/README.md#try-a-drawing-or-spreadsheet) use an empty drawing or sheet.
 
-Signed-in qcodex can launch apps and link one editor without confirmation dialogs. Use **Apps** to pause desktop actions before connecting, or **Stop** to disconnect. **View** hands the drawing or sheet to you. **Undo** and **Redo** use the editor's own history. Save in the editor and reopen the file in Files to keep working later. Stopping desktop commands leaves the terminal's normal access to your Files in place.
+Signed-in qcodex can launch apps and link one editor without confirmation dialogs. Use **Apps** to pause desktop actions before connecting, or **×** on the link bar to disconnect. **View** hands the drawing or sheet to you. **Undo** and **Redo** use the editor's own history. Save in the editor and reopen the file in Files to keep working later. Stopping desktop commands leaves the terminal's normal access to your Files in place.
 
 ### Write together in WordCraft
 
 1. In WebOS, open **Programming**, then **qcodex**. Choose **Open terminal** and type `qcodex`. Try “Open my PicnicPlan.docx in WordCraft, read it, and add one short paragraph about games. Keep my writing. Read the result back.”
 2. Check the filename above the terminal. Click into WordCraft and type a note. The small flag marks qcodex’s cursor. You can switch WebOS workspaces and come back. Keep both windows open. A change to the draft makes qcodex check the current text before revising its plan. This can include your unsaved writing in the chat.
-3. **Stop** disconnects live editing. **Undo** and **Redo** apply to the latest changes in the same order for both of you. Review the draft. Save with **Ctrl+S** and reopen it from **Files**. Saving as a new file needs a new link.
+3. The link bar **×** and `/exit` disconnect live editing. Esc and Ctrl+C leave the link intact. **Undo** and **Redo** apply to the latest changes in the same order for both of you. Review the draft. Save with **Ctrl+S** and reopen it from **Files**. Saving as a new file needs a new link.
 
 Desktop, the qcodex app, the account adapter and the WordCraft web engine must ship together. Build the engine from a clean pinned WordCraft tree with its pinned fonts, translations and release profile. Verify every file in the engine receipt. Rebuild both browser bundles, retain the previous content-addressed assets, and publish the new catalog, edition, cache rules and viewer receipts together. Compare both live roots and take the shared deployment lock before updating. Roll back the complete viewer edition with its cache rules if the signed checks fail. No Linux disk, model, worker or pricing change is required.
 
@@ -33,7 +33,7 @@ Publish Desktop and the Terminal (ARM64) and qcodex browser bundles together in 
 
 1. Ask qcodex to open WordCraft, write a heading and a body, italicize the body, then add another paragraph. Verify the full text in WordCraft and the model read-back. Expect no launch or link dialogs.
 2. In Bash, repeat the insertion with text still selected. Require a refusal before editing and an unchanged document. Use `webos call LINK move-cursor '{"position":"end"}'` to append safely on that same link. Verify Undo and Redo. An uncertain command result must still stop the link. With the WordCraft writer, select different words as the person and the assistant. Verify that a manual edit rejects a stale replacement, returns fresh text and retires the previous link. Switch between two workspaces during edits. Neither terminal may see or edit the other document. Test a queued cancellation and shared Undo and Redo.
-3. Replace a document after listing its window and confirm that the old choice cannot link to the replacement. Check that `webos release LINK` keeps the first window open for a switch. After **Stop**, verify that launch and link both stay paused until a person chooses **Allow requests**. Check that AI Chat and Open WebUI retain their own confirmation rules.
+3. Replace a document after listing its window and confirm that the old choice cannot link to the replacement. Verify Esc, Ctrl+C and rejected guest commands `webos release LINK` and `webos stop` preserve the link. Verify that `/exit` returns to Bash with the document open and unlinked. Reconnect. After closing the link with **×**, verify that launch and link both stay paused until a person chooses **Allow requests**. Check that AI Chat and Open WebUI retain their own confirmation rules.
 
 ## Release the drawing controls
 

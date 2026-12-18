@@ -6,13 +6,13 @@ For releases, follow the [edition and browser cache checklist](deploy/PUBLIC-APP
 
 Sign in to WebOS and open **Apps**, **Programming**, **qcodex**. Follow the [file, document and saved chat guide](https://github.com/CC-David-CC/webos-qcodex/blob/webos/qcodex-word/README.md). Commands run automatically and can change your entire WebOS Files drive. The app shows model and chat naming charges separately. Opening the terminal and choosing a saved chat are free.
 
-Try “Open WordCraft, write a short greeting in the new window and read it back.” qcodex can open an app and link one WordCraft, GridCraft, CADCraft or PdfCraft window automatically. Use **Apps** to choose an open document or pause desktop actions. [Type beside qcodex in WordCraft](deploy/QCODEX.md#write-together-in-wordcraft) or switch WebOS workspaces while it writes. Choose **Stop** to end live editing. Other editors also pause when you take over. Local images can go to the model and private chat history. For a picture, give its path in Files. WebOS does not fetch image URLs or capture the screen.
+Try “Open WordCraft, write a short greeting in the new window and read it back.” qcodex can open an app and link one WordCraft, GridCraft, CADCraft or PdfCraft window automatically. Use **Apps** to choose an open document or pause desktop actions. [Type beside qcodex in WordCraft](deploy/QCODEX.md#write-together-in-wordcraft) or switch WebOS workspaces while it writes. To disconnect, choose **×** on the link bar or type `/exit` in qcodex. Esc and Ctrl+C stay in the terminal. Other editors also pause when you take over. Local images can go to the model and private chat history. For a picture, give its path in Files. WebOS does not fetch image URLs or capture the screen.
 
 The [launcher catalog](apps/CATALOG.md) and [deployment guide](deploy/QCODEX.md) cover the separate ARM64 guest and account integration. The original Terminal (ARM64) remains available.
 
 ## OpenViking and the two WebOS chat apps
 
-Use the [live editing guide](docs/craft-editor-control.md) to work beside WordCraft, GridCraft or PdfCraft. You can also [run Python or use the ARM64 browser terminal](https://github.com/CC-David-CC/open-webui/blob/webos/craft-live/webos/USING-OPENVIKING.md#use-python-notebook-or-terminal-arm64) in a window you select. The guide covers access, costs, Stop and recovery.
+Use the [live editing guide](docs/craft-editor-control.md) to work beside WordCraft, GridCraft or PdfCraft. You can also [run Python or use the ARM64 browser terminal](https://github.com/CC-David-CC/open-webui/blob/webos/craft-live/webos/USING-OPENVIKING.md#use-python-notebook-or-terminal-arm64) in a window you select. The guide covers access, costs, disconnection and recovery.
 
 **[Try the three-question OpenViking demo on ksu.codes](https://github.com/CC-David-CC/open-webui/blob/webos/craft-live/webos/USING-OPENVIKING.md)**.
 Try two sample notices, open an app with `/open` and write beside chat in WordCraft. See [editor support and verification](docs/craft-editor-control.md) for supported actions, phone controls, shared history and receipts.
