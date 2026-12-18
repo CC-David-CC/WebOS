@@ -1,3 +1,7 @@
+## New-account trial grant
+
+Read [how to test and publish the new signup grant](deploy/SIGNUP-GRANT.md). The Accounts and Ledger changes let the Treasury operator publish 10,000,000 CC for future accounts. Check the live registration form for the current offer.
+
 ## qcodex release branch
 
 Read [How to publish a WebOS edition](deploy/PUBLIC-APP-CACHE.md) before switching either viewer root. It includes checks for cached public apps and the separate protected previews.
