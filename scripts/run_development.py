@@ -953,7 +953,8 @@ async def create_application(public_root, private_root, origin, *, account_trans
             load_app('webos_qcodex','qcodex')
             from webos_qcodex import Qcodex
             gateway.qcodex = Qcodex(relay_sessions(accounts), origin, inference.store,
-                                     (Path(os.environ['CREDENTIALS_DIRECTORY']) / 'qcodex-key').read_bytes())
+                                     (Path(os.environ['CREDENTIALS_DIRECTORY']) / 'qcodex-key').read_bytes(),
+                                     statement=ledger.ledger.statement if ledger and ledger.ledger else None)
             await asyncio.to_thread(gateway.qcodex.check_ready)
             gateway.qcodex.register(app)
         install_weather(app)

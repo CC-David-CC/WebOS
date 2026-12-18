@@ -4,9 +4,11 @@ For releases, follow the [edition and browser cache checklist](deploy/PUBLIC-APP
 
 ## qcodex in the browser
 
-Sign in to WebOS and open **Apps**, **Programming**, **qcodex**. Follow the [five-letter file example and saved chat guide](https://github.com/CC-David-CC/webos-qcodex/blob/webos/qcodex/README.md). Commands run automatically and can change your entire WebOS Files drive. The app shows model and chat naming charges separately. Opening the terminal and choosing a saved chat are free.
+Sign in to WebOS and open **Apps**, **Programming**, **qcodex**. Follow the [file, document and saved chat guide](https://github.com/CC-David-CC/webos-qcodex/blob/webos/qcodex-desktop/README.md). Commands run automatically and can change your entire WebOS Files drive. The app shows model and chat naming charges separately. Opening the terminal and choosing a saved chat are free.
 
-The [launcher catalog](apps/CATALOG.md) and [service guide](https://github.com/CC-David-CC/webos-qcodex/blob/webos/qcodex/server/README.md) cover the separate ARM64 guest and account integration. The original Terminal (ARM64) remains available.
+Try “Open WordCraft, write a short greeting in the new window and read it back.” Check the window before allowing live editing. You can use **Apps** to select an open WordCraft, GridCraft or PdfCraft document. Local images can go to the model and private chat history. For a picture, give its path in Files. WebOS does not fetch image URLs or capture the screen.
+
+The [launcher catalog](apps/CATALOG.md) and [deployment guide](deploy/QCODEX.md) cover the separate ARM64 guest and account integration. The original Terminal (ARM64) remains available.
 
 ## OpenViking and the two WebOS chat apps
 
