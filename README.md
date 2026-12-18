@@ -1,5 +1,13 @@
 # WebOS source project
 
+For releases, follow the [edition and browser cache checklist](deploy/PUBLIC-APP-CACHE.md). Changing an app changes its bundle address. Open desktops check for the new edition and let people save before reloading.
+
+## qcodex in the browser
+
+Sign in to WebOS and open **Apps**, **Programming**, **qcodex**. Follow the [five-letter file example and saved chat guide](https://github.com/CC-David-CC/webos-qcodex/blob/webos/qcodex/README.md). Commands run automatically and can change your entire WebOS Files drive. The app shows model and chat naming charges separately. Opening the terminal and choosing a saved chat are free.
+
+The [launcher catalog](apps/CATALOG.md) and [service guide](https://github.com/CC-David-CC/webos-qcodex/blob/webos/qcodex/server/README.md) cover the separate ARM64 guest and account integration. The original Terminal (ARM64) remains available.
+
 ## OpenViking and the two WebOS chat apps
 
 Use the [live editing guide](docs/craft-editor-control.md) to work beside WordCraft, GridCraft or PdfCraft. You can also [run Python or use the ARM64 browser terminal](https://github.com/CC-David-CC/open-webui/blob/webos/craft-live/webos/USING-OPENVIKING.md#use-python-notebook-or-terminal-arm64) in a window you select. The guide covers access, costs, Stop and recovery.

@@ -55,6 +55,11 @@
       "url": "https://github.com/CC-David-CC/Motion-Studio.git",
       "objectFormat": "sha256",
       "commit": "a305cbcb837aa37a2424b3a6bee4b3d14347bee3095f1a7cb8afdd7d29867c16"
+    },
+    "apps/qcodex": {
+      "url": "https://github.com/CC-David-CC/webos-qcodex.git",
+      "objectFormat": "sha256",
+      "commit": "511f9af4fed86dff4167fc3aca5ed01ae8f62eafa4017e29e2f72e6c2dbb9751"
     }
   }
 }

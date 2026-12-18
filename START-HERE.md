@@ -1,3 +1,11 @@
+## qcodex release branch
+
+Read [How to publish a WebOS edition](deploy/PUBLIC-APP-CACHE.md) before switching either viewer root. It includes checks for cached public apps and the separate protected previews.
+
+This branch lists 183 launchers, 151 visible to guests. Signed-in users can start **qcodex** from **Programming**. [Try a first project and resume it](https://github.com/CC-David-CC/webos-qcodex/blob/webos/qcodex/README.md) or use the [guide to editing beside chat](docs/craft-editor-control.md). Check the [viewer manifest](https://ksu.codes/viewer-release.json) for the active release and component revisions.
+
+## Earlier releases
+
 **179 launchers on [ksu.codes](https://ksu.codes/)** on December 12, 2026. The signed-in menu showed all 179 and the guest menu showed 151. Turnover is included under Management. The 178 browser packages include one Grid Tools package for both Fabrication Studio and Mesh Editor.
 
 Linux X11 (ARM64) is the active graphical Linux launcher under Programming. The slower [Linux X11](https://github.com/CC-David-CC/linux-x11) launcher is deprecated and disabled on ksu.codes. Both Terminal launchers remain available.

@@ -229,6 +229,8 @@ def compute_gateway_type(directory, monitor, chat=None, mail=None, management=No
 
         def _dispatch(self,principal,request):
             resource = request.get('resource')
+            if resource == 'qcodex' and getattr(self, 'qcodex', None) is not None:
+                return self.qcodex.dispatch(principal,request)
             if previews and isinstance(resource, str):
                 if resource == 'app-previews':
                     return previews.dispatch(principal, request)
@@ -945,6 +947,15 @@ async def create_application(public_root, private_root, origin, *, account_trans
                     app.router.add_post('/internal-open-webui/context', ai_chat.open_webui.context)
         if local_api:
             local_api.register(app)
+        if os.environ.get('WEBOS_QCODEX') == '1':
+            if not inference or not postgres_service:
+                raise ValueError('qcodex requires registered PostgreSQL accounts and metered inference.')
+            load_app('webos_qcodex','qcodex')
+            from webos_qcodex import Qcodex
+            gateway.qcodex = Qcodex(relay_sessions(accounts), origin, inference.store,
+                                     (Path(os.environ['CREDENTIALS_DIRECTORY']) / 'qcodex-key').read_bytes())
+            await asyncio.to_thread(gateway.qcodex.check_ready)
+            gateway.qcodex.register(app)
         install_weather(app)
         app.add_subapp('/gateway', gateway.app())
         if monitor is not None:

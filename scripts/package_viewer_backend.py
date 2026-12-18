@@ -218,6 +218,7 @@ def main():
         ('apps/gpu-monitor', 'gpu_monitor_backend', ('__init__.py', 'fleet.py')),
         ('apps/image-studio', 'image_studio_backend', ('__init__.py', 'gateway.py', 'render.py')),
         ('apps/remote-desktop', 'remote_desktop_backend', ('__init__.py', 'relay.py', 'sessions.py')),
+        ('apps/qcodex', 'webos_qcodex', ('__init__.py', 'identity.py', 'history_store.py', 'schema.sql', 'identity.sql', 'install.sql')),
         ('apps/webos-chat', 'webos_chat_backend', ('__init__.py', 'chat.py', 'live.py')),
     ):
         pin = pins[owner]['commit']

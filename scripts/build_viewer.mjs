@@ -14,6 +14,7 @@ import {execFileSync} from 'node:child_process';
 import {buildLinuxX11} from './build_linux_x11.mjs';
 import {buildTerminal} from './build_terminal.mjs';
 import {buildTerminalArm64, buildLinuxX11Arm64} from './build_terminal_arm64.mjs';
+import {buildQcodex} from './build_qcodex.mjs';
 import {packFreeDAWm, packLoveCraft} from './package_lovecraft.mjs';
 
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
@@ -46,7 +47,7 @@ const editorSilos = {
 };
 const browserProjects = ['accounting','expenses','invoicing','contracts','help-desk','crm','inventory','time-tracking','point-of-sale','cap-table','field-service','legal-case-management','childcare','property-management','asset-register','fleet','shifts','hiring','workspace-wiki','surveys','records'];
 const filesPreview = flags['--profile'] === 'files-preview';
-const knownFlags = ['--weather','--assistant','--motion-studio','--glbs-source','--moodle','--ai-chat','--open-webui',...threeDApps.map(id=>'--'+id+'-site'),'--analog-workbench-site','--town-clerk','--earthcraft-site','--turnover','--bimcraft-site','--profile', ...browserProjects.map(id => '--'+id+'-site'), ...Object.keys(editorSilos).map(id => '--' + id + '-site'), '--account-management','--ledger','--image-studio','--gpu-text','--freedawm-site','--lovecraft-site','--owner-monitor','--rustirc-demo','--webos-chat','--webos-chat-demo','--gpu-monitor','--hdl-workbench-site','--tracedraw-site','--scriobh-site','--mathcraft2-site','--subcraft-site','--transit-site','--matcraft-site','--wordcraft-latex-runtime','--cuepool-site','--clothcraft-site','--paintcraft-site','--paint-rs-site','--learning-games','--notebook-site','--notecraft-site','--i-success-site','--acad-site','--speech-inputs','--output','--wordcraft-site','--pdfcraft-site','--gridcraft-site','--deckcraft-site','--terminal','--terminal-x86-inputs','--terminal-arm64-inputs','--linux-x11-arm64-inputs','--linux-x11-packages','--linux-x11-chromium-inputs',
+const knownFlags = ['--weather','--assistant','--motion-studio','--glbs-source','--moodle','--ai-chat','--open-webui',...threeDApps.map(id=>'--'+id+'-site'),'--analog-workbench-site','--town-clerk','--earthcraft-site','--turnover','--bimcraft-site','--profile', ...browserProjects.map(id => '--'+id+'-site'), ...Object.keys(editorSilos).map(id => '--' + id + '-site'), '--account-management','--ledger','--image-studio','--gpu-text','--freedawm-site','--lovecraft-site','--owner-monitor','--rustirc-demo','--webos-chat','--webos-chat-demo','--gpu-monitor','--hdl-workbench-site','--tracedraw-site','--scriobh-site','--mathcraft2-site','--subcraft-site','--transit-site','--matcraft-site','--wordcraft-latex-runtime','--cuepool-site','--clothcraft-site','--paintcraft-site','--paint-rs-site','--learning-games','--notebook-site','--notecraft-site','--i-success-site','--acad-site','--speech-inputs','--output','--wordcraft-site','--pdfcraft-site','--gridcraft-site','--deckcraft-site','--terminal','--terminal-x86-inputs','--terminal-arm64-inputs','--qcodex-inputs','--linux-x11-arm64-inputs','--linux-x11-packages','--linux-x11-chromium-inputs',
   '--photocraft-site','--test-photocraft-site',
   ...['vectorcraft','figcraft','anicraft','lightcraft','designcraft','soundcraft','filmcraft','effectcraft','cadcraft','texturecraft','materialcraft','sketchcraft','solidcraft','pcbcraft','fieldcraft'].flatMap(id=>['--'+id+'-site','--test-'+id+'-site'])];
 if(!flags['--output']||(!flags['--wordcraft-site'] && !filesPreview)||(flags['--profile'] && !filesPreview)||Object.keys(flags).some(k=>!knownFlags.includes(k))) {
@@ -57,6 +58,8 @@ if(flags['--terminal']!==undefined&&!['enabled','account-home'].includes(flags['
 const terminalEnabled=flags['--terminal']!==undefined;
 const accountGuestHome=flags['--terminal']==='account-home';
 const arm64Inputs=flags['--terminal-arm64-inputs'];
+const qcodexInputs=flags['--qcodex-inputs'];
+if(Object.hasOwn(flags,'--qcodex-inputs')&&(!qcodexInputs||!accountGuestHome))throw Error('qcodex requires --terminal account-home and --qcodex-inputs DIRECTORY');
 const x11Arm64Inputs=flags['--linux-x11-arm64-inputs'];
 if(x11Arm64Inputs&&!arm64Inputs)throw Error('Linux X11 (ARM64) requires --terminal-arm64-inputs');
 if(arm64Inputs&&!accountGuestHome)throw Error('Terminal (ARM64) requires --terminal account-home');
@@ -662,6 +665,7 @@ const recordSource=async relative=>sourceInputs.set(relative,hash(await readFile
 if(terminalEnabled)apps.push(await buildTerminal({root,output,copySource,accountHome:accountGuestHome,
   inputs:flags['--terminal-x86-inputs'],workspaceAlias:!!arm64Inputs,recordSource}));
 if(arm64Inputs)await buildTerminalArm64({root,output,inputs:arm64Inputs,recordSource,emitBuild,registerFiles});
+if(qcodexInputs)await buildQcodex({root,output,inputs:qcodexInputs,recordSource,emitBuild,registerFiles});
 if(x11Arm64Inputs)await buildLinuxX11Arm64({root,output,inputs:x11Arm64Inputs,recordSource,emitBuild,registerFiles});
 if (flags['--acad-site']) {
   const sourceCommit=componentCommit(root, 'apps/acad');
@@ -1216,7 +1220,10 @@ if(speechInputs){
   speechReceipt={sourceCommit:pin,receiptSHA256:hash(receipt)};
 }
 await put('viewer-profile.json',JSON.stringify({version:'webos-existing-viewer/1',apps:launcherIds(),...background(),guest:terminalEnabled,...(accountGuestHome?{accountGuestHome:true}:{}),speech:!!speechReceipt,offlineCache:false}));
-await put('assets/desktop/cache-manifest.json',JSON.stringify({version:'webos-viewer-cache-disabled/1',id:hash(Buffer.concat([await readFile(path.join(output,'bootstrap.js')),await readFile(path.join(output,'viewer-profile.json')),await readFile(path.join(output,'assets/desktop/apps.json'))]))}));
+// The offline service worker stays retired. Long-lived public HTTP assets
+// are independent of this small release check for already-open desktops.
+const release=execFileSync('git',['--no-optional-locks','-C',root,'rev-parse','HEAD'],{encoding:'utf8'}).trim();
+await put('assets/desktop/cache-manifest.json',JSON.stringify({version:'webos-viewer-cache-disabled/1',release,id:hash(Buffer.concat([await readFile(path.join(output,'bootstrap.js')),await readFile(path.join(output,'viewer-profile.json')),await readFile(path.join(output,'assets/desktop/apps.json'))]))}));
 let engineBytes=0;
 if (engine) {
 for(const file of engine.files){if(!safe(file.path)||!Number.isSafeInteger(file.bytes)||file.bytes<0)throw Error('Invalid engine path/size');const bytes=await readFile(path.join(wordcraft,file.path));if(bytes.length!==file.bytes||hash(bytes)!==file.sha256)throw Error('Engine input hash mismatch');await put('wordcraft/'+file.path,bytes);engineBytes+=bytes.length;}

@@ -25,6 +25,32 @@ def source_dir(sources, app):
 NATIVE = {"legal-case-management":"custody-orders.mjs","fleet":"person-transport.mjs"}
 
 
+def retain_menu(previous, deployed, proposed):
+    """Keep the five existing Public Safety launchers across Desktop-only builds."""
+    def render(source):
+        insertions = [
+            (b"const threeDApps=Object.freeze({",
+             b"const policeApps={'custody-management':'Custody Management','vehicle-registry':'Vehicle Registry',"
+             b"'public-safety-portal':'Public Safety Portal','police-dispatch':'Police Dispatch',"
+             b"'police-records':'Police Records'};\n"),
+            (b"  ...(Object.keys(threeDApps).some(id=>enabledApp(id)) ? [{",
+             b"  {name:'Public Safety',icon:'help',children:Object.values(policeApps).map(name=>({name,icon:'help'}))},\n"),
+            (b"const applicationIds=Object.freeze({",
+             b"...Object.fromEntries(Object.entries(policeApps).map(([id,name])=>[name,id])),"),
+            (b"const applicationDisplayNames=Object.freeze({",
+             b"...Object.fromEntries(Object.entries(policeApps).map(([id,name])=>[id,[name,name]])),"),
+        ]
+        for anchor, addition in insertions:
+            if source.count(anchor) != 1 or addition in source:
+                raise ValueError("Unexpected Desktop launcher input")
+            source = source.replace(anchor, addition+anchor if addition.endswith(b"\n") else anchor+addition)
+        return source
+
+    if render(previous) != deployed:
+        raise ValueError("Existing deployed Desktop differs from the reviewed launcher overlay")
+    return render(proposed)
+
+
 def native_source(sources, name):
     candidate = sources / name
     if (candidate / "webos/app.json").is_file():

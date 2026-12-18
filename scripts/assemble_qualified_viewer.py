@@ -187,7 +187,9 @@ def main():
     write(args.output / "viewer-build.json", encode(build))
     cache_path = "assets/desktop/cache-manifest.json"
     cache = load(args.base / cache_path)
-    cache["id"] = sha256((args.previous + parent_sha).encode()).hexdigest()[:20]
+    cache["release"] = parent_sha
+    cache["id"] = sha256(b"".join((args.output / path).read_bytes()
+                                  for path in ("bootstrap.js", "viewer-profile.json", registry_path))).hexdigest()
     write(args.output / cache_path, encode(cache))
 
     records = inventory(before)

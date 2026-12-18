@@ -1,5 +1,13 @@
 # Component and launcher matrix
 
+## Signed-in qcodex launcher
+
+This branch adds **qcodex** under **Programming** next to Terminal (ARM64). This brings the catalog to 183 launchers, 151 visible to guests. The dated observations below describe earlier releases.
+
+Sign in and choose **qcodex**. Read the Files and credit notice, then choose **Open terminal**. Bash opens in `/workspace`, where commands can read, replace or delete files in your WebOS account. Change to your project folder and type `qcodex` for a new conversation or `qcodex resume` to choose a saved one. Model calls use WebOS credits. Wait for the saved message before closing.
+
+For assembly, add `--terminal account-home --qcodex-inputs DIRECTORY` to the viewer build. The directory supplies `unkernel.tgz` from the [Terminal (ARM64) runtime lock](terminal-arm64/runtime-lock.json), plus `linux.erofs`, `QCODEX-NOTICES.txt` and `QCODEX-NOTICES-SUPPLEMENT.txt` from the [qcodex runtime lock](https://github.com/CC-David-CC/webos-qcodex/blob/webos/qcodex/runtime-lock.json). The [viewer builder](../scripts/build_qcodex.mjs) checks these local inputs and packages the terminal display, runtime and notices. The [guest build guide](https://github.com/CC-David-CC/webos-qcodex/blob/webos/qcodex/guest/GUEST.md) covers image preparation. The regular ARM64 launcher has its own build flag and disk.
+
 ## December 13, 2026
 
 **179 launchers on [ksu.codes](https://ksu.codes/)** on December 12, 2026. The signed-in menu showed all 179 and the guest menu showed 151. Turnover is included under Management. The 178 browser packages include one Grid Tools package for both Fabrication Studio and Mesh Editor.
@@ -457,7 +465,7 @@ screen readers and worker lookup still need separate checks. Run
 | TextCraft | `textcraft` | Shown | [apps/textcraft](https://github.com/CC-David-CC/textcraft/tree/5013ab7dfde6ed14f10bfcf55499576b21ad1226) | Matches |
 | WordCraft | `wordcraft` | Shown | [apps/wordcraft](https://github.com/CC-David-CC/wordcraft/tree/ff5edad3f0f57a8109a3efd14587c6cae9f7e85b) | Matches |
 
-### Programming (10)
+### Programming (11)
 
 | Menu item | Launcher ID | Guest menu | App source | Manifest component |
 | --- | --- | --- | --- | --- |
@@ -471,6 +479,7 @@ screen readers and worker lookup still need separate checks. Run
 | RISC-V Machine Lab | `riscv-rust` | Shown | [apps/riscv-rust](https://github.com/CC-David-CC/riscv-rust/tree/7d23dfa90b56f03aa43a479793e9cb83d2707919) | Matches |
 | Terminal | `terminal` | Shown | [apps/terminal](https://github.com/CC-David-CC/terminal/tree/4a0be4e4ace4d8196007d36a15014b5ac46e80ad) | Matches |
 | Terminal (ARM64) | `terminal-arm64` | Shown | [apps/terminal-arm64](https://github.com/CC-David-CC/terminal-arm64/tree/0d8250362108464bd3331f31695302001dfc4a89) | Matches |
+| qcodex | `qcodex` | Hidden | [apps/qcodex](qcodex/) | Signed-in browser terminal |
 
 ### Public Safety (5)
 

@@ -1,4 +1,8 @@
-# Fresh ksu.codes test composition
+# WebOS deployment
+
+For current WebOS releases, follow [Public app caching and editions](PUBLIC-APP-CACHE.md). It covers the desktop update notice, app hashes, protected previews, staging, cutover, verification and rollback. The [qcodex server guide](https://github.com/CC-David-CC/webos-qcodex/blob/webos/qcodex/server/README.md) explains the extra requirements for that launcher.
+
+## Fresh ksu.codes test composition
 
 Historical composition reference. The replacement frontend and its builder have been removed from the source project. Earlier browser PASS results below apply to that older experiment, not the corrected existing viewer. No command here is authorized to deploy, restart or alter either website as part of source organization. See ../START-HERE.md and ../migration/APP-MATRIX.md.
 

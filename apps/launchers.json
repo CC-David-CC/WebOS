@@ -1,5 +1,5 @@
 {
-  "observed": "2026-12-15",
+  "observed": "2026-12-17",
   "apps": [
     {
       "id": "robot-workbench",
@@ -1533,6 +1533,15 @@
       ],
       "guest": true,
       "source": "apps/terminal-arm64"
+    },
+    {
+      "id": "qcodex",
+      "path": [
+        "Programming",
+        "qcodex"
+      ],
+      "guest": false,
+      "source": "apps/qcodex"
     },
     {
       "id": "custody-management",
