@@ -35,6 +35,12 @@ Publish Desktop and the Terminal (ARM64) and qcodex browser bundles together in 
 2. In Bash, repeat the insertion with text still selected. Require a refusal before editing and an unchanged document. Use `webos call LINK move-cursor '{"position":"end"}'` to append safely on that same link. Verify Undo and Redo. An uncertain command result must still stop the link. With the WordCraft writer, select different words as the person and the assistant. Verify that a manual edit rejects a stale replacement, returns fresh text and retires the previous link. Switch between two workspaces during edits. Neither terminal may see or edit the other document. Test a queued cancellation and shared Undo and Redo.
 3. Replace a document after listing its window and confirm that the old choice cannot link to the replacement. Verify Esc, Ctrl+C and rejected guest commands `webos release LINK` and `webos stop` preserve the link. Verify that `/exit` returns to Bash with the document open and unlinked. Reconnect. After closing the link with **×**, verify that the old link fails and a new link works immediately. Check that AI Chat and Open WebUI retain their own confirmation rules.
 
+## Check open windows and keyboard focus
+
+1. Run `python3 apps/qcodex/tests/windows-browser.py` and `python3 platform/desktop/tests/qcodex-desktop.py` with Chromium installed for Playwright. Repeat at desktop width and on a phone. Check empty, duplicate, loading, connected and unavailable rows. Keep filenames out of unlinked guest results.
+2. While the shell or WordCraft has keyboard focus, switch to another workspace and back, then type without clicking again. Verify the exact insert position. Repeat during a delayed background command. New focus, dialogs and document replacement must win over delayed focus restoration.
+3. Save the test document, reopen it from Files and inspect the downloaded DOCX text and formatting independently. Record manual save steps separately from model-driven operations.
+
 ## Release the drawing controls
 
 Use the CADCraft and Desktop pins from the same parent as the qcodex pin. The drawing controls alone require no change to the guest disk, private service, credit policy or model settings. The qcodex browser bundle supplies the terminal commands when a new terminal starts. Reopen qcodex and CADCraft on the new edition before testing.
