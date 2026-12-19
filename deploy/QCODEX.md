@@ -69,8 +69,8 @@ when first needed and keeps charge lookups on the session used for each
 request. Conversation storage and linked editors stay on the initial session.
 The CPU checkpoint continuations cannot start independent conversations.
 Qwen4 on llm-49 supports images and stays the default. R730 Qwen4 and
-NemoChonk on llm-60 accept text and tool results. NemoChonk has a 65,536
-token context and 8,192 token output limit. Low is the launcher default.
+NemoChonk on llm-60 accept text and tool results. NemoChonk has a 400,000
+token context and 32,768 token output limit with an 8,192 token default. Low is the launcher default.
 High and Max (xhigh) are available. The Linux disk stays pinned and an isolated
 launcher adapts the catalog in each guest. Both the browser and the signed-in
 gateway verify the selected ID for every request. Deploy the gateway from the
