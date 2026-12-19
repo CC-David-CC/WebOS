@@ -62,7 +62,12 @@ Existing tabs can save work before choosing **Update** and **Reload now**. An ol
 
 ### Model selection
 
-Choose the GPU before opening the terminal. Existing sessions retain their model.
+The starting GPU defaults to llm-49. Type `/model` in qcodex to change GPU
+and reasoning during a conversation. A newly selected GPU may process the
+entire existing context. The browser opens a model-bound gateway session
+when first needed and keeps charge lookups on the session used for each
+request. Conversation storage and linked editors stay on the initial session.
+The CPU checkpoint continuations cannot start independent conversations.
 Qwen4 on llm-49 supports images and stays the default. R730 Qwen4 and
 NemoChonk on llm-60 accept text and tool results. NemoChonk has a 65,536
 token context and 8,192 token output limit. Low is the launcher default.
