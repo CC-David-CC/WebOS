@@ -59,3 +59,14 @@ Use the CADCraft and Desktop pins from the same parent as the qcodex pin. The dr
 5. If a gate fails, keep the previous release active or restore both previous viewer pointers, header configuration and gateway override under the same lock. Recheck both roots, services, retained assets and the accounts-only setting. Preserve user files, conversations, credentials and posted receipts. Do not restore an old database over newer user activity.
 
 Existing tabs can save work before choosing **Update** and **Reload now**. An old guest keeps its original 1 MiB envelope until the app is reopened on the new edition.
+
+### Model selection
+
+Choose the GPU before opening the terminal. Existing sessions retain their model.
+Qwen4 on llm-49 supports images and stays the default. R730 Qwen4 and
+NemoChonk on llm-60 accept text and tool results. NemoChonk has a 65,536
+token context and 8,192 token output limit. Low is the launcher default.
+High and Max (xhigh) are available. The Linux disk stays pinned and an isolated
+launcher adapts the catalog in each guest. Both the browser and the signed-in
+gateway verify the selected ID for every request. Deploy the gateway from the
+same app commit as the viewer. Roll back both together.
