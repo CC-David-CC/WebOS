@@ -105,10 +105,18 @@ class Store:
                     if previous["status"] != "tier_busy":
                         previous["replay"] = True
                         return previous
-            active = db.execute("SELECT count(*) AS n FROM request WHERE owner=%s AND status IN ('running','generated')",
-                                (row["owner"],)).fetchone()["n"]
+            if self.has_meter_schema(db):
+                active = db.execute("""
+                    SELECT count(*) AS n FROM request r
+                    LEFT JOIN meter_order o ON o.request_id=r.id
+                    WHERE r.owner=%s AND r.status IN ('running','generated') AND o.terminal IS NULL
+                """, (row["owner"],)).fetchone()["n"]
+            else:
+                active = db.execute("""
+                    SELECT count(*) AS n FROM request WHERE owner=%s AND status IN ('running','generated')
+                """, (row["owner"],)).fetchone()["n"]
             if active >= ACCOUNT_CONCURRENCY:
-                raise InferenceError(429, "account_busy", "This account has too many active requests.")
+                raise InferenceError(429, "account_busy", "All four request slots are in use. Try again when a request finishes.")
             status = "running"
             if meter_order is None:
                 try:
@@ -169,6 +177,14 @@ class Store:
                     WHERE r.status=ANY(%s) AND o.terminal IS NULL
                     ORDER BY r.id FOR UPDATE OF r SKIP LOCKED LIMIT 100
                     """, (states,)).fetchall()
+                if not startup and len(rows) < 100:
+                    # A worker grant locks the same request and order. Age alone never retires a grant.
+                    rows.extend(db.execute("""
+                        SELECT r.id, r.owner FROM request r JOIN meter_order o ON o.request_id=r.id
+                        WHERE r.status='running' AND r.started_at < now() - interval '3 hours'
+                          AND o.terminal IS NULL AND o.execution IS NULL
+                        ORDER BY r.id FOR UPDATE OF r, o SKIP LOCKED LIMIT %s
+                        """, (100 - len(rows),)).fetchall())
             else:
                 rows = db.execute("""
                     SELECT id, owner FROM request WHERE status=ANY(%s)
