@@ -59,7 +59,7 @@
     "apps/qcodex": {
       "url": "https://github.com/CC-David-CC/webos-qcodex.git",
       "objectFormat": "sha256",
-      "commit": "d165bba2564499231ce445f161ff0333b7a122e8b640d55921dcea61d619e265"
+      "commit": "7e7930a8a67408019cac7e382bca3dd635e26a389939462b287569a4736b262b"
     }
   }
 }
