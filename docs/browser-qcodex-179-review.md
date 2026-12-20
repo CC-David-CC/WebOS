@@ -53,3 +53,18 @@ live billing on this revision still need verification before rollout.
 - Confirm the chosen file or city, cancellation, the next human turn and
   the cost of each request with the matching signed ARM64 build. Offline
   browser tests use controlled editor callbacks and synthetic replies.
+
+## Cancelling a request and identifying chat titles
+
+Cancel a Weather or Files command just as the buttons appear, and during
+the reply to the terminal. The buttons from the cancelled call should go
+away. A new list with identical names must remain usable. After a
+successful handoff, the next model request must leave those choices in
+place. A click alone sends no chat message.
+
+The signed gateway and browser check the same title schema. Make sure a
+title can arrive before or after a file choice without changing its
+target. Check that a malformed title format cannot be counted as a
+background title. A normal request without an explicit output budget
+should keep that field absent. The signed service caps recognized
+background titles at 512 tokens.
