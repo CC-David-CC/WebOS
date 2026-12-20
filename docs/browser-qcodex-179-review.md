@@ -190,12 +190,27 @@ database schema or server-side document operations are part of this change.
 ## GridCraft workbook review
 
 Group 4a adds GridCraft to the shared browser terminal writer. Use
-`apps/gridcraft` at `363f9db54769e8ae07c643d935e14f176559affb`, its
+`apps/gridcraft` at `7bda03514eb8eebcc304d9a13e858aec7b733ba4`, its
 packaged `gridcraft/mcp-tools.json`, and the Desktop and qcodex
 revisions in this tree. Rebuild both WordCraft and GridCraft wrappers
 with the shared `assembly/viewer/craft-chat.mjs`. Include both generated
 Python catalogs with the signed service. Keep the existing WordCraft
 pin and all other applications.
+
+For this pin, run the [GridCraft browser build](https://github.com/CC-David-CC/gridcraft/blob/7bda03514eb8eebcc304d9a13e858aec7b733ba4/webos/README.md)
+with `--profile release`. Keep the pinned fonts, notices and MCP catalog.
+The release removes the optional WebAssembly name section. Stack traces
+can show function numbers. Keep a local development build for debugging.
+The complete GridCraft directory, including the receipt, must be smaller
+than 64 MiB. Pass that directory to the viewer with `--gridcraft-site`.
+
+On a narrow screen select the total in a partially visible column.
+The grid should bring the full amount into view after an ordinary tap
+or click. Save at once, close and reopen. The full total should still
+be visible. Narrow the window and recheck. Panning away should not
+bring the selection back. Check that a range stays selected
+when extended and that tapping a link still follows it. Merged cells,
+oversized columns and Page Layout keep their existing scrolling behavior.
 
 The 23 entries use `mcp__gridcraft__<tool>`. The browser checks the
 completed operation against the linked editor. A cancelled command
