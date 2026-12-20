@@ -379,8 +379,8 @@ language selection, billing and production rollout remain separate checks.
 
 ## SolidCraft browser review
 
-Use the matching `webos/browser-179-solidcraft` sources for Desktop, Files,
-SolidCraft, WebOS and webos-qcodex. Rebuild the editor with the native
+Use the component pins from this WebOS tree. For the original integration,
+see `webos/browser-179-solidcraft`. Rebuild the editor with the native
 account dispatcher and put its eight-tool registry next to the browser
 engine. The registry SHA-256 is
 `78e7e80c2b9ec8fb28f774b4e620437104fd487ba3dcaa1656b6d351eb07cf1d`.
@@ -408,6 +408,40 @@ The account save callback also refreshes open Files views under the
 same signed-in owner. A manual blank design acquires its account
 identity when its editor connects. Merely opening or restoring a file
 does not send a folder update.
+
+## SolidCraft links, views and account files
+
+Use the [matched editor source](https://github.com/CC-David-CC/solidcraft/tree/389d8aee346318c184c3e7e2857f15549fece8f3)
+with this revision of `assembly/viewer/craft-chat.mjs`. Build the account
+editor and its wrapper together. The native command names and catalog
+remain unchanged. Run the app tests in `webos/chat-editor.test.mjs` and
+the parent tests in `tests/craft-chat-scope.test.mjs` and
+`tests/solidcraft-command-lifetime.test.mjs`. Supply the shared account
+storage, chat and application modules and generated tools to the app tests.
+
+In a fresh narrow account window tap New Sketch and choose XY. The plane
+picker starts below the origin and the two side panels start collapsed.
+The XY and XZ faces overlap in perspective. Select the exposed XY region,
+then check that Z points out of the screen. Draw a rectangle, enter its
+dimensions, finish the sketch and extrude it. Tap the four-corner Fit
+control to frame a manual view. Changing the orientation by hand preserves
+the current zoom. A linked request for front or isometric view in a narrow
+window frames the part for the available area. Rotate the phone and check
+that reopening the original still shows the full plate.
+
+Run separate checks for Escape in the canvas, a command interruption
+and closing the link. Cancel a command while Files is verifying the part.
+A cancelled edit cannot run later. Enter a different dimension while an
+agent edit is waiting. A stale command must leave the human edit intact.
+Inspect the same design afresh before making another change. Closing the
+link still requires reopening it. If a save was already sent and its
+outcome is unknown, check the file and the active design before continuing.
+
+In Chromium at a 390 × 844 viewport with software rendering, touch plus
+keyboard input and a scripted agent each saved an 8 mm plate and a separate
+10 mm copy and verified both sets of bytes after reopening. The check used
+an in-memory account adapter. It did not measure a physical phone, a
+production model or real credit charges.
 
 ## Reading notes and saved paths on a phone
 

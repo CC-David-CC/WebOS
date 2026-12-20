@@ -167,7 +167,7 @@ export function bindCraftChat({editor,view,host,context,valid,invocations,input,
       }
       // Pass the individual operation lifetime through to cancellable Files
       // requests. Cancelling a call does not close the shared editor.
-      const result=writerMethod==='opencadstudio-mcp'?
+      const result=writerMethod==='opencadstudio-mcp'||writerMethod==='solidcraft-mcp'?
         await active.native.write(id,args,candidate,check,signal):
         await active.native.write(id,args,candidate,check);
       // The acknowledged save rotates the file token. Save As also retires
