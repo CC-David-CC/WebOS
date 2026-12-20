@@ -53,3 +53,11 @@ Closing that editor, stopping the original request, switching the document or si
 Delay the engine response for 96 seconds while creating a new document, and for more than two minutes when reopening a verified copy. Switch to another workspace during the delay. Look for one window, one matching command result, an active link to the right document and no focus change. Close the editor in a separate trial before readiness and check that no late edit runs. Also verify a failed startup, manual recovery and a fresh document replacing the old one.
 
 The 20 December rehearsal with the previous viewer found a 90-second connection deadline and a separate two-minute wrapper deadline. Browser tests use a local copy of the engine with delayed delivery so production networking stays unchanged.
+
+### Focus during startup
+
+WordCraft keeps the embedded editor inactive until startup succeeds. A person typing in another workspace should stay in the same field while the editor initializes. Verify this by typing before and after readiness without clicking back in the field. Check both new documents and existing files.
+
+A signed ARM64 browser test on the previous viewer completed a real R730 goal, saved a DOCX, reopened it and confirmed the three paragraphs and bold text against the saved XML. A cold resume kept the selected model without generating another reply. The editor loading checks use controlled network delays separately.
+
+Concurrent typing still needs work. In a separate test a human edit changed the revision during a model turn. The editor rejected the subsequent commands until the agent refreshed its document list. The working copy on disk was unchanged and the model reported failure. Do not treat the single-author test as confirmation of collaborative editing.
