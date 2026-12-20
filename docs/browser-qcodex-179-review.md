@@ -119,3 +119,19 @@ duplicate handling, expiry and new goals. A synthetic Weather callback
 also changed its own caption on an account swap without a render. Verify
 the Weather handler independently before release. This review includes
 no Weather build, guest image, server change or production activation.
+
+## Weather requests during an account change
+
+A forecast can return while its window is still visible but the original
+account is no longer active. Weather now checks whether its mounted view
+still belongs to the same session and owner. It checks again after place
+searches and forecast responses and before changing the displayed place.
+A late response cannot authorize a new lookup or apply a stale choice.
+The check reads the view lifetime without starting a file operation.
+The existing cancellation signal still applies in standalone mounts.
+
+Rehearsal used the original and updated browser builds with local
+responses, including an expired session, a replacement session and a
+new request after recovery. Guest, saved locations and standalone views
+were checked separately. This review keeps the Weather service, model
+routes and account settings unchanged.
