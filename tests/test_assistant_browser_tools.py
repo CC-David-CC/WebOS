@@ -163,6 +163,38 @@ class DesktopRPC(unittest.IsolatedAsyncioTestCase):
         self.assertIn('interrupted',await asyncio.to_thread(invoke,{}))
         await socket.close()
 
+    async def test_weather_listing_is_not_approval_and_revocation_discards_a_late_result(self):
+        socket = await self.connect()
+        command = dict(appId='weather', id='forecast', windowId='new',
+                       parameters=dict(type='object', properties=dict(city=dict(type='string'))))
+
+        async def listed():
+            future = asyncio.create_task(asyncio.to_thread(self.bridge.discover, self.actor))
+            query = await socket.receive_json(timeout=2)
+            self.assertEqual(query['action'], 'list')
+            await socket.send_json(dict(id=query['id'], result=dict(id='offer', commands=[command])))
+            return await future, query['request']['turn']
+
+        # A browser advertising an action cannot turn on the account's permission.
+        self.assertEqual((await listed())[0], {})
+        self.policy.update(applications=True, revision='v2')
+        for error in ['Weather request was not approved.', 'Command was not approved.', 'Weather request cancelled.', None]:
+            actions, turn = await listed()
+            run = actions['browser_weather_forecast_0'][1]
+            task = asyncio.create_task(asyncio.to_thread(run, dict(city='Cedartown, GA')))
+            request = await socket.receive_json(timeout=2)
+            self.assertEqual(request['action'], 'execute')
+            self.assertEqual(request['request'], dict(id='offer', index=0, turn=turn, args=dict(city='Cedartown, GA')))
+            if error:
+                result = dict(error=error, choices=['PRIVATE'])
+            else:
+                self.policy.update(applications=False, revision='v3')
+                result = dict(choices=['PRIVATE'])
+            await socket.send_json(dict(id=request['id'], result=result))
+            self.assertEqual(await asyncio.wait_for(task, 2), error or 'Weather request interrupted. No forecast was returned.')
+        self.assertEqual((await listed())[0], {})
+        await socket.close()
+
     async def test_disconnect_and_ambiguous_window(self):
         first = await self.connect()
         actions = await self.list_actions(first)
@@ -467,6 +499,75 @@ class Forecast(unittest.TestCase):
         self.assertIn('not approved', weather_summary(dict(error='Command was not approved.')))
         for bad in [dict(choices=['[click](PRIVATE)']),dict(data,place='x\nPRIVATE'),dict(data,timezone='../PRIVATE'),
                     dict(error='PRIVATE'),None,dict(data,current=dict(data['current'],temperatureC=float('nan')))]:
+            self.assertIn('could not verify', weather_summary(bad))
+
+    def test_weather_declines_and_cancellations_take_priority_over_forecast_fields(self):
+        from webos_compute.browser_tools import weather_summary
+        for error in ['Weather request was not approved.', 'Command was not approved.', 'Weather request cancelled.',
+                      'A Weather request is already in progress.', 'Finish the current Weather action first.']:
+            with self.subTest(error=error):
+                # A denial must not display an old forecast or offer a retry.
+                response = dict(error=error, place='Cedartown, GA, US', timezone='America/New_York', provider='nws',
+                                stale=False, daily=[], current=dict(time='2026-12-19T12:00:00Z', temperatureC=10, summary='clear'))
+                self.assertEqual(weather_summary(response), error)
+        for error in ['Weather request was not approved.\nPRIVATE', 'PRIVATE', None, ['Weather request cancelled.']]:
+            text = weather_summary(dict(error=error))
+            self.assertIn('could not verify', text)
+            self.assertNotIn('PRIVATE', text)
+
+    def test_local_days_and_hourly_precipitation(self):
+        from webos_compute.browser_tools import weather_summary
+        # The last observation can predate the city's local calendar day.
+        data = dict(place='Cedartown, GA, US', provider='nws', timezone='America/New_York', stale=False,
+                    today='2026-12-19', tomorrow='2026-12-20', issuedAt='2026-12-20T03:15:00Z',
+                    current=dict(time='2026-12-18T22:00:00-05:00', temperatureC=2, summary='clear'),
+                    daily=[dict(date=f'2026-12-{19+i}', summary='cloudy', minC=-1, maxC=14,
+                                precipitationProbability=chance) for i,chance in enumerate([0,70,None,100])])
+        text = weather_summary(data)
+        self.assertNotIn('Cached', text)
+        self.assertIn('Cedartown, GA, US', text)
+        self.assertIn('Dec 18, 2026 at 22:00 local time', text)
+        rows = [row for row in text.splitlines() if row.startswith('- ')]
+        self.assertEqual(len(rows), 4)
+        for row, day, chance in zip(rows, ['Today (local), Sat, Dec 19', 'Tomorrow (local), Sun, Dec 20',
+                                          'Mon, Dec 21', 'Tue, Dec 22'], ['0%', '70%', 'unavailable', '100%']):
+            self.assertTrue(row.startswith('- ' + day), row)
+            self.assertIn('low -1 °C (30 °F), high 14 °C (57 °F)', row)
+            self.assertTrue(row.endswith('max hourly precipitation chance ' + chance + '.'), row)
+        self.assertIn('Cached forecast', weather_summary(dict(data, stale=True)))
+        # Leave pre-upgrade forecasts readable without guessing the local calendar or a chance.
+        legacy = dict(data, daily=[dict(date='2026-12-20', summary='cloudy', minC=-1, maxC=14)])
+        del legacy['today'], legacy['tomorrow']
+        old = weather_summary(legacy)
+        self.assertIn('- Sun, Dec 20, cloudy', old)
+        self.assertNotIn('precipitation', old)
+        self.assertNotIn('Tomorrow', old)
+
+    def test_untrusted_forecast_values_and_ambiguous_names(self):
+        from webos_compute.browser_tools import weather_summary
+        day = dict(date='2027-01-01', summary='rain', minC=2, maxC=5)
+        data = dict(place='Rome, 07, IT', provider='met-no', timezone='Europe/Rome', stale=True,
+                    current=dict(time='2026-12-31T21:00:00Z', temperatureC=3, summary='rain'),
+                    today='2026-12-31', tomorrow='2027-01-01', daily=[day], private='PRIVATE')
+        for chance in [-1,101,3.5,False,True,float('nan'),float('inf'),'55','60%\nPRIVATE',[75],{'PRIVATE':10}]:
+            with self.subTest(chance=chance):
+                text = weather_summary(dict(data, daily=[dict(day, precipitationProbability=chance)]))
+                self.assertIn('Tomorrow (local), Fri, Jan 01', text)
+                self.assertIn('max hourly precipitation chance unavailable.', text)
+                self.assertNotIn('%', text)
+                self.assertNotIn('PRIVATE', text)
+        for today,tomorrow in [(None,None),('2026-12-30','2027-01-01'),('2026-02-30','2027-01-01'),
+                               ('20261231','2027-01-01'),('PRIVATE',['2027-01-01'])]:
+            text = weather_summary(dict(data, today=today, tomorrow=tomorrow))
+            self.assertIn('- Fri, Jan 01, rain', text)
+            self.assertNotIn('Tomorrow', text)
+            self.assertNotIn('PRIVATE', text)
+        names = ['Portland, ME, US', 'Rome, 07, IT', 'São Paulo, 27, BR', 'St. John’s, NL, CA (2)']
+        self.assertEqual(weather_summary(dict(choices=names)), 'Which place did you mean?\n\n' +
+                         '\n'.join('- ' + name for name in names))
+        for bad in [dict(data, place='45.1, -75.5'),dict(choices=['Town, 45.1, -75.5']),
+                    dict(data, provider='PRIVATE'),dict(data, daily=[dict(day, summary='PRIVATE')]),
+                    dict(data, daily=[dict(day, date='2027-01-01\nPRIVATE')])]:
             self.assertIn('could not verify', weather_summary(bad))
 
 

@@ -1058,6 +1058,8 @@ class BrowserTools:
                 else:
                     result = self.rpc(identity, 'execute', request, ticket, saved)
                 if not result or result[2] is None:
+                    if app == 'weather' and command == 'forecast':
+                        return 'Weather request interrupted. No forecast was returned.'
                     return 'Browser action interrupted. Check the app before retrying.'
                 if app == 'files':
                     return files_summary(files_result(command,args,result[2]))
@@ -1375,15 +1377,37 @@ def weather_summary(reply):
         return unavailable
     if 'error' in reply:
         error = reply['error']
-        if error in ('Place not found. Include the region or country.', 'Weather request cancelled.',
-                     'Command was not approved.', 'Weather unavailable. Try again.'):
+        # Desktop names Weather in its refusal. Older clients use a generic refusal.
+        if error in ('Weather request was not approved.', 'Command was not approved.', 'Weather request cancelled.',
+                     'A Weather request is already in progress.', 'Finish the current Weather action first.',
+                     'Place not found. Include the region or country.', 'Weather unavailable. Try again.'):
             return error
         return unavailable
 
     def label(value):
-        if not isinstance(value, str) or not re.fullmatch(r"[^\W_][\w '’().,‐-]{0,159}", value) or '_' in value:
+        if not isinstance(value, str) or not 1 <= len(value) <= 160 or not value[0].isalpha():
+            raise ValueError()
+        # Allow a GeoNames region code and the app's duplicate-name suffix,
+        # never coordinate pairs or control characters.
+        name = re.sub(r' \([1-9][0-9]{0,2}\)\Z', '', value)
+        name = re.sub(r'^([^,]+), *[A-Za-z0-9]{1,8}, *([A-Z]{2})\Z', r'\1, \2', name)
+        if (any(not any(c.isalpha() for c in part) for part in name.split(','))
+                or any(not (c.isalpha() or unicodedata.category(c).startswith('M') or c in " '’ʼ().,‐‑-")
+                       for c in name)):
             raise ValueError()
         return value
+
+    def relative_days():
+        # The forecast service groups by the place's calendar. An observation
+        # can be old, and the gateway may be in another time zone.
+        today, tomorrow = reply.get('today'), reply.get('tomorrow')
+        if all(isinstance(d, str) and re.fullmatch(r'[0-9]{4}-[0-9]{2}-[0-9]{2}', d) for d in (today, tomorrow)):
+            try:
+                if (date.fromisoformat(tomorrow) - date.fromisoformat(today)).days == 1:
+                    return {today: 'Today (local), ', tomorrow: 'Tomorrow (local), '}
+            except ValueError:
+                pass
+        return {}
 
     def temp(value):
         if type(value) not in (int, float) or not -120 <= value <= 90:
@@ -1399,7 +1423,10 @@ def weather_summary(reply):
             if not isinstance(choices, list) or not 1 <= len(choices) <= 15:
                 return unavailable
             return 'Which place did you mean?\n\n' + '\n'.join('- ' + label(item) for item in choices)
-        place, provider = label(reply['place']), label(reply['provider'])
+        place, provider = label(reply['place']), reply['provider']
+        if provider not in {'nws','met-no','open-meteo','open-meteo-ecmwf','open-meteo-icon','open-meteo-gfs',
+                            'open-meteo-meteofrance','open-meteo-ukmo','open-meteo-jma','open-meteo-gem','open-meteo-knmi'}:
+            return unavailable
         zone = ZoneInfo(reply['timezone'])
         current = reply['current']
         observed = datetime.fromisoformat(current['time'])
@@ -1410,9 +1437,15 @@ def weather_summary(reply):
                  f'{kinds[current["summary"]].capitalize()}, {temp(current["temperatureC"])}.']
         if reply.get('stale') is not False:
             lines[:0] = ['Cached forecast. Conditions may have changed.', '']
+        relative = relative_days()
         for day in reply['daily'][:7]:
-            day_label = date.fromisoformat(day['date']).strftime('%a, %b %d')
-            lines.append(f'- {day_label}, {kinds[day["summary"]]}, low {temp(day["minC"])}, high {temp(day["maxC"])}.')
+            day_label = relative.get(day['date'], '') + date.fromisoformat(day['date']).strftime('%a, %b %d')
+            chance = ''
+            if 'precipitationProbability' in day:
+                value = day['precipitationProbability']
+                percent = f'{value}%' if type(value) is int and 0 <= value <= 100 else 'unavailable'
+                chance = f', max hourly precipitation chance {percent}'
+            lines.append(f'- {day_label}, {kinds[day["summary"]]}, low {temp(day["minC"])}, high {temp(day["maxC"])}{chance}.')
         lines.extend(['', f'Weather data from {provider}.'])
         return '\n'.join(lines)
     except (KeyError, TypeError, ValueError, OverflowError, ZoneInfoNotFoundError):
