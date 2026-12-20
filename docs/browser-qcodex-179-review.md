@@ -37,3 +37,19 @@ PostgreSQL. Synthetic CLI runs used x86-64 with simulated providers.
 The archived browser projections exercised both current and restored
 file choices. The actual ARM64 build, browser timing, worker output and
 live billing on this revision still need verification before rollout.
+
+## Follow-up for file choices and Weather
+
+- Try to submit a saved chat while qcodex is still starting. A rejected
+  key must not count as input. Submit again when the prompt is ready.
+- Type one full file path. Try a different filename from the model, remove
+  a same-name sibling, then retry with a new goal turn. Check that no other
+  editor connects. A deliberate new request may start a new search.
+- Ask for the forecast for Portland. When multiple places are offered,
+  the browser marks only the matching visible choices with
+  `ksu.codes/awaitUserInput` set to `weather-place-v1` in the MCP result
+  metadata. The matching native client should wait for a human reply.
+  Selecting a forecast in the browser sends no chat message.
+- Confirm the chosen file or city, cancellation, the next human turn and
+  the cost of each request with the matching signed ARM64 build. Offline
+  browser tests use controlled editor callbacks and synthetic replies.
