@@ -88,3 +88,34 @@ process at desktop and phone widths. The signed ARM64 workflow still
 needs an end-to-end check. This display change alone cannot prevent a
 model from proposing the wrong place or treating a short folder name
 as a new search. Keep fresh target validation separate.
+
+## Answering a question after reopening a conversation
+
+For a file choice, enter one complete displayed path. A short folder
+name can refresh a list of matching locations after a restart. It cannot
+silently choose whichever duplicate remains. For Weather, enter one place
+and region exactly as displayed. A substituted place, guessed region,
+different filename or second automatic attempt can be refused. A person
+can still use the visible controls or enter another request.
+
+The browser checks newly appended records after a trusted submission.
+A typed answer must belong to a matching user turn, with context, a
+user text item and a completed user message. A separate new goal can
+retire a previous restriction only after a fresh goal instruction, active
+update, matching goal turn, context and final objective and harness
+message pair. Starting that goal cannot grant a file selection. No past
+suggestion, server permission or guest selection response changes.
+
+The comparison covers literal answers and a limited set of direct
+English requests. It cannot interpret arbitrary natural language. Test
+both a new goal and an answer before relying on a new CLI version.
+Use the real client profile, including its 35-character title schema.
+A shortened recording containing only the final context message is
+insufficient evidence of a new goal.
+
+The browser replay used Chromium at 1366 and 390 pixels, with simulated
+terminal and service responses. It exercised rejected substitutions,
+duplicate handling, expiry and new goals. A synthetic Weather callback
+also changed its own caption on an account swap without a render. Verify
+the Weather handler independently before release. This review includes
+no Weather build, guest image, server change or production activation.
