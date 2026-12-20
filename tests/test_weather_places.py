@@ -54,6 +54,17 @@ class PlaceSearchTests(unittest.TestCase):
         self.assertEqual(search("Cedartown, ME", 8), [])
         self.assertEqual(search("Cedartown, GA, CA", 8), [])
 
+    def test_state_suffix_before_unrelated_prefix(self):
+        # "Springfield Ga" also prefixes Springfield Gardens in New York.
+        self.assertEqual(search("Springfield GA", 1), search("Springfield, GA", 1))
+        self.assertEqual(search("Springfield GA", 8)[0]["admin1"], "GA")
+        self.assertEqual(search("Springfield G", 1)[0]["name"], "Springfield Gardens")
+        self.assertEqual(search("Springfield Gardens", 1)[0]["admin1"], "NY")
+        self.assertEqual(search("Franklin, GA", 1)[0]["name"], "Franklin")
+        self.assertEqual(search("Lake Wisconsin", 1)[0]["name"], "Lake Wisconsin")
+        self.assertEqual(search("La Virginia", 1)[0]["countryCode"], "CO")
+        self.assertEqual(search("cedart GA", 1)[0]["name"], "Cedartown")
+
     def test_international_and_boundaries(self):
         self.assertEqual(search("sao paulo", 1)[0]["name"], "São Paulo")
         self.assertEqual(search("Mexico City", 1)[0]["countryCode"], "MX")

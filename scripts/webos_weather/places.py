@@ -144,7 +144,7 @@ def point(lat, lon):
     return place
 
 
-def _named(term, count, region=None, country=None):
+def _named(term, count, region=None, country=None, *, exact_only=False):
     exact, prefixes = [], []
     for name, ascii_name, place in cities()[0].get(term[:2], ()):
         if country and place["countryCode"] != country:
@@ -155,8 +155,10 @@ def _named(term, count, region=None, country=None):
             exact.append(place)
             if len(exact) == count:
                 break
-        elif len(prefixes) < count and (
-            name.startswith(term) or ascii_name.startswith(term)
+        elif (
+            not exact_only
+            and len(prefixes) < count
+            and (name.startswith(term) or ascii_name.startswith(term))
         ):
             prefixes.append(place)
     return (exact + prefixes)[:count]
@@ -187,14 +189,20 @@ def search(term, count):
 
     term = " ".join(term.split())
     found = _named(term, count)
-    if found or term in _STATES:
+    if term in _STATES:
         return found
     for suffix in _SUFFIXES:
         if term.endswith(" " + suffix):
             name = term[: -len(suffix) - 1]
-            if len(name) >= 2:
-                return _named(name, count, _STATES[suffix], "US")
-    return []
+            # A full literal name like Lake Wisconsin wins. An exact city and
+            # state like Springfield GA beats the prefix Springfield Gardens.
+            if len(name) < 2 or (found and _named(term, 1, exact_only=True)):
+                return found
+            return (
+                _named(name, count, _STATES[suffix], "US", exact_only=bool(found))
+                or found
+            )
+    return found
 
 
 @lru_cache(maxsize=1)
