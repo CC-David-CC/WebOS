@@ -55,6 +55,42 @@ def record_diagnostic(db, job, reason, payload, digest, signature):
     return {"acknowledged":True,"review":reason}
 
 
+def reported_output(receipt):
+    """Reconstruct the server's output budget from a signed worker receipt.
+
+    A forced tool opening or a reasoning wrap can resume an intact prefix.
+    The server counts its own inserted tokens and any dropped stop in usage.
+    Only engine tokens retained in the output are billable. No other retry
+    or replacement may use this evidence.
+    """
+    accepted = receipt["counters"]["accepted"]
+    if "append_only" not in receipt:
+        return accepted if receipt.get("single_leg") is True else None
+    proof = receipt["append_only"]
+    if (receipt.get("single_leg") is not False or not isinstance(proof, dict)
+            or set(proof) != {"v", "steps", "tail", "reported"}
+            or type(proof["v"]) is not int or proof["v"] != 1
+            or not isinstance(proof["steps"], list) or not 1 <= len(proof["steps"]) <= 3
+            or type(proof["tail"]) is not int or not 0 <= proof["tail"] <= 32768
+            or type(proof["reported"]) is not int or not 1 <= proof["reported"] <= 32768):
+        return None
+    kept = proof["tail"]
+    excluded = 0
+    for step in proof["steps"]:
+        if (not isinstance(step, dict) or set(step) != {"kind", "kept", "inserted", "dropped"}
+                or step["kind"] not in ("tool_choice", "budget")
+                or any(type(step[k]) is not int or not 0 <= step[k] <= 32768
+                       for k in ("kept", "inserted", "dropped"))
+                or not step["inserted"] or step["dropped"] > 1
+                or (step["dropped"] and step["kind"] != "tool_choice")):
+            return None
+        kept += step["kept"]
+        excluded += step["inserted"] + step["dropped"]
+    if kept != accepted or kept + excluded != proof["reported"]:
+        return None
+    return proof["reported"]
+
+
 def contradicts_worker_checkpoint(db, job, receipt):
     """A final receipt must cover work already witnessed on this execution."""
     rows = db.execute("""
@@ -150,7 +186,8 @@ class Metering:
                        and payload.get("final_counts") is False
                        and isinstance(payload.get("native_instance"), str) and 0 < len(payload["native_instance"]) <= 128
                        and (identified or not any(counts.values())))
-            if not retired and ("execution_retired" in payload or counts["unknown"] or payload.get("single_leg") is not True or
+            reported = reported_output(payload)
+            if not retired and ("execution_retired" in payload or counts["unknown"] or reported is None or
                     payload.get("final_counts",True) is not True or (any(counts.values()) and not identified) or
                     payload.get("outcome") not in ("stop","length","tool_calls","cancelled","failed","interrupted")):
                 review = record_diagnostic(db,job,"unclassified",payload,digest,credential)
@@ -165,7 +202,9 @@ class Metering:
                                    "WHERE request_id=%s", (job,))
                 return review
             quote = db.execute("SELECT max_input,max_output FROM meter WHERE request_id=%s", (job,)).fetchone()
-            if sum(counts[k] for k in COUNTERS[:4]) + counts["unknown"] > quote["max_input"] or counts["accepted"] > quote["max_output"]:
+            if (sum(counts[k] for k in COUNTERS[:4]) + counts["unknown"] > quote["max_input"]
+                    or counts["accepted"] > quote["max_output"]
+                    or (reported is not None and reported > quote["max_output"])):
                 return record_diagnostic(db,job,"limit_mismatch",payload,digest,credential)
             # A final receipt that arrived before recovery is still usable. A
             # delayed retirement notice cannot undo a payment or downgrade it.
@@ -241,7 +280,7 @@ class Metering:
             retired = receipt.get("execution_retired") is True
             if terminal == "completed" and not retired:
                 if (receipt["outcome"] not in {"stop","length","tool_calls"}
-                        or (sum(counts[:4]),counts[4]) != (request["input_tokens"],request["output_tokens"])):
+                        or (sum(counts[:4]), reported_output(receipt)) != (request["input_tokens"], request["output_tokens"])):
                     record_diagnostic(db,job,"completion_mismatch",receipt,order["receipt_hash"],
                                       order["receipt_signature"])
                     return

@@ -101,6 +101,16 @@ receipt was saved and delivery was interrupted, the outbox retries it and
 the wallet settles it once. A client cancellation during generation settles
 the worker's final cancellation counters.
 
+### Q4 continuations and the output budget
+
+A worker may continue reasoning or open a forced tool without starting a new billable request. The [Q4 worker change](https://github.com/CC-David-CC/Private_Context_COW/commit/7371d8714579b0a440104c13bd1be7669c5a1e1f) signs each retained segment, inserted prefix and dropped stop in `append_only` version 1. Only the retained engine tokens and the final segment count as accepted output. The complete generation budget must fit the authorized limit and equal the reported usage for a completed request. The input counts once.
+
+The gateway still requires a matching worker slot, execution, native identity and valid signature. Unknown rewrites, old multiple-pass receipts without this evidence, and mismatched counts stay in review. Successful settlement posts once, including when delivery repeats. Rates, keys and spending limits stay unchanged.
+
+Run `PYTHONPATH=scripts python3 tests/inference_continuation.py` with `TEST_INFERENCE_SERVICE` pointing to a funded, disposable local `webos_qa_` clone. Run `tests/inference_slot_recovery.py` on another fresh clone. Discard the clones after testing. The tests deliberately leave two mismatches in review.
+
+Deploy the reader in `scripts/webos_inference/metering.py` first, under the shared deployment lock and with no active requests. Compare with the running service before installing. Apply the reviewed diff to a tested copy when that service has additional changes. Preserve the spending ceiling, cache scope and existing service overrides. Back up the component and service definition and verify rollback on the copy. Deploy the matching worker in a quiet window. Check the actual API response, the signed counters and a single settled charge. If rollback is needed, restore the prior worker first. Wait for its receipt queue and open executions to clear before restoring the previous gateway.
+
 ## Service configuration
 
 Run `traffic.sql` with psql against the production database for last-hour
