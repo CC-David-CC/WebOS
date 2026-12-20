@@ -174,6 +174,21 @@ export function mountCraftAccount(host, {app, name, extension, recovery, deviceI
       accountSession.observe();
       const binding = await writing;
       bind(binding);
+      // Only a confirmed native save can refresh the folder. Opening or
+      // restoring a part also calls bind(), without changing Files.
+      if (app === 'solidcraft' && !guest && valid() && binding.acceptedRevision &&
+          host.w.ownerSub === context.owner) {
+        const directory = binding.path.split('/').slice(0,-1).join('/');
+        for (const other of host.desktop.windows) {
+          if (other.app !== 'files' || (other.ownerSub && other.ownerSub !== context.owner)) continue;
+          const node = host.desktop.root?.querySelector('[data-window="' + other.id + '"]');
+          // Desktop tracks the active Files session on the rendered node.
+          if ((node?.fileOwner ?? other.ownerSub) !== context.owner) continue;
+          node?.appView?.element?.dispatchEvent(new CustomEvent('webos-account-folder-changed', {
+            detail:{directory,owner:context.owner}
+          }));
+        }
+      }
       message(guest ? `Saved in this tab: ${binding.path}` : '');
       drafts.schedule();
       if (!automatic) autosave.confirmed();
@@ -443,7 +458,18 @@ export function mountCraftAccount(host, {app, name, extension, recovery, deviceI
     message(guest ? (resource ? `Opened in this tab: ${resource.path}` : 'New temporary project.') : recoveryMessage);
     drafts.schedule();
     if (connectEditor && !guest && host.commands && host.connectCraft) {
+      // A manually opened blank part has no file binding to supply its owner.
+      // Bind only the verified active account, never retarget an existing one.
+      if (app === 'solidcraft') {
+        if (host.w.ownerSub != null && host.w.ownerSub !== context.owner)
+          throw new DOMException('The SolidCraft account changed.', 'AbortError');
+        host.w.ownerSub = context.owner;
+      }
+      const editorId = instanceId ?? crypto.randomUUID();
       editor = connectEditor({host, context, storage, native, frame, element, accountSession, signal:abort.signal,
+        save:packet => save(packet),
+        identity:() => ({ownerId:context.owner, workspaceId:String(host.w.workspace),
+          instanceId:editorId, sessionId:session.public.sid}),
         valid:() => loaded && valid() && !frame.inert && !dialog && !windowLease});
     }
     if (instanceId) host.registerAgentView({

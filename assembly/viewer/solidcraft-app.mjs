@@ -1,3 +1,5 @@
+import {bindCraftChat} from './craft-chat.mjs';
+import {connectSolidCraft} from '../../apps/solidcraft/webos/chat-editor.mjs';
 import {mountCraftAccount} from './craft-account-app.mjs';
 import {createCraftRecovery} from './craft-account-recovery.mjs';
 
@@ -27,6 +29,7 @@ const commands = Object.freeze({
 export function mount(host) {
   return mountCraftAccount(host, {
     ...design, recovery, commands, reviewWindowClose:true, accountAutosave:false,
+    connectEditor:options => connectSolidCraft({...options,bindCraftChat}),
     // Opening a saved part reconstructs its feature tree and initializes its viewport.
     accountOpenTimeoutMs:180_000,
   });

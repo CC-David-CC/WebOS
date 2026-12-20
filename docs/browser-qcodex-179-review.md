@@ -262,3 +262,35 @@ The isolated checks use a real PdfCraft browser engine, a scripted tool
 driver and temporary account storage. The signed service replay verifies
 names and result pairing independently. Live guest startup, natural
 language selection, billing and production rollout remain separate checks.
+
+## SolidCraft browser review
+
+Use the matching `webos/browser-179-solidcraft` sources for Desktop, Files,
+SolidCraft, WebOS and webos-qcodex. Rebuild the editor with the native
+account dispatcher and put its eight-tool registry next to the browser
+engine. The registry SHA-256 is
+`78e7e80c2b9ec8fb28f774b4e620437104fd487ba3dcaa1656b6d351eb07cf1d`.
+Deploying only the terminal would leave the account editor unable to
+execute these commands.
+
+The visible window, Files and qcodex share the same design. Ask qcodex
+to create an 80 × 50 mm XY sketch, extrude it 8 mm and save it. Reopen
+the file, change the extrusion to 10 mm and save a separate copy. Confirm
+one closed solid in each, with volumes of 32,000 and 40,000 mm³. Check
+each axis and the sketch plane as well as the volume.
+
+The terminal writer receives one scoped operation at a time. Save
+confirmation requires a matching account receipt and native adoption.
+The current writer ends after confirmation. An intervening human edit
+requires a fresh inspection. In shared history, Undo may affect
+another participant's work. The assistant instructions require an
+explicit user request to undo.
+
+These are source and isolated browser checks. The full ARM64 guest,
+natural-language runs, Ledger and production deployment still need
+separate verification.
+
+The account save callback also refreshes open Files views under the
+same signed-in owner. A manual blank design acquires its account
+identity when its editor connects. Merely opening or restoring a file
+does not send a folder update.
