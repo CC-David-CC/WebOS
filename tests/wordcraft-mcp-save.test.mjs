@@ -6,7 +6,8 @@ import {bindCraftChat} from '../assembly/viewer/craft-chat.mjs';
 for(const [app,ext,saveTool] of [
   ['wordcraft','docx','save_document'],
   ['gridcraft','xlsx','save_workbook'],
-  ['deckcraft','pptx','save_presentation']
+  ['deckcraft','pptx','save_presentation'],
+  ['pdfcraft','pdf','doc_save_copy']
 ])describe(app,()=>{
   const original='Documents/Report.'+ext, copy='Documents/Final report.'+ext;
   const sourceId='11111111-1111-4111-8111-111111111111';
@@ -89,12 +90,16 @@ for(const [app,ext,saveTool] of [
           if(!f.skipAdoption)f.adopt(dest,f.changes);
           await f.beforeReceipt?.();
           f.log.push('receipt');
+          if(app==='pdfcraft')return {isError:false,status:'copied',
+            content:[{type:'text',text:JSON.stringify({savedCopy:true,bytes:120,doc:7,path:'/workspace/'+(f.receiptPath??dest)})}]};
           return {isError:!!f.contradiction,status:'saved',savedPath:f.receiptPath??dest,
             content:[{type:'text',text:JSON.stringify({saved:true,path:'/workspace/'+dest})}]};
         }};
       }
     };
-    f.dispose=bindCraftChat({editor,view,host,context,valid:()=>!f.closed,invocations,input});
+    f.folders=[];
+    f.dispose=bindCraftChat({editor,view,host,context,valid:()=>!f.closed,invocations,input,
+      notifyFolder:path=>f.folders.push(path)});
     t.after(()=>{
       link.abort();f.dispose();
       if(previous===undefined)delete globalThis.window;
@@ -119,6 +124,46 @@ for(const [app,ext,saveTool] of [
     };
     f.pending=()=>invocations.has(f.candidate);
     return f;
+  }
+
+  if(app==='pdfcraft'){
+    test('copying keeps the original file, version and connection',async t=>{
+      const f=await fixture(t);
+      f.skipAdoption=true;
+      const before={...f.file}, call=f.issue();
+      assert.equal((await call.run()).status,'copied');
+      assert.deepEqual(f.folders,[copy]);
+      assert.equal(f.finished,1);
+      assert.equal(f.saved,0);
+      assert.equal(f.writes,1);
+      assert.deepEqual(f.file,before);
+      assert.equal(f.bridge.resource(),f.resource);
+      assert.equal(f.link.signal.aborted,false);
+      await assert.rejects(call.run(),abort);
+      assert.equal(f.writes,1);
+    });
+    test('a mismatched copy receipt cannot refresh Files',async t=>{
+      const f=await fixture(t);
+      f.skipAdoption=true;
+      f.receiptPath='Documents/Another.pdf';
+      await assert.rejects(f.issue().run(),abort);
+      assert.deepEqual(f.folders,[]);
+      assert.equal(f.saved+f.finished,0);
+    });
+    test('a copy cannot acknowledge a change of document',async t=>{
+      const f=await fixture(t);
+      await assert.rejects(f.issue().run(),abort);
+      assert.equal(f.link.signal.aborted,true);
+      assert.equal(f.saved+f.finished,0);
+    });
+    test('a changed source prevents the copy before native dispatch',async t=>{
+      const f=await fixture(t);
+      f.remote={sha256:f.file.revision,acceptedRevision:destId+'.1'};
+      await assert.rejects(f.issue().run(),abort);
+      assert.equal(f.writes,0);
+      assert.equal(f.saved+f.finished,0);
+    });
+    return;
   }
 
   for(const [label,start,destination] of [

@@ -235,3 +235,30 @@ the original file. Check a human edit while the agent is on the other
 slide, plus stale selection and interrupted saves. Keep separate records
 for a scripted browser test, a CLI declaration under emulation and a
 real signed-in ARM64 session. Production acceptance remains open.
+
+## PdfCraft browser review
+
+Group 5 pins [PdfCraft](https://github.com/CC-David-CC/pdfcraft/tree/01c7b4b0cd2d7ebf2334a8ac669c546746246d33)
+and its 150 browser commands. Package the terminal, Desktop and PdfCraft
+wrapper with the same editor and account bridges. The signed service
+needs all four generated catalogs. Check the packaged PDF registry
+against SHA-256 `1097a4c209a1b416ee9e8aa8d000076cf2a9b78b35de4e035cf33d31a086b15d`.
+
+Try asking qcodex to find “Violet Orchard 427” in a three-page PDF,
+show the matching page, rotate page 2 clockwise by 90 degrees and
+save a separate copy. Verify the original bytes and reopen the copy
+from Files. Check page count, rendered pages, rotation and extracted
+text independently.
+
+The person and qcodex share the current page. The editor keeps its
+original binding after `mcp__pdfcraft__doc_save_copy`. Only an acknowledged
+copy can trigger the folder refresh. Each Files view checks the account
+and reloads its own directory. If a receipt is lost, inspect Files
+before retrying. In Separate history a targeted human undo needs the
+latest inspected edit ID. The assistant instructions require an explicit
+request for that action.
+
+The isolated checks use a real PdfCraft browser engine, a scripted tool
+driver and temporary account storage. The signed service replay verifies
+names and result pairing independently. Live guest startup, natural
+language selection, billing and production rollout remain separate checks.

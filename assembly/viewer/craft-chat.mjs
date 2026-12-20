@@ -3,7 +3,7 @@
  * The editor's credentials, binding, selections and review snapshots never
  * enter a command list. Only Desktop can supply a confirmed, one-use request.
  */
-export function bindCraftChat({editor,view,host,context,valid,invocations,input}) {
+export function bindCraftChat({editor,view,host,context,valid,invocations,input,notifyFolder}) {
   const stale = () => { throw new DOMException('Review the current document again.', 'AbortError'); };
   const binding = () => view.fileBinding.snapshot();
   let token, identity, resourceKey, resource, previous, working=false, disposed=false;
@@ -47,7 +47,7 @@ export function bindCraftChat({editor,view,host,context,valid,invocations,input}
     return file;
   }
   // Only the mounted editor determines the scope of this private call.
-  const saveTools={wordcraft:'save_document',gridcraft:'save_workbook',deckcraft:'save_presentation'};
+  const saveTools={wordcraft:'save_document',gridcraft:'save_workbook',deckcraft:'save_presentation',pdfcraft:null};
   const writerMethod=Object.hasOwn(saveTools,host.w.app)?host.w.app+'-mcp':null;
   const saveTool=writerMethod&&saveTools[host.w.app];
   let writer, adopting;
@@ -158,7 +158,8 @@ export function bindCraftChat({editor,view,host,context,valid,invocations,input}
       await verifyFile(file,signal,check);
       const request={command:id,documentId:file.documentId,resourceId:file.path||'draft:'+file.documentId};
       invocations.set(candidate,{request,check});
-      const save=writerMethod&&id===writerMethod&&args.name===saveTool;
+      // A PDF copy never replaces the resource in the connected window.
+      const save=!!saveTool&&id===writerMethod&&args.name===saveTool;
       if(save){
         const destination=args.arguments?.path;
         const path=typeof destination==='string'?destination.replace(/^\/workspace\//,''):file.path;
@@ -176,6 +177,21 @@ export function bindCraftChat({editor,view,host,context,valid,invocations,input}
       }
       check();
       if(invocations.has(candidate)||!result)stale();
+      if(writerMethod==='pdfcraft-mcp'&&id===writerMethod&&args.name==='doc_save_copy'&&
+         !result.isError&&result.applied!==false){
+        // A create-only copy leaves fileBinding untouched. Verify the receipt
+        // before notifying Files. Never adopt the copy or switch the writer.
+        const path=args.arguments?.path, block=result.content?.[0];
+        if(result.isError!==false||result.status!=='copied'||result.content?.length!==1||
+           block?.type!=='text'||typeof block.text!=='string'||typeof path!=='string'||
+           !path.startsWith('/workspace/')||path.slice(11)===file.path)stale();
+        const receipt=JSON.parse(block.text);
+        if(receipt?.savedCopy!==true||receipt.path!==path||receipt.doc!==Number(file.documentId)||
+           !Number.isSafeInteger(receipt.bytes)||receipt.bytes<=0)stale();
+        grant.finish();
+        notifyFolder?.(path.slice(11));
+        return result;
+      }
       grant.finish();
       return result;
     } finally {

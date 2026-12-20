@@ -346,6 +346,20 @@ export function mountAccountApp(mount, host, kind, officeRecovery = null, appAge
         }
       }, {signal:host.signal});
     }
+    const notifyFolder = path => {
+      if (guest || !valid() || !context.valid()) return;
+      // A confirmed save or copy can bypass the device mirror. Send
+      // only the parent directory to current Files views. Each view
+      // authorizes its own listing against its original session.
+      const folder = path.split('/').slice(0, -1).join('/');
+      for (const other of host.desktop.windows) {
+        if (other.app !== 'files' || (other.ownerSub && other.ownerSub !== context.owner)) continue;
+        const node = host.desktop.root?.querySelector('[data-window="' + other.id + '"]');
+        node?.appView?.element?.dispatchEvent(new CustomEvent('webos-account-folder-changed', {
+          detail:{directory:folder, owner:context.owner}
+        }));
+      }
+    };
     // The app owns the transient import until parsing succeeds or Retry needs
     // it. Layout/window metadata must not retain another full base64 payload.
     if(kind==='wordcraft')delete host.w.wordcraftImport;
@@ -370,17 +384,7 @@ export function mountAccountApp(mount, host, kind, officeRecovery = null, appAge
         lastPath = binding.path;
         lastRevision = binding.revision;
         if (!changed || guest || !binding.path || !binding.revision || !valid() || !context.valid()) return;
-        // A confirmed editor binding can bypass the device mirror. Send
-        // only the parent directory to current Files views. Each view
-        // authorizes its own listing against its original session.
-        const folder = binding.path.split('/').slice(0, -1).join('/');
-        for (const other of host.desktop.windows) {
-          if (other.app !== 'files' || (other.ownerSub && other.ownerSub !== context.owner)) continue;
-          const node = host.desktop.root?.querySelector('[data-window="' + other.id + '"]');
-          node?.appView?.element?.dispatchEvent(new CustomEvent('webos-account-folder-changed', {
-            detail:{directory:folder, owner:context.owner}
-          }));
-        }
+        notifyFolder(binding.path);
       };
       offBinding = view.fileBinding.subscribe(synchronize); synchronize(view.fileBinding.snapshot());
     }
@@ -413,7 +417,7 @@ export function mountAccountApp(mount, host, kind, officeRecovery = null, appAge
     await view.ready;
     if (!valid()) throw new DOMException('Account view closed.', 'AbortError');
     if(chatEditor && context.valid()){
-      try{offChat=bindCraftChat({editor:chatEditor,view,host,context,valid,invocations,input});}
+      try{offChat=bindCraftChat({editor:chatEditor,view,host,context,valid,invocations,input,notifyFolder});}
       catch{console.warn('Chat controls are unavailable for this window.');}
     }
   })();
