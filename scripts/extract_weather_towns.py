@@ -4,10 +4,15 @@ import csv
 import gzip
 import io
 from pathlib import Path
+import re
 import sys
 import zipfile
 
 ROOT = Path(__file__).resolve().parent / "webos_weather"
+
+# Some retired IDs hold a duplicate notice rather than a display name.
+# Never index a supplied link or follow it to choose a replacement.
+_METADATA = re.compile(r"\b(?:duplicate\s+of\b|https?://|www\.)", re.IGNORECASE)
 
 
 def extract(archive, output):
@@ -25,6 +30,8 @@ def extract(archive, output):
                 raise ValueError("Unexpected GeoNames column count")
             ident = record[0]
             if record[8] != "US" or ident in known:
+                continue
+            if any(_METADATA.search(name) for name in record[1:3]):
                 continue
             fields = tuple(record[i] for i in (0, 1, 2, 8, 10, 4, 5, 17))
             rows.append((-int(record[14] or "0"), int(ident), "\t".join(fields) + "\n"))

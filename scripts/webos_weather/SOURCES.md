@@ -19,6 +19,14 @@ The 20 December 2026 import used
 with SHA-256 `9f8bfd70589983cd888d93e52d2847afed40d2e7a8e711b7958368df7a3b73cc`.
 To refresh, run `python3 scripts/extract_weather_towns.py /path/to/cities1000.zip`
 from the repo root. It filters US rows, drops IDs already in the main index,
-selects the same eight fields, and orders the remaining rows by population
-and ID. Record the new archive digest and run `python3 tests/test_weather_places.py`
+excludes duplicate notices and web links in either name column, selects
+the same eight fields, and orders the remaining rows by population and ID.
+Record the new archive digest and run `python3 tests/test_weather_places.py`
 in the backend environment. Only the compressed runtime data ships with the service.
+
+This import omits the duplicate notice stored under GeoNames 7259466.
+The original Redford, Michigan record 5006917 remains in the main index.
+The corrected supplement contains 13,941 records. Search keeps original
+display names and accepts Hawaiian names with or without the ʻokina, such
+as ‘Aiea and Aiea. Hawaiʻi is a supported state qualifier. Islands without a
+city record, including Oʻahu, have no independent result in these city lists.

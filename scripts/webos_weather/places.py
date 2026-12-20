@@ -8,12 +8,14 @@ from pathlib import Path
 import unicodedata
 
 ROOT = Path(__file__).resolve().parent
+# GeoNames uses both the Hawaiian ʻokina and the left single quote.
+_APOSTROPHES = str.maketrans(dict.fromkeys("ʻʼ‘’", "'"))
 
 
 def fold(text):
     return "".join(
         c
-        for c in unicodedata.normalize("NFKD", text.casefold())
+        for c in unicodedata.normalize("NFKD", text.casefold()).translate(_APOSTROPHES)
         if not unicodedata.combining(c)
     )
 
@@ -74,6 +76,7 @@ WI wisconsin
 WY wyoming
 """.strip().splitlines())}
 _STATES.update({code.lower(): code for code in _STATES.values()})
+_STATES["hawai'i"] = "HI"
 _SUFFIXES = sorted(_STATES, key=len, reverse=True)
 _US = {"us", "usa", "united states", "united states of america"}
 
@@ -99,7 +102,12 @@ def cities():
                     lon=float(lon),
                     timezone=zone or "UTC",
                 )
-                row = fold(name), fold(ascii_name), place
+                # Keep the original display name. Hawaiian ASCII aliases
+                # also match a keyboard spelling without the ʻokina.
+                alias = fold(ascii_name)
+                if country == "US" and region == "HI":
+                    alias = alias.replace("'", "")
+                row = fold(name), alias, place
                 for prefix in {row[0][:2], row[1][:2]}:
                     by_prefix[prefix].append(row)
                 bins[floor(place["lat"]), floor(place["lon"])].append(place)
@@ -165,6 +173,8 @@ def _named(term, count, region=None, country=None, *, exact_only=False):
 
 
 def search(term, count):
+    if any(unicodedata.category(c) in ("Cc", "Cf", "Zl", "Zp") for c in term):
+        return []
     term = fold(term.strip())
     if not 2 <= len(term) <= 120 or count < 1:
         return []

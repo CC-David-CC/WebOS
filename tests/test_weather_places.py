@@ -54,6 +54,56 @@ class PlaceSearchTests(unittest.TestCase):
         self.assertEqual(search("Cedartown, ME", 8), [])
         self.assertEqual(search("Cedartown, GA, CA", 8), [])
 
+    def test_deleted_redford_duplicate_never_appears_in_search_or_nearby_labels(self):
+        for text in ("Redford", "Redford, Michigan", "Redf"):
+            rows = search(text, 15)
+            self.assertEqual(rows[0]["id"], "geonames:5006917")
+            self.assertEqual(rows[0]["name"], "Redford")
+            self.assertNotIn("geonames:7259466", {row["id"] for row in rows})
+        self.assertEqual(point(42.39475, -83.29554)["name"], "Redford")
+
+    def test_hawaiian_place_and_state_spellings_keep_the_original_name_and_id(self):
+        for mark in ("", "'", "‘", "’", "ʻ", "ʼ"):
+            for query in (f"{mark}Aiea", f"{mark}Aiea, HI", f"{mark}Aiea Hawai{mark}i"):
+                with self.subTest(query=query):
+                    rows = search(query, 8)
+                    self.assertEqual([p["name"] for p in rows], ["‘Aiea", "‘Aiea Heights"])
+                    self.assertEqual(rows[0]["id"], "geonames:5856430")
+            self.assertEqual(search(f"Honolulu, Hawai{mark}i", 1), search("Honolulu, HI", 1))
+            self.assertEqual(search(f"Hawai{mark}i Kai", 1)[0]["id"], "geonames:5855754")
+
+    def test_numbered_city_names_are_distinct_from_coordinate_requests(self):
+        for name in ("Sector 3", "6th of October City", "Socorro Mission Number 1 Colonia"):
+            self.assertEqual(search(name, 1)[0]["name"], name)
+        self.assertEqual(search("34.01,-85.26", 1), [point(34.01, -85.26)])
+        for name in ("Aiea\nHI", "Redford\x00", "Aiea\u202e HI"):
+            self.assertEqual(search(name, 8), [])
+
+    def test_import_excludes_duplicate_annotations_and_urls_in_either_name(self):
+        import gzip
+        import tempfile
+        import zipfile
+        from extract_weather_towns import extract
+
+        def record(ident, name, ascii_name):
+            return "\t".join([ident, name, ascii_name, "", "42", "-83", "P", "PPL", "US", "",
+                              "MI", "", "", "", "1001", "", "", "America/Detroit", "2026-12-01"])
+
+        with tempfile.TemporaryDirectory() as tmp:
+            archive = Path(tmp) / "sample.zip"
+            output = Path(tmp) / "places.tsv.gz"
+            with zipfile.ZipFile(archive, "w") as source:
+                source.writestr("cities1000.txt", "\n".join([
+                    record("900000001", "Town 2 / Heights", "Town 2 / Heights"),
+                    record("900000002", "Town DUPLICATE OF another", "Town"),
+                    record("900000003", "Town", "Town https://example.invalid/123"),
+                    record("900000004", "WWW.example.invalid", "Town"),
+                    record("5006917", "Redford", "Redford"),
+                ]))
+            extract(archive, output)
+            with gzip.open(output, "rt", encoding="utf8") as rows:
+                self.assertEqual([row.split("\t")[1] for row in rows], ["Town 2 / Heights"])
+
     def test_state_suffix_before_unrelated_prefix(self):
         # "Springfield Ga" also prefixes Springfield Gardens in New York.
         self.assertEqual(search("Springfield GA", 1), search("Springfield, GA", 1))
