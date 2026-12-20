@@ -501,6 +501,32 @@ class Forecast(unittest.TestCase):
                     dict(error='PRIVATE'),None,dict(data,current=dict(data['current'],temperatureC=float('nan')))]:
             self.assertIn('could not verify', weather_summary(bad))
 
+    def test_forecast_preserves_named_places_and_duplicate_numbers(self):
+        from webos_compute.browser_tools import weather_summary
+        names = ['Mianzhu, Deyang, Sichuan, 32, CN', 'Seen (Kreis 3), ZH, CH', '6th of October City, 08, EG',
+                 'Sector 3, 10, RO', 'Zürich (Kreis 11) / Seebach, ZH, CH', '‘Aiea, HI, US', 'Hawai’i Kai, HI, US',
+                 'Hawaiʻi Kai, HI, US', 'Hawai‘i Kai, HI, US', 'St. John’s, NL, CA', 'Athens, ESYE31, GR',
+                 'Al ‘Aqīq, 02, SA (1)', 'Al ‘Aqīq, 02, SA (2)', 'Town, 12345678, IT', 'Biel/Bienne, BE, CH']
+        expected = 'Which place did you mean?\n\n' + '\n'.join('- ' + name for name in names)
+        self.assertEqual(weather_summary(dict(choices=names)), expected)
+        data = dict(provider='met-no', timezone='UTC', stale=False, daily=[],
+                    current=dict(time='2026-12-31T21:00:00Z', temperatureC=3, summary='rain'))
+        for name in names:
+            self.assertTrue(weather_summary(dict(data, place=name)).startswith(name + ', '), name)
+
+    def test_forecast_filters_invalid_entries_without_replacing_valid_choices(self):
+        from webos_compute.browser_tools import weather_summary
+        first, second = 'Al ‘Aqīq, 02, SA (1)', 'Al ‘Aqīq, 02, SA (2)'
+        for bad in [None, [], '', 'Rome,, IT', 'Rome, 41.9, IT', '41.9028, 12.4964, IT', 'Rome, 1, 2, IT',
+                    '41N,75W,US', 'Town, 52N, 4E, NL', 'N 41, W75, US', 'Town, 45, -75', 'Town, 1, 2', '123', 'Rome, 123456789, IT', 'Here 52N 4E', 'abc (0)',
+                    'Town (open', 'Town (1) (2)', 'Bad\u202etext', 'City\nX', 'City\tX', 'https://example.org',
+                    'www.example.invalid', 'example.invalid/x', 'Town (example.invalid)', 'Redford DUPLICATE OF https://example.org',
+                    '[click](url)', 'Town // code', '/workspace/file', 'Town \x60echo\x60']:
+            with self.subTest(bad=bad):
+                self.assertIn('could not verify', weather_summary(dict(choices=[bad])))
+                self.assertEqual(weather_summary(dict(choices=[first, bad, second])),
+                                 f'Which place did you mean?\n\n- {first}\n- {second}')
+
     def test_weather_declines_and_cancellations_take_priority_over_forecast_fields(self):
         from webos_compute.browser_tools import weather_summary
         for error in ['Weather request was not approved.', 'Command was not approved.', 'Weather request cancelled.',

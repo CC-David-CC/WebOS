@@ -1384,18 +1384,40 @@ def weather_summary(reply):
             return error
         return unavailable
 
-    def label(value):
-        if not isinstance(value, str) or not 1 <= len(value) <= 160 or not value[0].isalpha():
-            raise ValueError()
-        # Allow a GeoNames region code and the app's duplicate-name suffix,
-        # never coordinate pairs or control characters.
+    def valid_label(value):
+        if not isinstance(value, str) or not 1 <= len(value) <= 160 or value != value.strip(' '):
+            return False
+        # Remove the duplicate suffix and a bounded GeoNames administrative
+        # code for validation only. The place itself can also contain commas.
         name = re.sub(r' \([1-9][0-9]{0,2}\)\Z', '', value)
-        name = re.sub(r'^([^,]+), *[A-Za-z0-9]{1,8}, *([A-Z]{2})\Z', r'\1, \2', name)
-        if (any(not any(c.isalpha() for c in part) for part in name.split(','))
-                or any(not (c.isalpha() or unicodedata.category(c).startswith('M') or c in " '’ʼ().,‐‑-")
-                       for c in name)):
-            raise ValueError()
-        return value
+        parts = [p.strip(' ') for p in name.split(',')]
+        if (len(parts) >= 3 and re.fullmatch('[A-Z]{2}', parts[-1])
+                and re.fullmatch('[A-Za-z0-9]{1,8}', parts[-2])):
+            del parts[-2]
+        name = ','.join(parts)
+        if any(not (c.isalpha() or unicodedata.category(c) in ('Mn', 'Mc')
+                    or c in "0123456789 '’‘().,‐‑–-/&\x60") for c in name):
+            return False
+        # One short number is part of names such as Sector 3 and 6th of
+        # October City. Never accept a coordinate pair or a numeric field.
+        if (len(re.findall('[0-9]+', name)) > 1 or re.search(r'[0-9]{3}|[.-][0-9]|[0-9]\.', name)
+                or re.search(r'(?:^|[ ,])(?:[NSEW] *[0-9]+|[0-9]+ *[NSEW])(?:,|\Z)', name, re.I)
+                or re.search(r'\b(?:https?|www|ftp|duplicate of)\b|--|//', name, re.I)):
+            return False
+        # Periods may separate initials and common abbreviations, not hosts.
+        plain = re.sub(r'\b(?:St\.|(?:[A-Z]\.){2,})(?=[A-Z][a-z]|[ ,]|\Z)', ' ', name)
+        if re.search(r'\.(?![ ,)]|\Z)', plain):
+            return False
+        plain = re.sub(r' \([^\d() ,][^(),]*\)', '', plain)
+        if (re.search(r'[()]', plain) or '&' in name.replace(' & ', '')
+                or name.count('\x60') > 1 or re.search(r'(?<![\w-])\x60|\x60(?!\w)', name)):
+            return False
+        for part in re.split('[,/]', name):
+            part = part.strip(' ')
+            if (not part or part[0] in '.‐‑–-/&()' or part[-1] in '‐‑–-/&('
+                    or not any(c.isalpha() and c not in 'ʻʼ' for c in part)):
+                return False
+        return True
 
     def relative_days():
         # The forecast service groups by the place's calendar. An observation
@@ -1422,8 +1444,13 @@ def weather_summary(reply):
             choices = reply['choices']
             if not isinstance(choices, list) or not 1 <= len(choices) <= 15:
                 return unavailable
-            return 'Which place did you mean?\n\n' + '\n'.join('- ' + label(item) for item in choices)
-        place, provider = label(reply['place']), reply['provider']
+            names = [item for item in choices if valid_label(item)]
+            if not names:
+                return unavailable
+            return 'Which place did you mean?\n\n' + '\n'.join('- ' + item for item in names)
+        place, provider = reply['place'], reply['provider']
+        if not valid_label(place):
+            return unavailable
         if provider not in {'nws','met-no','open-meteo','open-meteo-ecmwf','open-meteo-icon','open-meteo-gfs',
                             'open-meteo-meteofrance','open-meteo-ukmo','open-meteo-jma','open-meteo-gem','open-meteo-knmi'}:
             return unavailable
