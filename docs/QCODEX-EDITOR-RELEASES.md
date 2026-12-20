@@ -61,3 +61,11 @@ WordCraft keeps the embedded editor inactive until startup succeeds. A person ty
 A signed ARM64 browser test on the previous viewer completed a real R730 goal, saved a DOCX, reopened it and confirmed the three paragraphs and bold text against the saved XML. A cold resume kept the selected model without generating another reply. The editor loading checks use controlled network delays separately.
 
 Concurrent typing still needs work. In a separate test a human edit changed the revision during a model turn. The editor rejected the subsequent commands until the agent refreshed its document list. The working copy on disk was unchanged and the model reported failure. Do not treat the single-author test as confirmation of collaborative editing.
+
+### Read again after a human edit
+
+When someone types in the linked WordCraft document, QCodex can request the updated contents with `get_text` or `inspect_document`. A successful read resets the agent cursor. The agent must reselect the intended text. The browser discards queued actions from the same model reply so they cannot use the new cursor.
+
+If an attempted edit targeted an earlier revision, use `list_documents` to check the document, read it again and make a new selection. Check the resulting text before saving. Do not repeat an edit whose outcome is unknown.
+
+For acceptance, type a note at the end of a test copy while the agent is working. Switch workspaces, then ask for one number to change. Check that the note, number, formatting and personal Undo history all survive. Close and reopen the saved copy and compare it with the original. Treat automated tests with simulated model output and tests of a live model as separate results.
