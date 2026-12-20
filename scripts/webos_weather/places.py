@@ -18,27 +18,92 @@ def fold(text):
     )
 
 
+# The shared app stores the first-level US region as a postal abbreviation.
+# A full state name works as well. Match multiword suffixes longest first.
+_STATES = {name: code for code, name in (row.strip().split(" ", 1) for row in """
+AL alabama
+AK alaska
+AZ arizona
+AR arkansas
+CA california
+CO colorado
+CT connecticut
+DE delaware
+DC district of columbia
+FL florida
+GA georgia
+HI hawaii
+ID idaho
+IL illinois
+IN indiana
+IA iowa
+KS kansas
+KY kentucky
+LA louisiana
+ME maine
+MD maryland
+MA massachusetts
+MI michigan
+MN minnesota
+MS mississippi
+MO missouri
+MT montana
+NE nebraska
+NV nevada
+NH new hampshire
+NJ new jersey
+NM new mexico
+NY new york
+NC north carolina
+ND north dakota
+OH ohio
+OK oklahoma
+OR oregon
+PA pennsylvania
+RI rhode island
+SC south carolina
+SD south dakota
+TN tennessee
+TX texas
+UT utah
+VT vermont
+VA virginia
+WA washington
+WV west virginia
+WI wisconsin
+WY wyoming
+""".strip().splitlines())}
+_STATES.update({code.lower(): code for code in _STATES.values()})
+_SUFFIXES = sorted(_STATES, key=len, reverse=True)
+_US = {"us", "usa", "united states", "united states of america"}
+
+
 @lru_cache(maxsize=1)
 def cities():
-    rows = []
+    # The original list remains first. Limit the inner scan to the candidate
+    # prefixes of each spelling without adding duplicate matches for aliases.
+    by_prefix = defaultdict(list)
     bins = defaultdict(list)
-    with gzip.open(ROOT / "cities.tsv.gz", "rt", encoding="utf8") as stream:
-        for line in stream:
-            ident, name, ascii_name, country, region, lat, lon, zone = line.rstrip(
-                "\n"
-            ).split("\t")
-            place = dict(
-                id="geonames:" + ident,
-                name=name,
-                countryCode=country,
-                admin1=region,
-                lat=float(lat),
-                lon=float(lon),
-                timezone=zone or "UTC",
-            )
-            rows.append((fold(name), fold(ascii_name), place))
-            bins[floor(place["lat"]), floor(place["lon"])].append(place)
-    return rows, bins
+    for filename in ("cities.tsv.gz", "us-towns.tsv.gz"):
+        with gzip.open(ROOT / filename, "rt", encoding="utf8") as stream:
+            for line in stream:
+                ident, name, ascii_name, country, region, lat, lon, zone = line.rstrip(
+                    "\n"
+                ).split("\t")
+                place = dict(
+                    id="geonames:" + ident,
+                    name=name,
+                    countryCode=country,
+                    admin1=region,
+                    lat=float(lat),
+                    lon=float(lon),
+                    timezone=zone or "UTC",
+                )
+                row = fold(name), fold(ascii_name), place
+                for prefix in {row[0][:2], row[1][:2]}:
+                    by_prefix[prefix].append(row)
+                bins[floor(place["lat"]), floor(place["lon"])].append(place)
+    return by_prefix, bins
 
 
 def coordinates(lat, lon):
@@ -68,33 +133,68 @@ def point(lat, lon):
     place = dict(id="geo:" + coords, name=coords, lat=lat, lon=lon, timezone="UTC")
     if city and distance_sq(lat, lon, city) < 0.25:
         place.update(
-            name=city["name"]
-            if distance_sq(lat, lon, city) < 0.0025
-            else "Near " + city["name"],
+            name=(
+                city["name"]
+                if distance_sq(lat, lon, city) < 0.0025
+                else "Near " + city["name"]
+            ),
             countryCode=city["countryCode"],
             timezone=city["timezone"],
         )
     return place
 
 
+def _named(term, count, region=None, country=None):
+    exact, prefixes = [], []
+    for name, ascii_name, place in cities()[0].get(term[:2], ()):
+        if country and place["countryCode"] != country:
+            continue
+        if region and place["admin1"] != region:
+            continue
+        if term in (name, ascii_name):
+            exact.append(place)
+            if len(exact) == count:
+                break
+        elif len(prefixes) < count and (
+            name.startswith(term) or ascii_name.startswith(term)
+        ):
+            prefixes.append(place)
+    return (exact + prefixes)[:count]
+
+
 def search(term, count):
     term = fold(term.strip())
-    if not 2 <= len(term) <= 120:
+    if not 2 <= len(term) <= 120 or count < 1:
         return []
     if "," in term:
         try:
             return [point(*term.split(","))]
         except (TypeError, ValueError):
             pass
-    exact, prefixes = [], []
-    for name, ascii_name, place in cities()[0]:
-        if term in (name, ascii_name):
-            exact.append(place)
-        elif len(prefixes) < count and (
-            name.startswith(term) or ascii_name.startswith(term)
-        ):
-            prefixes.append(place)
-    return (exact + prefixes)[:count]
+        fields = [part.strip() for part in term.split(",")]
+        name = fields[0]
+        if len(name) < 2 or len(fields) > 3 or not fields[1]:
+            return []
+        if len(fields) == 3 and fields[2] not in _US:
+            return []
+        if fields[1] in _STATES:
+            return _named(name, count, _STATES[fields[1]], "US")
+        if len(fields) == 2:
+            country = "US" if fields[1] in _US else fields[1].upper()
+            if len(country) == 2:
+                return _named(name, count, country=country)
+        return []
+
+    term = " ".join(term.split())
+    found = _named(term, count)
+    if found or term in _STATES:
+        return found
+    for suffix in _SUFFIXES:
+        if term.endswith(" " + suffix):
+            name = term[: -len(suffix) - 1]
+            if len(name) >= 2:
+                return _named(name, count, _STATES[suffix], "US")
+    return []
 
 
 @lru_cache(maxsize=1)

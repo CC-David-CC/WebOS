@@ -4,3 +4,7 @@ https://download.geonames.org/export/dump/
 Creative Commons Attribution 4.0 International
 https://creativecommons.org/licenses/by/4.0/
 The WebOS extract selects fields and orders cities by population.
+
+The supplemental us-towns.tsv.gz uses the same attribution and license for
+GeoNames cities1000. WebOS selects US places missing from cities15000, removes
+unused fields and sorts the results. See SOURCES.md for the source and version.
