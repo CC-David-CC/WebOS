@@ -45,7 +45,7 @@ export function mountAccountApp(mount, host, kind, officeRecovery = null, appAge
   const commands = kind === 'gridcraft' ? gridCommands : appAgentCommands;
   const workspace = host.storage.workspaceFileContext;
   const guest = !!workspace && host.session()?.public.kind === 'anonymous';
-  const craft = ['wordcraft','gridcraft','pdfcraft'].includes(kind);
+  const craft = ['wordcraft','gridcraft','deckcraft','pdfcraft'].includes(kind);
   const tracksFileRevision = kind === 'text' || craft;
   const chat = craft && !guest && host.session()?.public.kind === 'registered' && host.commands &&
     typeof host.connectCraft === 'function' && typeof host.claimCraftReview === 'function';

@@ -211,3 +211,27 @@ give $55.00 and five give $68.75. Check that the original bytes are
 unchanged. The isolated browser and simulated model exercise different
 parts of this path. Live signed ARM64 requests, billing and user-directed
 model behavior require separate checks.
+
+## DeckCraft presentation review
+
+Group 4b pairs [DeckCraft](https://github.com/CC-David-CC/deckcraft/tree/1741aa98445f0336ba8198949c0417152928b1e9)
+with the browser terminal. The review includes Desktop, Files and
+qcodex changes. Package the DeckCraft wrapper using the matching
+account and editor bridges. Package the terminal with the Files
+descriptor and the 27-entry presentation registry. Keep the WordCraft
+and GridCraft registries and include all three generated Python catalogs
+in the signed service.
+
+A ready DeckCraft window can be linked by its ID. Both the window list
+and the link action check readiness. This app uses a private writer and
+has no generic editing aliases. The browser checks completed calls
+against the linked document. A cancelled operation confers no authority
+on a later one. Use DeckCraft's history menu for Separate or Shared
+history. The targeted undo tool requires a fresh matching human edit ID.
+
+Follow the [two-slide task](https://github.com/CC-David-CC/webos-qcodex/blob/webos/browser-179-deckcraft/README.md).
+Verify the reopened PPTX slide order, visible text, speaker notes and
+the original file. Check a human edit while the agent is on the other
+slide, plus stale selection and interrupted saves. Keep separate records
+for a scripted browser test, a CLI declaration under emulation and a
+real signed-in ARM64 session. Production acceptance remains open.

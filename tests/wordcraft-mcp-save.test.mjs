@@ -5,7 +5,8 @@ import {bindCraftChat} from '../assembly/viewer/craft-chat.mjs';
 // Run the same receipt and identity checks through each mounted writer.
 for(const [app,ext,saveTool] of [
   ['wordcraft','docx','save_document'],
-  ['gridcraft','xlsx','save_workbook']
+  ['gridcraft','xlsx','save_workbook'],
+  ['deckcraft','pptx','save_presentation']
 ])describe(app,()=>{
   const original='Documents/Report.'+ext, copy='Documents/Final report.'+ext;
   const sourceId='11111111-1111-4111-8111-111111111111';

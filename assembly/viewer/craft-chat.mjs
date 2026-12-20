@@ -47,9 +47,9 @@ export function bindCraftChat({editor,view,host,context,valid,invocations,input}
     return file;
   }
   // Only the mounted editor determines the scope of this private call.
-  const writerMethod=host.w.app==='wordcraft'?'wordcraft-mcp':
-    host.w.app==='gridcraft'?'gridcraft-mcp':null;
-  const saveTool=host.w.app==='gridcraft'?'save_workbook':'save_document';
+  const saveTools={wordcraft:'save_document',gridcraft:'save_workbook',deckcraft:'save_presentation'};
+  const writerMethod=Object.hasOwn(saveTools,host.w.app)?host.w.app+'-mcp':null;
+  const saveTool=writerMethod&&saveTools[host.w.app];
   let writer, adopting;
   // Only Desktop holds the private bridge. This writer is never listed as a
   // command and cannot be selected by a chat argument or an untrusted event.
@@ -217,7 +217,7 @@ export function bindCraftChat({editor,view,host,context,valid,invocations,input}
   async function perform(id,args,signal) {
     const grant=host.claimCraftReview(signal,id,args);
     if(!grant||working)stale();
-    if((id==='wordcraft-mcp'||id==='gridcraft-mcp')&&(!grant.writer||id!==writerMethod))stale();
+    if(id.endsWith('-mcp')&&(!grant.writer||id!==writerMethod))stale();
     if(grant.writer)return performWriter(id,args,signal,grant);
     const {offer}=grant;
     const check=()=>{
