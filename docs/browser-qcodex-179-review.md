@@ -61,11 +61,25 @@ times were 12 and 97 seconds. These are single trials. Repeat on physical
 devices and verify real account storage, model choices, credits and
 recovery before rollout.
 
-In the ARM64 Weather rehearsal, typing the exact second city label
-completed the goal. Typing “the second one” left the choice unresolved
-and caused a further goal turn to start. The rehearsal stopped that
-request. Keep live rollout on hold until the browser can bind a reply
-to its current list or wait safely for a clearer answer.
+## Choosing a place or file
+
+With a current list on screen, type a number, “the second one”, a full
+place label or a complete path. The buttons and chat use the same order.
+A Weather button previews the forecast without replying in chat.
+
+A numbered reply applies once to the last matching question in this
+chat for up to two minutes. The browser checks the turn, tool result,
+list and proposed target before acting. A different listed target
+keeps the chat waiting. Reply with the exact label or full path.
+If the list is missing, stale or from a previous session, ask for
+a new list or name the target in full.
+
+In Chromium, the ARM64 guest selected the second Portland by number
+or label. For duplicate filenames, only the requested path opened.
+When the model proposed another listed choice, both tools waited for
+clarification without fetching a forecast or opening the wrong file.
+The tests used scripted providers and simulated final app operations.
+Signed live checks, actual billing and fresh device timing remain open.
 
 ## Follow-up for file choices and Weather
 
