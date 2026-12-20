@@ -155,3 +155,34 @@ The browser regression uses synthetic files and covers a mismatched
 folder, duplicates, an identical-byte replacement, a missing turn and a
 deleted copy. This change leaves the Files search, editor and relay
 protocols unchanged.
+
+## WordCraft browser writer
+
+This review wires the native 20-tool catalog into the browser QCodex
+client, signed relay and linked WordCraft window. It keeps the naming
+rules in [MCP tools](mcp-tools.md). For example, a grouped call has
+namespace `mcp__wordcraft` and name `save_document`. The browser
+matches `mcp__wordcraft__save_document` to that call. The Files and
+WordCraft versions of `open_document` retain distinct namespaces.
+Existing shell controls remain available for compatibility.
+
+1. Build the pinned WordCraft web app, including `wordcraft/mcp-tools.json`.
+   Compare the exact catalog digest with both the browser and signed
+   service. Run the [relay and integration checks](https://github.com/CC-David-CC/webos-qcodex/blob/webos/browser-179-wordcraft/server/README.md).
+2. Build the viewer with the pinned Desktop, QCodex and WordCraft host.
+   Run `node --test tests/craft-chat-scope.test.mjs tests/wordcraft-mcp-save.test.mjs`
+   from the parent and the Desktop browser test from its repository.
+3. Check the bold Team Update example in the qcodex README. Edit alongside
+   the agent, change workspaces and cancel an edit. After a conflict,
+   require a fresh read. Verify the human note, order counts and heading
+   independently in the downloaded DOCX. Check the original remains intact
+   when making a copy.
+4. A successful Save As must identify the exact adopted file. Keep the
+   old writer separate from its new destination. Verify the existing
+   revision again on the next write. On a missing receipt, inspect the
+   file before retrying.
+
+The isolated rehearsal uses a scripted provider and temporary storage.
+ARM64, signed-in human and model trials, real Ledger reconciliation and
+the long editing session remain release checks. No public model, rates,
+database schema or server-side document operations are part of this change.

@@ -46,7 +46,7 @@ export function bindCraftChat({editor,view,host,context,valid,invocations,input}
        file.documentId!==offer.documentId||(file.path||'draft:'+file.documentId)!==offer.resourceId)stale();
     return file;
   }
-  let writer;
+  let writer, adopting;
   // Only Desktop holds the private bridge. This writer is never listed as a
   // command and cannot be selected by a chat argument or an untrusted event.
   async function openWriter(offer,session,signal) {
@@ -67,7 +67,12 @@ export function bindCraftChat({editor,view,host,context,valid,invocations,input}
   }
   const bridge=Object.freeze({
     stamp,
-    ...(typeof editor.openWriter==='function'?{openWriter}:{}),
+    ...(typeof editor.openWriter==='function'?{
+      openWriter,
+      // Only the terminal writer has this endpoint. A guest argument cannot
+      // select it in the generic Desktop action registry.
+      ...(host.w.app==='wordcraft'?{mcp:(args,signal)=>perform('wordcraft-mcp',args,signal)}:{})
+    }:{}),
     holdStep:()=>editor.holdStep?.(),
     async afterAutosave(offer) {
       const saved=previous, before=state();
@@ -149,21 +154,67 @@ export function bindCraftChat({editor,view,host,context,valid,invocations,input}
       await verifyFile(file,signal,check);
       const request={command:id,documentId:file.documentId,resourceId:file.path||'draft:'+file.documentId};
       invocations.set(candidate,{request,check});
+      const save=id==='wordcraft-mcp'&&args.name==='save_document';
+      if(save){
+        const destination=args.arguments?.path;
+        const path=typeof destination==='string'?destination.replace(/^\/workspace\//,''):file.path;
+        adopting={candidate,original:file,path};
+      }
       const result=await active.native.write(id,args,candidate,check);
+      // The acknowledged save rotates the file token. Save As also retires
+      // the link. Never transfer a pending action to the new resource.
+      if(save&&result?.status==='saved'){
+        const now=binding();
+        check();
+        if(result.isError!==false||!adopted(now)||now.path!==result.savedPath)stale();
+        grant.saved();
+        return result;
+      }
       check();
       if(invocations.has(candidate)||!result)stale();
       grant.finish();
       return result;
     } finally {
       invocations.delete(candidate);
+      if(adopting?.candidate===candidate){
+        adopting=null;
+        if(!disposed)changed();
+      }
       working=false;
     }
+  }
+
+  // The storage callback can precede the native receipt. Defer only the
+  // exact destination of this in-flight save, never a different document
+  // or a session change. Refresh the binding even on rejection or Stop.
+  function adopted(file){
+    if(!adopting||!working||invocations.has(adopting.candidate))return false;
+    const {original,path,observed}=adopting;
+    const pin=file.acceptedRevision;
+    if(!file.loaded||file.documentId!==original.documentId||!path||file.path!==path||
+       typeof pin!=='string'||!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}\.[1-9][0-9]{0,18}$/.test(pin)||
+       !/^[a-f0-9]{64}$/.test(file.revision))return false;
+    // A no-op may retain the current revision. A new version cannot
+    // replace the storage object or change bytes under the old revision.
+    if(original.path===path){
+      const [id,ordinal]=pin.split('.');
+      const [previous,before]=original.acceptedRevision?.split('.')??[];
+      if(id!==previous||!before||BigInt(ordinal)<BigInt(before)||
+         ordinal===before&&file.revision!==original.revision)return false;
+    }
+    // A second adoption during a save must not confirm the first file.
+    if(observed)return observed.pin===pin&&observed.revision===file.revision;
+    // An unchanged notification may precede the first actual write.
+    if(original.path===path&&pin===original.acceptedRevision)return true;
+    adopting.observed={pin,revision:file.revision};
+    return true;
   }
 
   async function perform(id,args,signal) {
     const grant=host.claimCraftReview(signal,id,args);
     if(!grant||working)stale();
     if(grant.writer)return performWriter(id,args,signal,grant);
+    if(id==='wordcraft-mcp')stale();
     const {offer}=grant;
     const check=()=>{
       if(signal.aborted)stale();
@@ -205,7 +256,9 @@ export function bindCraftChat({editor,view,host,context,valid,invocations,input}
   }
   try {
     changed();
-    removers.push(view.fileBinding.subscribe(changed));
+    removers.push(view.fileBinding.subscribe(()=>{
+      if(!adopted(binding()))changed();
+    }));
     removers.push(host.commands.bindDocument(()=>live()?token?.signal:null));
     for(const descriptor of editor.commands) {
       removers.push(host.commands.register(descriptor,(args,{signal})=>perform(descriptor.id,args,signal)));
