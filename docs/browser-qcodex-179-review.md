@@ -443,3 +443,24 @@ Keep the WebOS host and the app version together. The embedded package needs bot
 In isolated Chromium, both keyboard and emulated touch opened the saved drawing through Files. Independent DXF parsing verified the millimetre header, closed rectangle and circle. Scripted provider tests exercised the actual editor on an Intel UHD 620 and a temporary account store. Editing by hand invalidated the next action. After inspecting again, QCodex could undo its own new edit and could not undo the user's circle. Confirmed saves updated the visible folder. Replacement with identical bytes invalidated the old link's save. No live model, billing or production storage was involved.
 
 The previous engine can leave letters in the command line after Ctrl+Z, Ctrl+Y or Ctrl+S. Clear the field with Esc or use toolbar controls. The native keyboard change is a separate candidate. The present review covers the browser wrapper, signed tool contract and source pins. Recheck the assembled guest, physical phone input, signed language requests, service compatibility, storage, Ledger and rollback before live activation.
+
+## OpenCADStudio keyboard and save checks
+
+After saving with Ctrl+S, keep typing in the drawing. In the WebOS editor, drawing shortcuts should leave the command line alone. With the old build, Undo, Redo and Save could turn a subsequent `INSUNITS` command into `ZYSINSUNITS`. There was also a separate focus problem. In Chromium, focusing the frame again moved keyboard input from the canvas to the frame body.
+
+The embedded command field leaves the save and history shortcuts to the existing drawing handler. Other text and clipboard input take the usual path. An open picker or save can return focus to the canvas only in the active drawing and current workspace. It must leave an already focused canvas, another app, a dialog and a text draft alone.
+
+A request made with an expired link after closing the drawing cannot open a new window. The browser clears the link and explains that no new drawing was opened. Use a fresh request with the intended file. For an uncertain save, check the file before taking any further action.
+
+### Reproduce the drawing test
+
+1. With a temporary account store, create a metric drawing. Draw a rectangle from (10,10) to (90,60) and a circle of radius 10 centred at (50,35). Undo and redo the circle, save a new DXF and reopen it.
+2. In the active drawing, press Ctrl+Z, Ctrl+Y and Ctrl+S. Enter `INSUNITS` without clicking again or clearing the command line. Check the millimetre setting.
+3. With the drawing linked, press Ctrl+S and type `CIRCLE`, `#60,30` and `4`, pressing Enter after each line. Save again. Close the window, check the stale request is refused, then make a fresh request to reopen the file. Independently read the DXF and verify one closed polyline and both circles.
+4. Repeat a delayed save while typing in another window or a dialog. Keep the new window active. Check the original file, the saved copy and the matching open Files folder separately.
+
+### Build and verification boundary
+
+Use the WebOS Trunk configuration and the matching browser package. The WebOS hook compares the staged icon with the source logo. It accepts the correct icon checksum and fixes only the known empty checksum caused by simultaneous Trunk writes. It stops on changed bytes, unknown checksums and ambiguous links. Standalone Trunk settings are unchanged. Keep the source archive, licenses, editor modules and adjacent `craft-chat.mjs` with the signed viewer.
+
+The original keyboard failure was reproduced in isolated Chromium. With the new browser host on an unpatched engine, Ctrl+S kept the canvas active on an Intel UHD 620. A second circle typed without clicking survived another save and a fresh open. Delayed saves preserved unrelated input. Ctrl+Z and Ctrl+Y still exposed the stray-letter issue on that older engine, which is why this review also pins the Rust change. Verify the assembled editor against the steps above before rollout. This source review does not certify an ARM64 guest, live model, customer storage or charges.
