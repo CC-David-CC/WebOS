@@ -327,3 +327,28 @@ save status and error messages remain independent of the timer.
 
 Both follow-ups require the same browser, signed service and ARM64
 release checks as the original review.
+
+## Audio conversion through Files
+
+The current Files group adds `convert_audio` alongside `open_document`.
+The fully qualified operation name is `mcp__files__convert_audio`.
+The model supplies one exact `/workspace/` source path and a new filename
+in that folder. The command supports 16-bit WAV and FLAC in either
+direction. Requesting a new file keeps an existing recording intact.
+The browser loads the existing FFmpeg worker. No conversion runs on
+the inference server.
+
+Use the [two recording requests](https://github.com/CC-David-CC/webos-qcodex/blob/webos/browser-179-audio/README.md#convert-a-short-recording-in-the-browser).
+Compare the original and decoded samples, duration and channel count.
+Try the same destination twice. Keep both originals and report the
+second attempt as refused. Switch workspaces during conversion, then
+check that the intended Files folder refreshes. Interrupt one operation,
+withdraw a running session and replace the recording during a separate
+conversion. A save with an uncertain outcome requires checking Files
+before retrying.
+
+The signed relay accepts the previous Files listing during migration.
+The new browser requires the matching Desktop, Files import, terminal
+package and relay. The standalone Files controls and other clients'
+review dialogs retain their current behavior. A scripted provider
+test does not verify live model selection or billing.
