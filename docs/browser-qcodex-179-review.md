@@ -1,0 +1,39 @@
+# Browser qcodex 0.179 source review
+
+This branch pairs the browser and signed service code with Desktop. The
+ARM64 guest image and native build metadata remain at the previous pin.
+Keep the running release in place until the matching guest, restoration
+path and signed browser workflows are verified together.
+
+## What to check
+
+- Follow [the MCP naming standard](mcp-tools.md). The Desktop namespace
+  exposes list_apps, list_windows, launch_app, focus_window and
+  arrange_window. Re-list windows after rearranging them. A focus change
+  must never move an edit to another document.
+- With two same-name files, wait for a choice. Enter a full displayed
+  path in the current or restored conversation. Check that Files opens
+  exactly that document once. Replace a file or change the account before
+  opening and verify refusal. A previous message or an automatic goal turn
+  cannot stand in for a new human submission.
+- A goal waiting on Files needs the matching native client. Confirm that
+  it asks once and waits without additional paid turns. Verify the first
+  answer after reopening the chat and after an interrupted request.
+- Exercise each model. The signed gateway leaves ordinary output limits
+  unset. The prompt and reply share a 400,000-token context. The actual
+  worker grant accounts for input, processing overhead and available CC.
+  Check automatic naming separately with a strict JSON response, no
+  tools and a ceiling of 512 output tokens. Reopening a named chat must
+  preserve its name without another title charge.
+- Verify that a saved conversation, a user rename, a manual edit and
+  keyboard input survive the corresponding workflow. Reconcile every
+  generation with a single settled receipt. Include cancellation and
+  concurrent requests.
+
+## Evidence and remaining work
+
+The host-side browser tests and the isolated service suite passed with
+PostgreSQL. Synthetic CLI runs used x86-64 with simulated providers.
+The archived browser projections exercised both current and restored
+file choices. The actual ARM64 build, browser timing, worker output and
+live billing on this revision still need verification before rollout.
