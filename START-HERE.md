@@ -1,3 +1,5 @@
+Use the [WebOS MCP tool standard](docs/mcp-tools.md) when connecting an app to an assistant. It defines `mcp__<app>__<tool>`, browser dispatch and how to count completed actions across retries.
+
 ## New-account trial grant
 
 Read [how to test and publish the new signup grant](deploy/SIGNUP-GRANT.md). The Accounts and Ledger changes let the Treasury operator publish 10,000,000 CC for future accounts. Check the live registration form for the current offer.

@@ -1,5 +1,7 @@
 # WebOS source project
 
+Use the [WebOS MCP tool standard](docs/mcp-tools.md) when connecting an app to an assistant. It defines `mcp__<app>__<tool>`, browser dispatch and how to count completed actions across retries.
+
 For releases, follow the [edition and browser cache checklist](deploy/PUBLIC-APP-CACHE.md). Changing an app changes its bundle address. Open desktops check for the new edition and let people save before reloading.
 
 ## qcodex in the browser
