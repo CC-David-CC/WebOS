@@ -196,6 +196,48 @@ export function connectCraftAccount(frame, {app, name, url, signal, originalStor
     importFile(name, bytes) {
       return startProject(null, bytes, null, false, name);
     },
+    // Reserve one native operation for this exact imported document. Recheck
+    // the terminal while the renderer is about to commit, after its inbox wait.
+    async photoOperation({documentId, revision, command}, authorize) {
+      check();
+      const target = frame.contentWindow;
+      if (app !== 'photocraft' || typeof authorize !== 'function' || '__webosPhotoCommit' in target ||
+          !['image.flip_horizontal','document.export_png'].includes(command)) {
+        throw Error('This photo is not ready for editing.');
+      }
+      const requestId = desktop.crypto.randomUUID();
+      const body = {requestId, documentId, path:null, command, args:JSON.stringify({revision})};
+      let used = false;
+      const expires = performance.now() + 25_000;
+      const gate = data => {
+        if (used || performance.now() >= expires || data?.generation !== generation ||
+            Object.keys(body).some(key => data[key] !== body[key])) return false;
+        used = true;
+        check();
+        authorize();
+        return true;
+      };
+      Object.defineProperty(target, '__webosPhotoCommit', {configurable:true, value:gate});
+      try {
+        const packet = await exchange('operation', body, [], 'operation-result',
+          data => data.requestId === requestId && data.documentId === documentId,30_000,false);
+        if (!used || typeof packet.result !== 'string' || packet.message !== undefined) {
+          throw Error('PhotoCraft could not confirm the operation.');
+        }
+        authorize();
+        const result = JSON.parse(packet.result);
+        if (!/^(0|[1-9][0-9]{0,19})$/.test(result.revision) || typeof result.revision !== 'string' ||
+            ![result.width,result.height].every(n=>Number.isInteger(n) && n>0 && n<=4096) ||
+            result.width*result.height > 4194304 || (command === 'document.export_png'
+              ? result.revision !== revision || !(packet.bytes instanceof ArrayBuffer)
+              : result.revision === revision || packet.bytes !== undefined)) {
+          throw Error('The photo or its revision changed. Check the copy.');
+        }
+        return {revision:result.revision,width:result.width,height:result.height,bytes:packet.bytes};
+      } finally {
+        if (target.__webosPhotoCommit === gate) delete target.__webosPhotoCommit;
+      }
+    },
     async liveDrawing({documentId, revision, path, command, args}, authorize) {
       check();
       const target = frame.contentWindow;

@@ -52,6 +52,13 @@ export function mountCraftAccount(host, {app, name, extension, recovery, deviceI
   const abort = new AbortController();
   const session = host.session();
   const guest = session?.public.kind === 'anonymous';
+  const photoCopy = app === 'photocraft' && deviceImport && !guest ? host.photoCopy : null;
+  let photoFinished = false;
+  function failPhoto() {
+    if (!photoCopy || photoFinished) return;
+    photoFinished = true;
+    photoCopy.fail();
+  }
   const currentOwner = guest ? host.storage.workspaceOwner : host.storage.signedInSubject;
   const pickFile = guest ? host.storage.pickWorkspaceFile : host.storage.pickAccountFile;
   const instanceId = !guest && typeof host.registerAgentView === 'function' ? crypto.randomUUID() : null;
@@ -337,6 +344,10 @@ export function mountCraftAccount(host, {app, name, extension, recovery, deviceI
     const draft = await journal?.load();
     check();
     const launch = host.w.launchContext;
+    if (photoCopy && (draft || launch || photoCopy.owner !== context.owner)) {
+      if (!draft && !launch) throw Error('The photo account changed.');
+      failPhoto();
+    }
     let resource;
     if (launch && !draft) {
       if (launch.storage !== 'account' || launch.owner !== context.owner) throw Error('An account project launch is required.');
@@ -424,6 +435,44 @@ export function mountCraftAccount(host, {app, name, extension, recovery, deviceI
       recoveryMessage = !recoveryBinding && draft.path !== null
         ? 'Recovered an unsaved copy. Save As to keep it in your account.'
         : 'Recovered unsaved changes from this browser.';
+    } else if (photoCopy && !launch) {
+      // Import an independent project. The account source and destination are
+      // never bound as project files. A failed edit leaves the import usable.
+      const current = () => {
+        check();
+        photoCopy.signal.throwIfAborted();
+        photoCopy.check();
+        const state = storage.inspect();
+        if (dialog || windowLease || state.pending || state.binding || host.w.launchContext) {
+          throw Error('Check the active PhotoCraft project.');
+        }
+      };
+      current();
+      const {bytes, name:filename} = photoCopy.read();
+      const started = await native.importFile(filename, bytes);
+      storage.attachBlank(started);
+      const {documentId,revision} = started;
+      try {
+        current();
+        const flipped = await native.photoOperation({documentId,revision,command:'image.flip_horizontal'},current);
+        current();
+        const png = await native.photoOperation({documentId,revision:flipped.revision,command:'document.export_png'},current);
+        current();
+        if (png.width !== flipped.width || png.height !== flipped.height) throw Error('Photo dimensions changed.');
+        photoCopy.complete({bytes:new Uint8Array(png.bytes),width:png.width,height:png.height,
+          valid:() => {
+            try {
+              current();
+              native.assertLive();
+              return storage.inspect().identity?.documentId === documentId;
+            } catch { return false; }
+          }});
+        photoFinished = true;
+        recoveryMessage = 'Flipped copy. Check Files for the exported PNG. Save As keeps the editable project.';
+      } catch {
+        failPhoto();
+        recoveryMessage = 'Check the imported photo. The PNG export was not confirmed.';
+      }
     } else if (resource) {
       bind(await storage.open(resource, native.start));
     } else {
@@ -489,6 +538,7 @@ export function mountCraftAccount(host, {app, name, extension, recovery, deviceI
     });
   })();
   ready.catch(error => {
+    failPhoto();
     frame.remove();
     native?.dispose();
     if (!abort.signal.aborted && !host.signal.aborted) message(error.message);
@@ -496,6 +546,7 @@ export function mountCraftAccount(host, {app, name, extension, recovery, deviceI
 
   function dispose() {
     if (abort.signal.aborted) return;
+    failPhoto();
     editor?.dispose();
     abort.abort();
     dialog?.abort();

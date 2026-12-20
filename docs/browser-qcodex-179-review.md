@@ -352,3 +352,32 @@ The new browser requires the matching Desktop, Files import, terminal
 package and relay. The standalone Files controls and other clients'
 review dialogs retain their current behavior. A scripted provider
 test does not verify live model selection or billing.
+
+## PhotoCraft horizontal PNG copies
+
+The browser registers `mcp__photocraft__flip_copy` with the signed relay.
+It accepts a full PNG workspace path and a distinct filename in the
+same folder. Use a request such as the following.
+
+> Flip /workspace/Pictures/Quad.png horizontally and save as Copy.png.
+
+The model chooses the tool. A fresh input check constrains both paths.
+Desktop creates an independent window in the original workspace.
+PhotoCraft checks the live account, document and revision immediately
+before each operation. It runs the native canvas flip and exports a
+full-size PNG. Files compares the decoded pixels, creates one new file,
+and checks the persisted bytes and revision. No image crosses the
+model boundary. The editable project stays separate from the PNG.
+
+In the review, browser Quick Export and the scripted tool produced
+the same 96 × 64 image. All 6,144 pixels matched after reopening.
+The tests covered software rendering in desktop and emulated mobile
+Chromium. A second request with an occupied destination was refused.
+Changing workspaces preserved the target. Cancelling between operations
+stopped export. Owner changes and window closure stopped the handoff.
+The test used a local model fixture and temporary storage. It does not
+establish signed live ARM64 use, physical phone performance or CC settlement.
+
+The viewer requires matching native PhotoCraft, Files, qcodex, Desktop
+and signed relay revisions. This source review keeps the previous live
+release intact. Use the existing rollback procedure for any later release.
