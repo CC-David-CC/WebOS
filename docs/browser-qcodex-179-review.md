@@ -464,3 +464,17 @@ A request made with an expired link after closing the drawing cannot open a new 
 Use the WebOS Trunk configuration and the matching browser package. The WebOS hook compares the staged icon with the source logo. It accepts the correct icon checksum and fixes only the known empty checksum caused by simultaneous Trunk writes. It stops on changed bytes, unknown checksums and ambiguous links. Standalone Trunk settings are unchanged. Keep the source archive, licenses, editor modules and adjacent `craft-chat.mjs` with the signed viewer.
 
 The original keyboard failure was reproduced in isolated Chromium. With the new browser host on an unpatched engine, Ctrl+S kept the canvas active on an Intel UHD 620. A second circle typed without clicking survived another save and a fresh open. Delayed saves preserved unrelated input. Ctrl+Z and Ctrl+Y still exposed the stray-letter issue on that older engine, which is why this review also pins the Rust change. Verify the assembled editor against the steps above before rollout. This source review does not certify an ARM64 guest, live model, customer storage or charges.
+
+## First launch in OpenCADStudio
+
+If the browser can draw using software rendering, the WebOS editor stays usable on first launch. Check the **Software rendering** status indicator for details. The command history also records the warning. Large drawings can be slower. If the browser cannot render the drawing at all, the warning still opens. This change applies only to the embedded WebOS editor. It leaves the standalone application and saved preferences alone.
+
+On a small screen, recent command history can temporarily cover the bottom edge of a drawing. Let it fade, or move the pointer away from that area. If the navigation cube covers a corner, enter `NAVVCUBE` in the CAD command field to toggle it. Repeat to restore it. The editor does not change this preference automatically.
+
+### Check a fresh profile
+
+1. Use a new profile with software rendering. Reopen the two-shape DXF from Files. Start typing without dismissing a dialog. Check the warning is still available through its status indicator. Repeat with hardware rendering.
+2. Check portrait and landscape touch targets. At 390 CSS pixels with a scale of three, verify that the drawing surface spans 1,170 physical pixels. Match Chromium's device scale with the emulated context and compare the actual device-pixel content box with the backing canvas. Changing only the context scale can make test taps miss their targets.
+3. Repeat the shortcut and DXF tests above. Recheck both the normal input path and the host tracking the same drawing. Preserve the user's other windows and files.
+
+These checks use disposable browser fixtures. A physical phone and a real signed ARM64 qcodex conversation still require their own tests. The release must use the current Files package and registry.
