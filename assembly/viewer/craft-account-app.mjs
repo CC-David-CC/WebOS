@@ -22,7 +22,7 @@ function fileFromDevice(file) {
 
 /** Mount a native layer editor in its own classic Desktop account window. */
 export function mountCraftAccount(host, {app, name, extension, recovery, deviceImport = false, reviewWindowClose = false, forceWebGL = false,
-  setupOriginals, commands = scopedCommands, accountControls = false, artworkExtensions, accountAutosave = true, accountOpenTimeoutMs, legacyExtensions = [],
+  prepareVectorInput, setupOriginals, commands = scopedCommands, accountControls = false, artworkExtensions, accountAutosave = true, accountOpenTimeoutMs, legacyExtensions = [],
   connectEditor}) {
   const extensions = [extension,...legacyExtensions];
   const projectPath = path => craftProjectPath(path, extension, legacyExtensions);
@@ -52,12 +52,14 @@ export function mountCraftAccount(host, {app, name, extension, recovery, deviceI
   const abort = new AbortController();
   const session = host.session();
   const guest = session?.public.kind === 'anonymous';
-  const photoCopy = app === 'photocraft' && deviceImport && !guest ? host.photoCopy : null;
-  let photoFinished = false;
-  function failPhoto() {
-    if (!photoCopy || photoFinished) return;
-    photoFinished = true;
-    photoCopy.fail();
+  const vector = app === 'vectorcraft' && !!prepareVectorInput;
+  const artworkCopy = !guest && deviceImport &&
+    (vector ? host.vectorCopy : app === 'photocraft' ? host.photoCopy : null);
+  let artworkFinished = false;
+  function failArtwork() {
+    if (!artworkCopy || artworkFinished) return;
+    artworkFinished = true;
+    artworkCopy.fail();
   }
   const currentOwner = guest ? host.storage.workspaceOwner : host.storage.signedInSubject;
   const pickFile = guest ? host.storage.pickWorkspaceFile : host.storage.pickAccountFile;
@@ -101,11 +103,22 @@ export function mountCraftAccount(host, {app, name, extension, recovery, deviceI
     status.hidden = !text;
   }
 
-  function launchLocal(file) {
+  async function launchLocal(file) {
     if (!loaded || !valid()) return;
     if (!fileFromDevice(file)) {
       host.ui.feedback(`${name} needs a named file no larger than 128 MiB.`);
       return;
+    }
+    if (vector) {
+      try {
+        if (!/\.svg$/iu.test(file.name) || file.size>262144) throw Error();
+        const normalized = prepareVectorInput(new Uint8Array(await file.arrayBuffer()));
+        if (!loaded || !valid()) return;
+        file = new File([normalized.bytes],file.name,{type:'image/svg+xml'});
+      } catch {
+        if (valid()) host.ui.feedback('Choose an SVG under 256 KiB with solid rectangles. Use File → Place for other artwork.');
+        return;
+      }
     }
     const window = host.desktop.launch(app, `${file.name} — ${name}`);
     if (!window) return;
@@ -116,10 +129,12 @@ export function mountCraftAccount(host, {app, name, extension, recovery, deviceI
   if (deviceImport) {
     openLocal = document.createElement('button');
     openLocal.type = 'button';
-    openLocal.textContent = 'Open from device';
+    openLocal.textContent = vector ? 'Open SVG from device' : 'Open from device';
+    if (vector) openLocal.title = 'Open a simple SVG with solid rectangles as a separate project.';
     openLocal.hidden = true;
     const fileInput = document.createElement('input');
     fileInput.type = 'file';
+    if (vector) fileInput.accept = '.svg';
     fileInput.hidden = true;
     appBar.append(status, openLocal, autoToggle, fileInput);
     openLocal.addEventListener('click', () => { if (loaded && valid()) fileInput.click(); });
@@ -344,9 +359,9 @@ export function mountCraftAccount(host, {app, name, extension, recovery, deviceI
     const draft = await journal?.load();
     check();
     const launch = host.w.launchContext;
-    if (photoCopy && (draft || launch || photoCopy.owner !== context.owner)) {
-      if (!draft && !launch) throw Error('The photo account changed.');
-      failPhoto();
+    if (artworkCopy && (draft || launch || artworkCopy.owner !== context.owner)) {
+      if (!draft && !launch) throw Error('The artwork account changed.');
+      failArtwork();
     }
     let resource;
     if (launch && !draft) {
@@ -435,31 +450,32 @@ export function mountCraftAccount(host, {app, name, extension, recovery, deviceI
       recoveryMessage = !recoveryBinding && draft.path !== null
         ? 'Recovered an unsaved copy. Save As to keep it in your account.'
         : 'Recovered unsaved changes from this browser.';
-    } else if (photoCopy && !launch) {
+    } else if (artworkCopy && !launch) {
       // Import an independent project. The account source and destination are
       // never bound as project files. A failed edit leaves the import usable.
       const current = () => {
         check();
-        photoCopy.signal.throwIfAborted();
-        photoCopy.check();
+        artworkCopy.signal.throwIfAborted();
+        artworkCopy.check();
         const state = storage.inspect();
         if (dialog || windowLease || state.pending || state.binding || host.w.launchContext) {
-          throw Error('Check the active PhotoCraft project.');
+          throw Error('Check the active ' + name + ' project.');
         }
       };
       current();
-      const {bytes, name:filename} = photoCopy.read();
+      const {bytes, name:filename} = artworkCopy.read();
       const started = await native.importFile(filename, bytes);
       storage.attachBlank(started);
       const {documentId,revision} = started;
       try {
         current();
-        const flipped = await native.photoOperation({documentId,revision,command:'image.flip_horizontal'},current);
+        const flipped = await native.artworkOperation({documentId,revision,command:vector?'artwork.flip_horizontal':'image.flip_horizontal'},current);
         current();
-        const png = await native.photoOperation({documentId,revision:flipped.revision,command:'document.export_png'},current);
+        const image = await native.artworkOperation({documentId,revision:flipped.revision,command:vector?'document.export_svg':'document.export_png'},current);
         current();
-        if (png.width !== flipped.width || png.height !== flipped.height) throw Error('Photo dimensions changed.');
-        photoCopy.complete({bytes:new Uint8Array(png.bytes),width:png.width,height:png.height,
+        if (image.objects !== flipped.objects || image.width !== flipped.width || image.height !== flipped.height) throw Error('Artwork dimensions or object count changed.');
+        artworkCopy.complete({bytes:new Uint8Array(image.bytes),width:image.width,height:image.height,
+          ...(vector && {objects:image.objects}),
           valid:() => {
             try {
               current();
@@ -467,11 +483,11 @@ export function mountCraftAccount(host, {app, name, extension, recovery, deviceI
               return storage.inspect().identity?.documentId === documentId;
             } catch { return false; }
           }});
-        photoFinished = true;
-        recoveryMessage = 'Flipped copy. Check Files for the exported PNG. Save As keeps the editable project.';
+        artworkFinished = true;
+        recoveryMessage = 'Flipped copy. Check Files for the exported ' + (vector?'SVG':'PNG') + '. Save As keeps the editable project.';
       } catch {
-        failPhoto();
-        recoveryMessage = 'Check the imported photo. The PNG export was not confirmed.';
+        failArtwork();
+        recoveryMessage = 'Check the imported artwork. The ' + (vector?'SVG':'PNG') + ' export was not confirmed.';
       }
     } else if (resource) {
       bind(await storage.open(resource, native.start));
@@ -538,7 +554,7 @@ export function mountCraftAccount(host, {app, name, extension, recovery, deviceI
     });
   })();
   ready.catch(error => {
-    failPhoto();
+    failArtwork();
     frame.remove();
     native?.dispose();
     if (!abort.signal.aborted && !host.signal.aborted) message(error.message);
@@ -546,7 +562,7 @@ export function mountCraftAccount(host, {app, name, extension, recovery, deviceI
 
   function dispose() {
     if (abort.signal.aborted) return;
-    failPhoto();
+    failArtwork();
     editor?.dispose();
     abort.abort();
     dialog?.abort();

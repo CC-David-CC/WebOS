@@ -247,6 +247,7 @@ for(const id of ['calculator','files','text',...(engine?['wordcraft']:[]),...(pd
     id==='texturecraft'?"export {mount} from './assembly/viewer/texturecraft-app.mjs';":
     id==='wordcraft'&&latexRuntime?
       "import {mount as appMount} from '@webos/wordcraft';import {mountAccountApp} from './assembly/viewer/account-app.mjs';import {mountWordcraftLatex} from './assembly/viewer/wordcraft-latex-preview.mjs';export function mount(host){return mountAccountApp(options=>mountWordcraftLatex(appMount,options,host),host,'wordcraft');}":
+    id==='vectorcraft'?"export {mount} from './assembly/viewer/vectorcraft-app.mjs';":
     graphics?`import {mountCraftAccount} from './assembly/viewer/craft-account-app.mjs';import {createCraftRecovery} from './assembly/viewer/craft-account-recovery.mjs';const project=${graphicsProject};const recovery=createCraftRecovery(project);export function mount(host){return mountCraftAccount(host,{...project,recovery,reviewWindowClose:true});}`:
     `import {mount as appMount${delegation}} from '@webos/${id}';import {mountAccountApp} from './assembly/viewer/account-app.mjs';${recovery}export function mount(host){return mountAccountApp(appMount,host,${JSON.stringify(id)},officeRecovery${delegation});}`;
   await emitBuild({stdin:{contents,resolveDir:root,sourcefile:'<viewer-'+id+'>',loader:'js'},outdir:path.join(output,'.virtual-'+id),outExtension:{'.js':'.mjs'}},async files=>{

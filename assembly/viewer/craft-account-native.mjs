@@ -198,12 +198,16 @@ export function connectCraftAccount(frame, {app, name, url, signal, originalStor
     },
     // Reserve one native operation for this exact imported document. Recheck
     // the terminal while the renderer is about to commit, after its inbox wait.
-    async photoOperation({documentId, revision, command}, authorize) {
+    async artworkOperation({documentId, revision, command}, authorize) {
+      const vector = app === 'vectorcraft';
+      const gateKey = vector ? '__webosVectorCommit' : '__webosPhotoCommit';
+      const flip = vector ? 'artwork.flip_horizontal' : 'image.flip_horizontal';
+      const encode = vector ? 'document.export_svg' : 'document.export_png';
       check();
       const target = frame.contentWindow;
-      if (app !== 'photocraft' || typeof authorize !== 'function' || '__webosPhotoCommit' in target ||
-          !['image.flip_horizontal','document.export_png'].includes(command)) {
-        throw Error('This photo is not ready for editing.');
+      if ((!vector && app !== 'photocraft') || typeof authorize !== 'function' || gateKey in target ||
+          ![flip,encode].includes(command)) {
+        throw Error('This artwork is not ready for editing.');
       }
       const requestId = desktop.crypto.randomUUID();
       const body = {requestId, documentId, path:null, command, args:JSON.stringify({revision})};
@@ -217,25 +221,28 @@ export function connectCraftAccount(frame, {app, name, url, signal, originalStor
         authorize();
         return true;
       };
-      Object.defineProperty(target, '__webosPhotoCommit', {configurable:true, value:gate});
+      Object.defineProperty(target, gateKey, {configurable:true, value:gate});
       try {
         const packet = await exchange('operation', body, [], 'operation-result',
           data => data.requestId === requestId && data.documentId === documentId,30_000,false);
-        if (!used || typeof packet.result !== 'string' || packet.message !== undefined) {
-          throw Error('PhotoCraft could not confirm the operation.');
+        if (!used || (vector && packet.ok !== true) || typeof packet.result !== 'string' || packet.message !== undefined) {
+          throw Error(name + ' could not confirm the operation.');
         }
         authorize();
         const result = JSON.parse(packet.result);
         if (!/^(0|[1-9][0-9]{0,19})$/.test(result.revision) || typeof result.revision !== 'string' ||
             ![result.width,result.height].every(n=>Number.isInteger(n) && n>0 && n<=4096) ||
-            result.width*result.height > 4194304 || (command === 'document.export_png'
+            result.width*result.height > 4194304 || (command === encode
               ? result.revision !== revision || !(packet.bytes instanceof ArrayBuffer)
               : result.revision === revision || packet.bytes !== undefined)) {
-          throw Error('The photo or its revision changed. Check the copy.');
+          throw Error('The artwork or its revision changed. Check the copy.');
         }
-        return {revision:result.revision,width:result.width,height:result.height,bytes:packet.bytes};
+        if (vector && (!Number.isInteger(result.objects) || result.objects<1 || result.objects>128))
+          throw Error('Check the vector object count.');
+        return {revision:result.revision,width:result.width,height:result.height,
+          ...(vector && {objects:result.objects}),bytes:packet.bytes};
       } finally {
-        if (target.__webosPhotoCommit === gate) delete target.__webosPhotoCommit;
+        if (target[gateKey] === gate) delete target[gateKey];
       }
     },
     async liveDrawing({documentId, revision, path, command, args}, authorize) {

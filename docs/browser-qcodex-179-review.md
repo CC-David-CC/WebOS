@@ -381,3 +381,35 @@ establish signed live ARM64 use, physical phone performance or CC settlement.
 The viewer requires matching native PhotoCraft, Files, qcodex, Desktop
 and signed relay revisions. This source review keeps the previous live
 release intact. Use the existing rollback procedure for any later release.
+
+## VectorCraft horizontal SVG copies
+
+> Flip /workspace/Pictures/Flag.svg horizontally and save as Copy.svg.
+
+The browser registers `mcp__vectorcraft__flip_copy`. A fresh request
+must match both filenames. The signed relay keeps the namespace separate
+from PhotoCraft’s PNG operation. Files checks source identity, rebuilds
+accepted geometry and gives VectorCraft an independent editable drawing.
+The editor reflects the drawing about the full artboard. It verifies the
+document and revision before editing and again before exporting. Files
+checks the rectangle count and all pixels, creates a separate SVG and
+verifies it by reading the new revision. Undo in the editor affects
+only the draft.
+
+Use simple drawings of up to 128 solid rectangles on an integer
+artboard. Files accepts the editor’s simple responsive SVG exports too.
+Choose **Open SVG from device** in VectorCraft to reopen a downloaded
+copy. Use the editor directly for curves, text and complex artwork.
+
+In software-rendered Chromium, the native editor and a scripted
+browser request both produced the expected 160 × 100 SVG. The saved
+copy matched the manual export byte for byte. A second drawing checked
+28,672 positions including blank margins. Switching workspaces kept
+the active window in focus. An occupied filename was refused. The
+tests used temporary storage and simulated model turns. Live ARM64,
+hardware rendering, physical phone use and charges need separate checks.
+
+Use the matching Files, qcodex, Desktop and VectorCraft pins with the
+viewer entry and signed declaration. The development build exceeds
+the viewer size limit. A release must pass the existing package checks.
+No service or deployment settings change with this source review.
