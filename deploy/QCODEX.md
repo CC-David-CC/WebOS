@@ -36,6 +36,8 @@ The first plain `qcodex` in `/workspace` uses a prepared terminal. Check that Ba
 
 From `apps/qcodex` with Playwright, Chromium and the pinned xterm package installed, run `python3 tests/history-browser.py --startup 68x36 --runtime "$runtime" --disk "$runtime/linux.erofs"`. Set `runtime` to the packaged qcodex guest directory. Repeat with `38x24` and `20x4`. The smallest case enlarges the terminal after startup so the model names fit. These checks use local assets, a temporary account fixture and no model requests.
 
+In `apps/qcodex`, run `python3 tests/test_model_profile.py` and `python3 tests/history-browser.py --defaults root --runtime "$runtime" --disk "$runtime/linux.erofs"`. Repeat with `folder` and `resume`. Check the saved model and reasoning effort after `/exit`, when switching between `/workspace` and Documents in both directions, and after reopening a saved chat. Expect no override warning or model requests. A new terminal must start with its own chooser.
+
 ## Update the two terminals
 
 Build Terminal (ARM64) first. qcodex imports `output.mjs` and `workspace.mjs` from the Terminal (ARM64) checkout. Pin that exact revision in the WebOS parent and rebuild qcodex against it. Keep both Linux disks separate. A change to the shared browser code requires new app bundles for both launchers. Check the bundle hashes in the app catalog and update the [public cache edition](PUBLIC-APP-CACHE.md) in the same release.
