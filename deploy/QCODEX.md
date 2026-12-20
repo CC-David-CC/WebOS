@@ -28,6 +28,8 @@ Run `python3 tests/terminal-focus.py` from Desktop with Playwright and Chromium 
 
 With no other field focused, return by clicking or dragging the terminal title bar. Repeat through the task preview and after switching workspaces. Type immediately, then interrupt a foreground command with Ctrl+C. Check maximize, restore and tiling. On a touch device, repeat with a shell where you already typed and an untouched shell. Only the former should request keyboard focus on return. Also check access to the toolbar with Tab, the qcodex Apps search, input method composition and a second session finishing startup in the background. Changing focus must leave the editor link and any running job intact.
 
+While signed in, type part of a command in ARM64 and switch to a qcodex shell. Click the ARM64 title bar, type a suffix immediately and verify that only ARM64 receives it. After changing accounts or replacing that window, the prior shell must stay unfocused.
+
 ## Update the two terminals
 
 Build Terminal (ARM64) first. qcodex imports `output.mjs` and `workspace.mjs` from the Terminal (ARM64) checkout. Pin that exact revision in the WebOS parent and rebuild qcodex against it. Keep both Linux disks separate. A change to the shared browser code requires new app bundles for both launchers. Check the bundle hashes in the app catalog and update the [public cache edition](PUBLIC-APP-CACHE.md) in the same release.
