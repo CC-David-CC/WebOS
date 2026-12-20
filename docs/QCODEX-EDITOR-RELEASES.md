@@ -19,3 +19,17 @@ In the browser QCodex checkout, run `node --test tests/config-stream.test.mjs te
 The 20 December 2026 browser rehearsals covered a 28-tool WordCraft release profile and a 274-tool full configuration. The latter used fixtures for six catalogs. These are separate scopes. The full set of editors still needs independent verification with actual packaged assets.
 
 This source review retains the existing public guest build inputs. The browser integration tests used a separately supplied pause-aware 0.179.0 runtime. Reproducing a deployed edition also requires its matching runtime locks, native source and guest build receipts.
+
+## Keeping the document intact
+
+A WordCraft selection stays active after formatting. Typing replaces the selection. For a new document, enter all paragraphs in one `type_text` call with `paragraphs` enabled. Select the unique heading and format it last. To append later, move the linked cursor to the end with `caret.docEnd` first. Recheck the selection after any unexpected edit. Read the document before saving and verify both text and formatting afterwards.
+
+The original R730 goal test on release `20fa10b5` successfully opened WordCraft, saved a DOCX and used Files to open it again. The model applied bold, then typed over the selected heading. Independent inspection of the downloaded file found two body paragraphs and no heading. The test runner interrupted recovery. The model also attempted an unsupported command and printed a tool tag as ordinary text. Only registered structured calls should run. The new examples in this review address these mistakes. Repeat the natural-language case on the integrated release before counting it as a pass.
+
+A separate ARM64 test used the real browser editor with a scripted provider, a simulated workspace switch and temporary storage. A human entered a note from the keyboard while an agent had an edit prepared. The stale edit was refused. A fresh read and a new selection preserved the note and the agent's edit in the reopened document. All 15 WordCraft calls had one matching output in the saved goal.
+
+## A slow first launch
+
+A delay of 52 seconds used to leave WordCraft open without a linked editor. Desktop now allows 90 seconds for that window. A pending blank editor prevents a duplicate blank launch from the same terminal in the same workspace. If loading outlasts the wait, the user can connect the original window from Apps once ready. Changing focus does not authorize a different editor. Manual launches stay independent.
+
+Run `node --test tests/qcodex-wordcraft-delay.test.mjs tests/qcodex-launcher.test.mjs` in Desktop and `node --test tests/wordcraft-guidance.test.mjs tests/desktop.test.mjs tests/config-stream.test.mjs` in the QCodex checkout. The delay tests simulate editor readiness. Repeat with an actual slow connection to check perceived latency.
