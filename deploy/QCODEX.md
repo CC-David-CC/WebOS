@@ -30,6 +30,12 @@ With no other field focused, return by clicking or dragging the terminal title b
 
 While signed in, type part of a command in ARM64 and switch to a qcodex shell. Click the ARM64 title bar, type a suffix immediately and verify that only ARM64 receives it. After changing accounts or replacing that window, the prior shell must stay unfocused.
 
+### Check the first qcodex launch
+
+The first plain `qcodex` in `/workspace` uses a prepared terminal. Check that Bash works during startup. As soon as **Ready** appears, launch qcodex and enter `/model` at the first prompt. The picker must show all three models. Dismiss it with Esc, rename a test chat with `/rename Offline check` and type `/exit` to return to Bash. Other folders and resumed chats launch separately.
+
+From `apps/qcodex` with Playwright, Chromium and the pinned xterm package installed, run `python3 tests/history-browser.py --startup 68x36 --runtime "$runtime" --disk "$runtime/linux.erofs"`. Set `runtime` to the packaged qcodex guest directory. Repeat with `38x24` and `20x4`. The smallest case enlarges the terminal after startup so the model names fit. These checks use local assets, a temporary account fixture and no model requests.
+
 ## Update the two terminals
 
 Build Terminal (ARM64) first. qcodex imports `output.mjs` and `workspace.mjs` from the Terminal (ARM64) checkout. Pin that exact revision in the WebOS parent and rebuild qcodex against it. Keep both Linux disks separate. A change to the shared browser code requires new app bundles for both launchers. Check the bundle hashes in the app catalog and update the [public cache edition](PUBLIC-APP-CACHE.md) in the same release.
