@@ -186,3 +186,28 @@ The isolated rehearsal uses a scripted provider and temporary storage.
 ARM64, signed-in human and model trials, real Ledger reconciliation and
 the long editing session remain release checks. No public model, rates,
 database schema or server-side document operations are part of this change.
+
+## GridCraft workbook review
+
+Group 4a adds GridCraft to the shared browser terminal writer. Use
+`apps/gridcraft` at `363f9db54769e8ae07c643d935e14f176559affb`, its
+packaged `gridcraft/mcp-tools.json`, and the Desktop and qcodex
+revisions in this tree. Rebuild both WordCraft and GridCraft wrappers
+with the shared `assembly/viewer/craft-chat.mjs`. Include both generated
+Python catalogs with the signed service. Keep the existing WordCraft
+pin and all other applications.
+
+The 23 entries use `mcp__gridcraft__<tool>`. The browser checks the
+completed operation against the linked editor. A cancelled command
+cannot clear a later listing. Saving under another name retires the
+prior link. A lost confirmation requires checking the actual file.
+The legacy Bash shortcuts remain separate from model actions.
+
+For the invoice test in the [qcodex guide](https://github.com/CC-David-CC/webos-qcodex/blob/webos/browser-179-gridcraft/README.md), save
+the copy before editing because AutoSave can update a named workbook.
+Reopen both XLSX files and inspect three distinct formulas, numeric
+cells, currency and percentage formats, and a human note. Four items
+give $55.00 and five give $68.75. Check that the original bytes are
+unchanged. The isolated browser and simulated model exercise different
+parts of this path. Live signed ARM64 requests, billing and user-directed
+model behavior require separate checks.

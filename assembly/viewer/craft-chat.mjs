@@ -46,6 +46,10 @@ export function bindCraftChat({editor,view,host,context,valid,invocations,input}
        file.documentId!==offer.documentId||(file.path||'draft:'+file.documentId)!==offer.resourceId)stale();
     return file;
   }
+  // Only the mounted editor determines the scope of this private call.
+  const writerMethod=host.w.app==='wordcraft'?'wordcraft-mcp':
+    host.w.app==='gridcraft'?'gridcraft-mcp':null;
+  const saveTool=host.w.app==='gridcraft'?'save_workbook':'save_document';
   let writer, adopting;
   // Only Desktop holds the private bridge. This writer is never listed as a
   // command and cannot be selected by a chat argument or an untrusted event.
@@ -71,7 +75,7 @@ export function bindCraftChat({editor,view,host,context,valid,invocations,input}
       openWriter,
       // Only the terminal writer has this endpoint. A guest argument cannot
       // select it in the generic Desktop action registry.
-      ...(host.w.app==='wordcraft'?{mcp:(args,signal)=>perform('wordcraft-mcp',args,signal)}:{})
+      ...(writerMethod?{mcp:(args,signal)=>perform(writerMethod,args,signal)}:{})
     }:{}),
     holdStep:()=>editor.holdStep?.(),
     async afterAutosave(offer) {
@@ -154,7 +158,7 @@ export function bindCraftChat({editor,view,host,context,valid,invocations,input}
       await verifyFile(file,signal,check);
       const request={command:id,documentId:file.documentId,resourceId:file.path||'draft:'+file.documentId};
       invocations.set(candidate,{request,check});
-      const save=id==='wordcraft-mcp'&&args.name==='save_document';
+      const save=writerMethod&&id===writerMethod&&args.name===saveTool;
       if(save){
         const destination=args.arguments?.path;
         const path=typeof destination==='string'?destination.replace(/^\/workspace\//,''):file.path;
@@ -213,8 +217,8 @@ export function bindCraftChat({editor,view,host,context,valid,invocations,input}
   async function perform(id,args,signal) {
     const grant=host.claimCraftReview(signal,id,args);
     if(!grant||working)stale();
+    if((id==='wordcraft-mcp'||id==='gridcraft-mcp')&&(!grant.writer||id!==writerMethod))stale();
     if(grant.writer)return performWriter(id,args,signal,grant);
-    if(id==='wordcraft-mcp')stale();
     const {offer}=grant;
     const check=()=>{
       if(signal.aborted)stale();
