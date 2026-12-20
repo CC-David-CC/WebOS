@@ -32,11 +32,13 @@ While signed in, type part of a command in ARM64 and switch to a qcodex shell. C
 
 ### Check the first qcodex launch
 
-The first plain `qcodex` in `/workspace` uses a prepared terminal. Check that Bash works during startup. As soon as **Ready** appears, launch qcodex and enter `/model` at the first prompt. The picker must show all three models. Dismiss it with Esc, rename a test chat with `/rename Offline check` and type `/exit` to return to Bash. Other folders and resumed chats launch separately.
+The first plain `qcodex` in `/workspace` uses a prepared terminal. Check that Bash works during startup. As soon as **Ready** appears, launch qcodex and enter `/model` at the first prompt. The picker must show all three models. Dismiss it with Esc, rename a test chat with `/rename Offline check` and type `/exit` to return to Bash. Every other fresh launch waits for the native CLI to configure the session in the current directory. Saved chats keep their own selector.
 
 From `apps/qcodex` with Playwright, Chromium and the pinned xterm package installed, run `python3 tests/history-browser.py --startup 68x36 --runtime "$runtime" --disk "$runtime/linux.erofs"`. Set `runtime` to the packaged qcodex guest directory. Repeat with `38x24` and `20x4`. The smallest case enlarges the terminal after startup so the model names fit. These checks use local assets, a temporary account fixture and no model requests.
 
 In `apps/qcodex`, run `python3 tests/test_model_profile.py` and `python3 tests/history-browser.py --defaults root --runtime "$runtime" --disk "$runtime/linux.erofs"`. Repeat with `folder` and `resume`. Check the saved model and reasoning effort after `/exit`, when switching between `/workspace` and Documents in both directions, and after reopening a saved chat. Expect no override warning or model requests. A new terminal must start with its own chooser.
+
+Repeat with `--defaults paths`. The test rejects a deleted folder, starts in a folder with quotes and spaces, tries an early draft during startup and opens the model picker at the first prompt. The draft must never run in Bash. Confirm that the CC panel explains how to interrupt the current turn and that Saved chats explains how to check a goal after restoring messages.
 
 ## Update the two terminals
 
