@@ -1058,6 +1058,8 @@ class BrowserTools:
                 else:
                     result = self.rpc(identity, 'execute', request, ticket, saved)
                 if not result or result[2] is None:
+                    if app == 'weather' and command == 'forecast':
+                        return 'Weather request interrupted. No forecast was returned.'
                     return 'Browser action interrupted. Check the app before retrying.'
                 if app == 'files':
                     return files_summary(files_result(command,args,result[2]))
@@ -1375,15 +1377,59 @@ def weather_summary(reply):
         return unavailable
     if 'error' in reply:
         error = reply['error']
-        if error in ('Place not found. Include the region or country.', 'Weather request cancelled.',
-                     'Command was not approved.', 'Weather unavailable. Try again.'):
+        # Desktop names Weather in its refusal. Older clients use a generic refusal.
+        if error in ('Weather request was not approved.', 'Command was not approved.', 'Weather request cancelled.',
+                     'A Weather request is already in progress.', 'Finish the current Weather action first.',
+                     'Place not found. Include the region or country.', 'Weather unavailable. Try again.'):
             return error
         return unavailable
 
-    def label(value):
-        if not isinstance(value, str) or not re.fullmatch(r"[^\W_][\w '’().,‐-]{0,159}", value) or '_' in value:
-            raise ValueError()
-        return value
+    def valid_label(value):
+        if not isinstance(value, str) or not 1 <= len(value) <= 160 or value != value.strip(' '):
+            return False
+        # Remove the duplicate suffix and a bounded GeoNames administrative
+        # code for validation only. The place itself can also contain commas.
+        name = re.sub(r' \([1-9][0-9]{0,2}\)\Z', '', value)
+        parts = [p.strip(' ') for p in name.split(',')]
+        if (len(parts) >= 3 and re.fullmatch('[A-Z]{2}', parts[-1])
+                and re.fullmatch('[A-Za-z0-9]{1,8}', parts[-2])):
+            del parts[-2]
+        name = ','.join(parts)
+        if any(not (c.isalpha() or unicodedata.category(c) in ('Mn', 'Mc')
+                    or c in "0123456789 '’‘().,‐‑–-/&\x60") for c in name):
+            return False
+        # One short number is part of names such as Sector 3 and 6th of
+        # October City. Never accept a coordinate pair or a numeric field.
+        if (len(re.findall('[0-9]+', name)) > 1 or re.search(r'[0-9]{3}|[.-][0-9]|[0-9]\.', name)
+                or re.search(r'(?:^|[ ,])(?:[NSEW] *[0-9]+|[0-9]+ *[NSEW])(?:,|\Z)', name, re.I)
+                or re.search(r'\b(?:https?|www|ftp|duplicate of)\b|--|//', name, re.I)):
+            return False
+        # Periods may separate initials and common abbreviations, not hosts.
+        plain = re.sub(r'\b(?:St\.|(?:[A-Z]\.){2,})(?=[A-Z][a-z]|[ ,]|\Z)', ' ', name)
+        if re.search(r'\.(?![ ,)]|\Z)', plain):
+            return False
+        plain = re.sub(r' \([^\d() ,][^(),]*\)', '', plain)
+        if (re.search(r'[()]', plain) or '&' in name.replace(' & ', '')
+                or name.count('\x60') > 1 or re.search(r'(?<![\w-])\x60|\x60(?!\w)', name)):
+            return False
+        for part in re.split('[,/]', name):
+            part = part.strip(' ')
+            if (not part or part[0] in '.‐‑–-/&()' or part[-1] in '‐‑–-/&('
+                    or not any(c.isalpha() and c not in 'ʻʼ' for c in part)):
+                return False
+        return True
+
+    def relative_days():
+        # The forecast service groups by the place's calendar. An observation
+        # can be old, and the gateway may be in another time zone.
+        today, tomorrow = reply.get('today'), reply.get('tomorrow')
+        if all(isinstance(d, str) and re.fullmatch(r'[0-9]{4}-[0-9]{2}-[0-9]{2}', d) for d in (today, tomorrow)):
+            try:
+                if (date.fromisoformat(tomorrow) - date.fromisoformat(today)).days == 1:
+                    return {today: 'Today (local), ', tomorrow: 'Tomorrow (local), '}
+            except ValueError:
+                pass
+        return {}
 
     def temp(value):
         if type(value) not in (int, float) or not -120 <= value <= 90:
@@ -1398,8 +1444,16 @@ def weather_summary(reply):
             choices = reply['choices']
             if not isinstance(choices, list) or not 1 <= len(choices) <= 15:
                 return unavailable
-            return 'Which place did you mean?\n\n' + '\n'.join('- ' + label(item) for item in choices)
-        place, provider = label(reply['place']), label(reply['provider'])
+            names = [item for item in choices if valid_label(item)]
+            if not names:
+                return unavailable
+            return 'Which place did you mean?\n\n' + '\n'.join('- ' + item for item in names)
+        place, provider = reply['place'], reply['provider']
+        if not valid_label(place):
+            return unavailable
+        if provider not in {'nws','met-no','open-meteo','open-meteo-ecmwf','open-meteo-icon','open-meteo-gfs',
+                            'open-meteo-meteofrance','open-meteo-ukmo','open-meteo-jma','open-meteo-gem','open-meteo-knmi'}:
+            return unavailable
         zone = ZoneInfo(reply['timezone'])
         current = reply['current']
         observed = datetime.fromisoformat(current['time'])
@@ -1410,9 +1464,15 @@ def weather_summary(reply):
                  f'{kinds[current["summary"]].capitalize()}, {temp(current["temperatureC"])}.']
         if reply.get('stale') is not False:
             lines[:0] = ['Cached forecast. Conditions may have changed.', '']
+        relative = relative_days()
         for day in reply['daily'][:7]:
-            day_label = date.fromisoformat(day['date']).strftime('%a, %b %d')
-            lines.append(f'- {day_label}, {kinds[day["summary"]]}, low {temp(day["minC"])}, high {temp(day["maxC"])}.')
+            day_label = relative.get(day['date'], '') + date.fromisoformat(day['date']).strftime('%a, %b %d')
+            chance = ''
+            if 'precipitationProbability' in day:
+                value = day['precipitationProbability']
+                percent = f'{value}%' if type(value) is int and 0 <= value <= 100 else 'unavailable'
+                chance = f', max hourly precipitation chance {percent}'
+            lines.append(f'- {day_label}, {kinds[day["summary"]]}, low {temp(day["minC"])}, high {temp(day["maxC"])}{chance}.')
         lines.extend(['', f'Weather data from {provider}.'])
         return '\n'.join(lines)
     except (KeyError, TypeError, ValueError, OverflowError, ZoneInfoNotFoundError):
