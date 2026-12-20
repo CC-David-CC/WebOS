@@ -41,3 +41,15 @@ Choose a model and reasoning level in QCodex with `/model`. Start a chat, send a
 With **Use saved model and reasoning on resume** enabled, the selected conversation should recover its recorded settings. A new chat still uses the selected starting model. If the saved model or reasoning setting is unavailable, choose a starting model and turn the option off explicitly. Verify that opening a conversation leaves any goal idle and incurs no model charge.
 
 On browser release `20fa10b5`, an ordinary R730 request created a WordCraft document, wrote its body first, and formatted the heading last. A separate signed browser downloaded the DOCX, checked all three paragraphs and bold formatting, reopened the file and confirmed it was unchanged. This ordinary request succeeded without assistance. The earlier multi-step goal lost the heading, so the revised guidance still needs its own live test.
+
+## WordCraft on slow connections
+
+QCodex waits for the original WordCraft window to finish opening. After 90 seconds the status tells you that the editor is still loading. You can keep using another workspace. Once the same editor is ready, QCodex can continue without opening a duplicate window or asking you to reconnect. Keep your original tab open.
+
+Closing that editor, stopping the original request, switching the document or signing out ends the wait. A reported startup failure also ends it. A later manual retry starts independently. When an editor cannot report a network error you can still close its window. The outer native MCP client has a one-day backstop for the three services that can open WordCraft. Routine commands retain their original process deadlines. No inference, billing or worker configuration is involved.
+
+### Reproduce the slow path
+
+Delay the engine response for 96 seconds while creating a new document, and for more than two minutes when reopening a verified copy. Switch to another workspace during the delay. Look for one window, one matching command result, an active link to the right document and no focus change. Close the editor in a separate trial before readiness and check that no late edit runs. Also verify a failed startup, manual recovery and a fresh document replacing the old one.
+
+The 20 December rehearsal with the previous viewer found a 90-second connection deadline and a separate two-minute wrapper deadline. Browser tests use a local copy of the engine with delayed delivery so production networking stays unchanged.
