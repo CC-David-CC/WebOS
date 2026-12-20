@@ -26,7 +26,7 @@ On a desktop keyboard, WordCraft may need another frame before the document acce
 
 Run `python3 tests/terminal-focus.py` from Desktop with Playwright and Chromium installed. Repeat with the packaged Terminal (ARM64), Terminal and qcodex. Type part of a command, then click the title bar of Files and type more. The command must stay unchanged. Pressing Ctrl+C in Files must leave the shell running. Try a title bar drag and a resize with an input focused in the other window.
 
-Return through the task preview or switch workspaces and back. Type immediately, then interrupt a foreground command with Ctrl+C. Check maximize, restore and tiling. On a touch device, repeat with a shell where you already typed and an untouched shell. Only the former should request keyboard focus on return. Also check access to the toolbar with Tab, the qcodex Apps search, input method composition and a second session finishing startup in the background. Changing focus must leave the editor link and any running job intact.
+With no other field focused, return by clicking or dragging the terminal title bar. Repeat through the task preview and after switching workspaces. Type immediately, then interrupt a foreground command with Ctrl+C. Check maximize, restore and tiling. On a touch device, repeat with a shell where you already typed and an untouched shell. Only the former should request keyboard focus on return. Also check access to the toolbar with Tab, the qcodex Apps search, input method composition and a second session finishing startup in the background. Changing focus must leave the editor link and any running job intact.
 
 ## Update the two terminals
 
