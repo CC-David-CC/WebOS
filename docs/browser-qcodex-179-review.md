@@ -135,3 +135,23 @@ responses, including an expired session, a replacement session and a
 new request after recovery. Guest, saved locations and standalone views
 were checked separately. This review keeps the Weather service, model
 routes and account settings unchanged.
+
+## Opening a document by name
+
+If a person asks to open Field Brief.docx and the agent supplies a full
+path, Desktop looks up every file with the exact name first. A unique
+match can open when the path and any named folder agree. If there are two
+copies, the person still chooses a location. A guessed path cannot
+resolve the choice.
+
+If the chosen copy changes before it opens, Desktop refuses that request.
+The next identified turn in the same thread and workspace can refresh
+the list once within two minutes. This requires another inventory check
+and at least two matches. The old selection cannot open the remaining
+file when its sibling disappears. Stop, an account change or a new
+conversation retires the choice.
+
+The browser regression uses synthetic files and covers a mismatched
+folder, duplicates, an identical-byte replacement, a missing turn and a
+deleted copy. This change leaves the Files search, editor and relay
+protocols unchanged.
