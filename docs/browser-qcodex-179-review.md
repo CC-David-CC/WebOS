@@ -319,11 +319,44 @@ real signed-in ARM64 session. Production acceptance remains open.
 
 ## PdfCraft browser review
 
-Group 5 pins [PdfCraft](https://github.com/CC-David-CC/pdfcraft/tree/01c7b4b0cd2d7ebf2334a8ac669c546746246d33)
+Group 5 pins [PdfCraft](https://github.com/CC-David-CC/pdfcraft/tree/59374100c14f22543ca8e5d08d63dacad339df72)
 and its 150 browser commands. Package the terminal, Desktop and PdfCraft
 wrapper with the same editor and account bridges. The signed service
 needs all four generated catalogs. Check the packaged PDF registry
 against SHA-256 `1097a4c209a1b416ee9e8aa8d000076cf2a9b78b35de4e035cf33d31a086b15d`.
+
+Use the [PdfCraft build instructions](https://github.com/CC-David-CC/pdfcraft/blob/59374100c14f22543ca8e5d08d63dacad339df72/webos/README.md)
+and run `webos/build.py` with the pinned inputs and `--profile release`.
+Supply the resulting site to `scripts/build_viewer.mjs` with
+`--pdfcraft-site`. Check the editor and OCR worker together. Keep
+compiler paths and debugging symbols out of the distributed files.
+
+Check Ctrl+F and type immediately. Correct a typo with Backspace.
+Press Ctrl+K and start typing before the next frame, including a capital
+letter entered with Shift. Verify the entire query. At phone width
+open Find from the magnifier and verify the match on the page. After a
+manual page turn, request a fresh inspection. The editor allows up to
+1.5 seconds for the view to catch up before reporting it as pending.
+
+The optimized [editor and OCR worker](https://github.com/CC-David-CC/pdfcraft/tree/4adb784f7fc7452db06e5fd55eac0bcc08bd1588)
+come from an earlier commit on this branch. The engine receipt
+starts with `800b1a5b1410`. The wrapper and tests are the only later
+changes. Keep the two revisions distinct in release evidence.
+
+On a narrow screen, switch Undo between Separate and Shared while a
+linked editor is open. Immediately ask for `doc_inspect`. After manual
+input the wrapper checks the linked document’s current revision before
+sending that inspection. The native check computes page geometry
+locally, which can add latency on large files. A further edit can still
+invalidate the operation. Report the refusal and inspect the document
+afresh before any edit. Never repeat an unconfirmed edit or save.
+
+Try rotating a page by hand while qcodex is still linked. A stale
+second rotation should be refused. Keep the human edit and check that
+the same document remains listed. While the rotation dialog is open,
+finish or cancel it first. Once confirmed, an explicit inspection can
+wait up to 1.5 seconds for the angle and revision to be verified.
+Edits and exports cannot wait in the background to run later.
 
 Try asking qcodex to find “Violet Orchard 427” in a three-page PDF,
 show the matching page, rotate page 2 clockwise by 90 degrees and
