@@ -1,9 +1,18 @@
 # Browser qcodex 0.179 source review
 
-This branch pairs the browser and signed service code with Desktop. The
-ARM64 guest image and native build metadata remain at the previous pin.
-Keep the running release in place until the matching guest, restoration
-path and signed browser workflows are verified together.
+This review pairs Desktop and the signed browser adapter with the
+[QCodex guest recipe](https://github.com/CC-David-CC/webos-qcodex/blob/d165bba2564499231ce445f161ff0333b7a122e8b640d55921dcea61d619e265/guest/GUEST.md)
+and the [0.179.0 native source](https://github.com/CC-David-CC/codex/tree/b3aa7ab058be7d3a3b7978c421dcc4cd25954d67).
+The browser builds its own Linux image on top of Terminal ARM64. It
+uses the signed-in account for Files and for billable model requests.
+
+The tested disk is 383,524,864 bytes with SHA-256
+`d44e74c50a64e1055b8b08d7061922a63a33e2feefea5a30cad0dd96ec2c4262`.
+The hosted source includes both locks, the build recipe and tests.
+Build the disk separately and verify it before assembling the viewer.
+The runtime reads the disk in 512 KiB pieces. Files and saved chats
+keep their own writable mounts. Review the matching browser, signed
+service, recovery and backward compatibility before any live switch.
 
 ## What to check
 
@@ -32,11 +41,31 @@ path and signed browser workflows are verified together.
 
 ## Evidence and remaining work
 
-The host-side browser tests and the isolated service suite passed with
-PostgreSQL. Synthetic CLI runs used x86-64 with simulated providers.
-The archived browser projections exercised both current and restored
-file choices. The actual ARM64 build, browser timing, worker output and
-live billing on this revision still need verification before rollout.
+Two independent disk assemblies matched. In a sandboxed Chromium tab
+the ARM64 shell created a temporary file in Documents during startup.
+The browser Files adapter read the exact contents. The terminal then
+opened QCodex, saved an ordinary exchange and completed a `/goal` in
+the same chat. After `/exit` Bash appended to the file and read it back.
+
+A fresh browser resumed the selected chat and kept its messages.
+Opening the chat, checking status and canceling a draft caused no model
+requests. The old goal did not restart and its completed status did not
+reappear in the new VM. A new goal and a following ordinary reply saved
+in that same conversation. The two browsers used temporary storage, a
+scripted model and seven simulated receipts. The 183 app tests passed.
+
+With simulated cold downloads and cache reuse, the shell was available
+after 7 seconds on a 50 Mbps connection with 60 ms latency. QCodex was
+ready after about 57 seconds. At 20 Mbps and 80 ms the corresponding
+times were 12 and 97 seconds. These are single trials. Repeat on physical
+devices and verify real account storage, model choices, credits and
+recovery before rollout.
+
+In the ARM64 Weather rehearsal, typing the exact second city label
+completed the goal. Typing “the second one” left the choice unresolved
+and caused a further goal turn to start. The rehearsal stopped that
+request. Keep live rollout on hold until the browser can bind a reply
+to its current list or wait safely for a clearer answer.
 
 ## Follow-up for file choices and Weather
 
