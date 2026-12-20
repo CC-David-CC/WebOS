@@ -68,3 +68,23 @@ target. Check that a malformed title format cannot be counted as a
 background title. A normal request without an explicit output budget
 should keep that field absent. The signed service caps recognized
 background titles at 512 tokens.
+
+## Returning to a saved question
+
+When an unfinished goal was waiting for a file or place, the terminal
+can remind the person what to type. The reminder uses the ordinary
+status area. It does not resume a goal, run a tool or restore a previous
+choice. No answer, path, place, target ID or permission is included.
+The guest still receives the selected chat ID and name.
+
+The browser checks the saved revision and the latest completed goal
+turn for matching tool, result and completion records. The only recognized
+wait markers are `document-location-v1` and `weather-place-v1`. Ambiguous
+or unfamiliar histories can open without a reminder. Answering, replacing,
+clearing or pausing the goal retires the earlier question.
+
+The display checks used synthetic histories and a simulated terminal
+process at desktop and phone widths. The signed ARM64 workflow still
+needs an end-to-end check. This display change alone cannot prevent a
+model from proposing the wrong place or treating a short folder name
+as a new search. Keep fresh target validation separate.
