@@ -16,6 +16,12 @@ Signed-in qcodex can launch apps and link one editor without confirmation dialog
 
 Desktop, the qcodex app, the account adapter and the WordCraft web engine must ship together. Build the engine from a clean pinned WordCraft tree with its pinned fonts, translations and release profile. Verify every file in the engine receipt. Rebuild both browser bundles, retain the previous content-addressed assets, and publish the new catalog, edition, cache rules and viewer receipts together. Compare both live roots and take the shared deployment lock before updating. Roll back the complete viewer edition with its cache rules if the signed checks fail. No Linux disk, model, worker or pricing change is required.
 
+### Check typing after a workspace change
+
+Switch to another WebOS workspace while WordCraft has the caret. Return and type immediately, without clicking the page first. Repeat with a single letter, a space and a short word. Select the text and read it back. Also check a change of file, a click elsewhere and a dialog during the redraw. Run the Desktop regression with `python3 tests/qcodex-workspace.py` from the Desktop checkout with Playwright and Chromium installed.
+
+On a desktop keyboard, WordCraft may need another frame before the document accepts text. Desktop keeps early plain typing in memory for that return only, for up to five seconds. It inserts the characters through the same input when ready. A change of target cancels the handoff. No typed text goes to a different editor or to a server through this mechanism. The same document and normal keyboard shortcuts remain under the user's control. IME composition and touch keyboards require separate testing.
+
 ## Update the two terminals
 
 Build Terminal (ARM64) first. qcodex imports `output.mjs` and `workspace.mjs` from the Terminal (ARM64) checkout. Pin that exact revision in the WebOS parent and rebuild qcodex against it. Keep both Linux disks separate. A change to the shared browser code requires new app bundles for both launchers. Check the bundle hashes in the app catalog and update the [public cache edition](PUBLIC-APP-CACHE.md) in the same release.
