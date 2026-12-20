@@ -229,13 +229,36 @@ model behavior require separate checks.
 
 ## DeckCraft presentation review
 
-Group 4b pairs [DeckCraft](https://github.com/CC-David-CC/deckcraft/tree/1741aa98445f0336ba8198949c0417152928b1e9)
+Group 4b pairs [DeckCraft](https://github.com/CC-David-CC/deckcraft/tree/18383575364c66b197c524d1d3d98cf13eb9e618)
 with the browser terminal. The review includes Desktop, Files and
 qcodex changes. Package the DeckCraft wrapper using the matching
 account and editor bridges. Package the terminal with the Files
 descriptor and the 27-entry presentation registry. Keep the WordCraft
 and GridCraft registries and include all three generated Python catalogs
 in the signed service.
+
+Use the [hosted release recipe](https://github.com/CC-David-CC/deckcraft/blob/18383575364c66b197c524d1d3d98cf13eb9e618/webos/INTEGRATION.md)
+in `apps/deckcraft/webos/build.py` with `--profile release`. Pass its
+output to `--deckcraft-site`. The older `scripts/build_deckcraft.py`
+belongs to the earlier migration. Check the release receipt for
+`tools.buildConfiguration.speakerNotes` and compare the packaged
+`mcp-tools.json` with the signed tool catalog.
+The release applies the speaker notes change in an isolated build. It
+keeps all 27 presentation tools and the fonts. It strips the optional
+WebAssembly name section, so keep development symbols for debugging.
+The 73 payload files total 44,738,132 bytes. The entire directory
+including the build receipt must be below 64 MiB.
+
+At 390 pixels wide, edit the second slide’s notes until the fifth line
+comes into view. Use Ctrl+Home, then Ctrl+End. Scroll back to read the
+earlier lines and check that the screen stays where you left it.
+Save the copy, close and reopen. Compare the text and notes on both
+slides and check the original separately.
+
+The scripted test used synthetic files. It exercised all 27 commands
+and both a successful save and a save interrupted by a human edit.
+The narrow window checks used Chromium on Intel UHD 620 and SwiftShader.
+A physical phone and signed ARM64 model calls still need separate tests.
 
 A ready DeckCraft window can be linked by its ID. Both the window list
 and the link action check readiness. This app uses a private writer and
