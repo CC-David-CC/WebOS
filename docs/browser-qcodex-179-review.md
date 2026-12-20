@@ -501,6 +501,10 @@ package and relay. The standalone Files controls and other clients'
 review dialogs retain their current behavior. A scripted provider
 test does not verify live model selection or billing.
 
+## Linked PhotoCraft editor
+
+See [PhotoCraft account MCP](photocraft-account-mcp.md) for the native registry, paired browser and signed declarations, linked document operations and regression checks. The standalone copy path remains available in the same namespace.
+
 ## PhotoCraft horizontal PNG copies
 
 The browser registers `mcp__photocraft__flip_copy` with the signed relay.

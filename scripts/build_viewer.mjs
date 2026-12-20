@@ -125,6 +125,14 @@ if(photoSite){
       throw Error('PhotoCraft repack must preserve compiled source inputs');
     }
   }
+  if(qcodexInputs) {
+    const catalog=receipt.files.filter(file=>file.path==='mcp-tools.json');
+    if(catalog.length!==1)throw Error('Package PhotoCraft with PHOTOCRAFT_WEB_MCP_CLI for qcodex');
+    const qcodex=path.join(root,'apps/qcodex');
+    execFileSync('python3',['-IB',path.join(qcodex,'tools/craft_catalog.py'),id,site,
+      path.join(qcodex,'server/photocraft_catalog.py'),'--photo-browser',
+      path.join(qcodex,'photocraft-catalog.mjs'),'--check']);
+  }
   additionalEngines.push({id,site,receipt,receiptBytes});
 }
 for(const graphics of graphicsEngines) {

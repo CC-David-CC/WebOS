@@ -364,3 +364,44 @@ test('Saved opens expire at their configured deadline and a late startup cannot 
     assert.throws(()=>native.assertLive(),/did not confirm/);
   }
 });
+
+test('a PhotoCraft frame must redeem the exact byte snapshot once and cannot substitute a source', async t => {
+  const {native,receive,sent,frame} = fixture(t);
+  receive('ready');
+  await native.ready;
+  const source = Uint8Array.of(17,34,51).buffer;
+  let checks = 0;
+  const result = native.photoTool({documentId:'3',path:null,command:'mcp.import',args:'{}',source},()=>{checks++;});
+  const [body] = sent;
+  assert.notEqual(body.source,source);
+  const gate = frame.contentWindow.__webosPhotoCommit;
+  assert.equal(gate({...body,source:Uint8Array.of(17,34,52).buffer}),false);
+  assert.equal(gate({...body,args:'{"path":"other"}'}),false);
+  assert.equal(gate({...body,path:'Pictures/Other.pcraft'}),false);
+  assert.equal(gate({...body,documentId:'4'}),false);
+  assert.equal(checks,0);
+  assert.equal(gate(body),true);
+  assert.equal(gate(body),false);
+  assert.equal(checks,1);
+  receive('operation-result',{requestId:body.requestId,documentId:'3',result:'{"revision":"8"}'});
+  assert.equal((await result).result,'{"revision":"8"}');
+  assert.equal(frame.contentWindow.__webosPhotoCommit,undefined);
+});
+
+test('a rejected PhotoCraft authorization consumes the attempt and no later renderer receipt can revive it', async t => {
+  const {native,receive,sent,frame} = fixture(t);
+  receive('ready');
+  await native.ready;
+  let calls=0;
+  const result = native.photoTool({documentId:'4',path:null,command:'mcp.call',args:'{}'},()=>{
+    if (!calls++) throw Error('Stopped');
+  });
+  const [body] = sent;
+  const gate = frame.contentWindow.__webosPhotoCommit;
+  assert.throws(()=>gate(body),/Stopped/);
+  assert.equal(gate(body),false);
+  assert.equal(calls,1);
+  receive('operation-result',{requestId:body.requestId,documentId:'4',result:'{"revision":"8"}'});
+  await assert.rejects(result,/did not admit/);
+  assert.equal(frame.contentWindow.__webosPhotoCommit,undefined);
+});

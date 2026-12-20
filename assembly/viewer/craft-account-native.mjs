@@ -149,6 +149,45 @@ export function connectCraftAccount(frame, {app, name, url, signal, originalStor
     return result;
   }
 
+  // A native frame redeems this exact packet once in its renderer. Queued
+  // work cannot move to a different frame, revision or account operation.
+  async function sendArtwork(body, authorize) {
+    check();
+    const gateKey = app === 'vectorcraft' ? '__webosVectorCommit' : '__webosPhotoCommit';
+    const target = frame.contentWindow;
+    if (typeof authorize !== 'function' || gateKey in target)
+      throw Error('This artwork is not ready for editing.');
+    const {requestId,documentId} = body;
+    let spent = false, admitted = false;
+    const expires = performance.now() + 25_000;
+    const gate = data => {
+      if (spent || performance.now() >= expires || data?.generation !== generation ||
+          Object.keys(body).some(key => key !== 'source' && data[key] !== body[key])) return false;
+      if (body.source) {
+        // postMessage clones the input into a different realm. Only redeem
+        // the checked snapshot, including its bytes, once in that frame.
+        if (!data.source || data.source.byteLength !== body.source.byteLength) return false;
+        const actual = new Uint8Array(data.source), expected = new Uint8Array(body.source);
+        if (actual.length !== expected.length) return false;
+        for (let i=0; i<actual.length; i++) if (actual[i] !== expected[i]) return false;
+      } else if (data.source !== undefined) return false;
+      spent = true;
+      check();
+      authorize();
+      admitted = true;
+      return true;
+    };
+    Object.defineProperty(target,gateKey,{configurable:true,value:gate});
+    try {
+      const packet = await exchange('operation',body,[],'operation-result',
+        data => data.requestId === requestId && data.documentId === documentId,30_000,false);
+      if (!admitted) throw Error(name + ' did not admit this operation.');
+      return packet;
+    } finally {
+      if (target[gateKey] === gate) delete target[gateKey];
+    }
+  }
+
   async function captureSave(kind, {documentId, revision, path}) {
     const requestId = desktop.crypto.randomUUID();
     const result = await exchange(kind, {requestId, documentId, revision, path}, [], kind+'-result',
@@ -200,50 +239,40 @@ export function connectCraftAccount(frame, {app, name, url, signal, originalStor
     // the terminal while the renderer is about to commit, after its inbox wait.
     async artworkOperation({documentId, revision, command}, authorize) {
       const vector = app === 'vectorcraft';
-      const gateKey = vector ? '__webosVectorCommit' : '__webosPhotoCommit';
       const flip = vector ? 'artwork.flip_horizontal' : 'image.flip_horizontal';
       const encode = vector ? 'document.export_svg' : 'document.export_png';
-      check();
-      const target = frame.contentWindow;
-      if ((!vector && app !== 'photocraft') || typeof authorize !== 'function' || gateKey in target ||
-          ![flip,encode].includes(command)) {
+      if ((!vector && app !== 'photocraft') || ![flip,encode].includes(command))
         throw Error('This artwork is not ready for editing.');
-      }
       const requestId = desktop.crypto.randomUUID();
-      const body = {requestId, documentId, path:null, command, args:JSON.stringify({revision})};
-      let used = false;
-      const expires = performance.now() + 25_000;
-      const gate = data => {
-        if (used || performance.now() >= expires || data?.generation !== generation ||
-            Object.keys(body).some(key => data[key] !== body[key])) return false;
-        used = true;
-        check();
-        authorize();
-        return true;
-      };
-      Object.defineProperty(target, gateKey, {configurable:true, value:gate});
-      try {
-        const packet = await exchange('operation', body, [], 'operation-result',
-          data => data.requestId === requestId && data.documentId === documentId,30_000,false);
-        if (!used || (vector && packet.ok !== true) || typeof packet.result !== 'string' || packet.message !== undefined) {
-          throw Error(name + ' could not confirm the operation.');
-        }
-        authorize();
-        const result = JSON.parse(packet.result);
-        if (!/^(0|[1-9][0-9]{0,19})$/.test(result.revision) || typeof result.revision !== 'string' ||
-            ![result.width,result.height].every(n=>Number.isInteger(n) && n>0 && n<=4096) ||
-            result.width*result.height > 4194304 || (command === encode
-              ? result.revision !== revision || !(packet.bytes instanceof ArrayBuffer)
-              : result.revision === revision || packet.bytes !== undefined)) {
-          throw Error('The artwork or its revision changed. Check the copy.');
-        }
-        if (vector && (!Number.isInteger(result.objects) || result.objects<1 || result.objects>128))
-          throw Error('Check the vector object count.');
-        return {revision:result.revision,width:result.width,height:result.height,
-          ...(vector && {objects:result.objects}),bytes:packet.bytes};
-      } finally {
-        if (target[gateKey] === gate) delete target[gateKey];
+      const packet = await sendArtwork({requestId,documentId,path:null,command,args:JSON.stringify({revision})},authorize);
+      if ((vector && packet.ok !== true) || typeof packet.result !== 'string' || packet.message !== undefined) {
+        throw Error(name + ' could not confirm the operation.');
       }
+      authorize();
+      const result = JSON.parse(packet.result);
+      if (!/^(0|[1-9][0-9]{0,19})$/.test(result.revision) || typeof result.revision !== 'string' ||
+          ![result.width,result.height].every(n=>Number.isInteger(n) && n>0 && n<=4096) ||
+          result.width*result.height > 4194304 || (command === encode
+            ? result.revision !== revision || !(packet.bytes instanceof ArrayBuffer)
+            : result.revision === revision || packet.bytes !== undefined)) {
+        throw Error('The artwork or its revision changed. Check the copy.');
+      }
+      if (vector && (!Number.isInteger(result.objects) || result.objects<1 || result.objects>128))
+        throw Error('Check the vector object count.');
+      return {revision:result.revision,width:result.width,height:result.height,
+        ...(vector && {objects:result.objects}),bytes:packet.bytes};
+    },
+    async photoTool({documentId,path,command,args,source}, authorize) {
+      if (app !== 'photocraft' || !['mcp.call','mcp.save','mcp.screen','mcp.import','mcp.export','document.export_png'].includes(command) ||
+          (command === 'mcp.import' ? !(source instanceof ArrayBuffer && source.byteLength > 0 && source.byteLength <= 16*1024*1024)
+                                  : source !== undefined) ||
+          typeof args !== 'string' || new TextEncoder().encode(args).length > 16384)
+        throw Error('Invalid PhotoCraft operation.');
+      const requestId = desktop.crypto.randomUUID();
+      const packet = await sendArtwork({requestId,documentId,path,command,args,...(source && {source})},authorize);
+      if ((command === 'mcp.call' || command === 'mcp.import') && packet.projectState)
+        onProjectState?.({...packet.projectState,generation});
+      return packet;
     },
     async liveDrawing({documentId, revision, path, command, args}, authorize) {
       check();

@@ -47,7 +47,7 @@ export function bindCraftChat({editor,view,host,context,valid,invocations,input,
     return file;
   }
   // Only the mounted editor determines the scope of this private call.
-  const saveTools={wordcraft:'save_document',gridcraft:'save_workbook',deckcraft:'save_presentation',pdfcraft:null,solidcraft:'save',cadcraft:'save',opencadstudio:'save'};
+  const saveTools={wordcraft:'save_document',gridcraft:'save_workbook',deckcraft:'save_presentation',pdfcraft:null,solidcraft:'save',photocraft:'doc_save',cadcraft:'save',opencadstudio:'save'};
   const writerMethod=Object.hasOwn(saveTools,host.w.app)?host.w.app+'-mcp':null;
   const saveTool=writerMethod&&saveTools[host.w.app];
   let writer, adopting;
@@ -167,7 +167,7 @@ export function bindCraftChat({editor,view,host,context,valid,invocations,input,
       }
       // Pass the individual operation lifetime through to cancellable Files
       // requests. Cancelling a call does not close the shared editor.
-      const result=writerMethod==='opencadstudio-mcp'||writerMethod==='solidcraft-mcp'?
+      const result=['opencadstudio-mcp','solidcraft-mcp','photocraft-mcp'].includes(writerMethod)?
         await active.native.write(id,args,candidate,check,signal):
         await active.native.write(id,args,candidate,check);
       // The acknowledged save rotates the file token. Save As also retires
