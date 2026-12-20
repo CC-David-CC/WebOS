@@ -47,7 +47,7 @@ export function bindCraftChat({editor,view,host,context,valid,invocations,input,
     return file;
   }
   // Only the mounted editor determines the scope of this private call.
-  const saveTools={wordcraft:'save_document',gridcraft:'save_workbook',deckcraft:'save_presentation',pdfcraft:null,solidcraft:'save'};
+  const saveTools={wordcraft:'save_document',gridcraft:'save_workbook',deckcraft:'save_presentation',pdfcraft:null,solidcraft:'save',cadcraft:'save'};
   const writerMethod=Object.hasOwn(saveTools,host.w.app)?host.w.app+'-mcp':null;
   const saveTool=writerMethod&&saveTools[host.w.app];
   let writer, adopting;

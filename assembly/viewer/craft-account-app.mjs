@@ -198,7 +198,7 @@ export function mountCraftAccount(host, {app, name, extension, recovery, deviceI
       bind(binding);
       // Only a confirmed native save can refresh the folder. Opening or
       // restoring a part also calls bind(), without changing Files.
-      if (app === 'solidcraft' && !guest && valid() && binding.acceptedRevision &&
+      if ((app === 'solidcraft' || app === 'cadcraft') && !guest && valid() && binding.acceptedRevision &&
           host.w.ownerSub === context.owner) {
         const directory = binding.path.split('/').slice(0,-1).join('/');
         for (const other of host.desktop.windows) {
@@ -531,7 +531,7 @@ export function mountCraftAccount(host, {app, name, extension, recovery, deviceI
         host.w.ownerSub = context.owner;
       }
       const editorId = instanceId ?? crypto.randomUUID();
-      editor = connectEditor({host, context, storage, native, frame, element, accountSession, signal:abort.signal,
+      editor = connectEditor({host, context, storage, native, frame, element, appBar, accountSession, signal:abort.signal,
         save:packet => save(packet),
         identity:() => ({ownerId:context.owner, workspaceId:String(host.w.workspace),
           instanceId:editorId, sessionId:session.public.sid}),

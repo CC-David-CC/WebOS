@@ -413,3 +413,21 @@ Use the matching Files, qcodex, Desktop and VectorCraft pins with the
 viewer entry and signed declaration. The development build exceeds
 the viewer size limit. A release must pass the existing package checks.
 No service or deployment settings change with this source review.
+
+## CADCraft measured drawings
+
+Try this in a fresh workspace with CADCraft closed.
+
+> Draw an 80 by 50 mm rectangle starting at (10, 10) and add a 10 mm radius circle at (50, 35). Undo and redo the circle, fit the drawing, save as Documents/Panel.dxf, close it and reopen it from Files. Check the measurements and units. Leave any existing file alone.
+
+For manual entry, use **New mm drawing** and **Draw to size**. In the command line, set the second rectangle point relative to the first with `@80,50`. For the corresponding tool, use absolute corners (10, 10) and (90, 60). Select metric explicitly for a new drawing. Native CADCraft defaults to inches.
+
+The signed browser exposes five `mcp__cadcraft__` tools. Inspect the drawing after the user edits it. Undo and redo apply only to uninterrupted agent changes. A confirmed save retires the current link. For a copy use a new DXF filename. After an uncertain result check Files and the drawing before continuing. The browser supports a subset of native commands, documented in the QCodex README.
+
+In isolated Chromium with software rendering, keyboard and 390-pixel touch emulation produced the same 16,935-byte DXF as scripted tool calls on both layouts. Independent inspection verified millimetres, two entities, the closed rectangle and circle after undo and redo. A person then added a second circle. Undo removed the agent's new line and refused to remove the person's circle. Saving a separate copy preserved the original. Replacing the original with identical bytes blocked a stale write.
+
+This review retains the existing CADCraft component at 2877c11c. Its engine receipt has a stale total size and its compiled bytes contain build paths. Check a clean build before refreshing the binary. The tests used temporary storage and scripted model responses. Signed ARM64 language requests, live Files persistence, billing, physical mobile keyboards and deployment remain pending.
+
+### VectorCraft packaging follow-up
+
+A separate optimized build of the pinned engine projected to 108,894,675 bytes under the unchanged 134,217,728-byte limit. Manual and scripted horizontal flips, export and reopen matched all 16,000 reference pixels. The proof used an explicit Binaryen 133 optimization step with the module features specified after Trunk failed to infer them. Reproduce this step in the regular build before release.
