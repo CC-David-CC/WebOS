@@ -294,3 +294,36 @@ The account save callback also refreshes open Files views under the
 same signed-in owner. A manual blank design acquires its account
 identity when its editor connects. Merely opening or restoring a file
 does not send a folder update.
+
+## Reading notes and saved paths on a phone
+
+[DeckCraft 1aeace5c](https://github.com/CC-David-CC/deckcraft/commit/1aeace5ce8e9a15eacbc111fb9404d27e8436728)
+updates the editor and browser wrapper. Rebuild both together. A
+wrapper update alone leaves the old Undo menu and notice placement
+in the native editor. Use the pinned compiler and offline inputs in
+the app's build instructions. Check the resulting component for local
+source paths before packaging. The 27 presentation tools are unchanged.
+
+At 390 pixels wide, open the notes under the first slide. A missing-font
+notice should leave the notes readable. After the first named save,
+use Undo to switch between Shared and Separate history. The control
+should appear once with no warning. Check that the status line shows
+the saved path. For a long name, use touch or focus the status and
+scroll to read the end. Reopen the presentation to check the order
+and speaker notes of both slides. Confirm the original stayed intact
+when saving a copy.
+
+## PdfCraft page messages
+
+[PdfCraft 211c9a04](https://github.com/CC-David-CC/pdfcraft/commit/211c9a04e6dd485ac22797e2ad260b54d5cd4ddd)
+ties each confirmation to the current document, revision and page.
+Use the same PDF engine and tool catalog. Rotate page 2 of a three-page
+copy to the right. Undo before the five-second message expires and
+check that the page returns to its original orientation and the old
+confirmation clears. Redo, export and reopen the copy. Only the
+second page should have changed. The original must still have its
+original bytes. Repeat after navigating away and back. Check that
+save status and error messages remain independent of the timer.
+
+Both follow-ups require the same browser, signed service and ARM64
+release checks as the original review.
