@@ -22,6 +22,12 @@ Switch to another WebOS workspace while WordCraft has the caret. Return and type
 
 On a desktop keyboard, WordCraft may need another frame before the document accepts text. Desktop keeps early plain typing in memory for that return only, for up to five seconds. It inserts the characters through the same input when ready. A change of target cancels the handoff. No typed text goes to a different editor or to a server through this mechanism. The same document and normal keyboard shortcuts remain under the user's control. IME composition and touch keyboards require separate testing.
 
+### Check terminal keyboard focus
+
+Run `python3 tests/terminal-focus.py` from Desktop with Playwright and Chromium installed. Repeat with the packaged Terminal (ARM64), Terminal and qcodex. Type part of a command, then click the title bar of Files and type more. The command must stay unchanged. Pressing Ctrl+C in Files must leave the shell running. Try a title bar drag and a resize with an input focused in the other window.
+
+Return through the task preview or switch workspaces and back. Type immediately, then interrupt a foreground command with Ctrl+C. Check maximize, restore and tiling. On a touch device, repeat with a shell where you already typed and an untouched shell. Only the former should request keyboard focus on return. Also check access to the toolbar with Tab, the qcodex Apps search, input method composition and a second session finishing startup in the background. Changing focus must leave the editor link and any running job intact.
+
 ## Update the two terminals
 
 Build Terminal (ARM64) first. qcodex imports `output.mjs` and `workspace.mjs` from the Terminal (ARM64) checkout. Pin that exact revision in the WebOS parent and rebuild qcodex against it. Keep both Linux disks separate. A change to the shared browser code requires new app bundles for both launchers. Check the bundle hashes in the app catalog and update the [public cache edition](PUBLIC-APP-CACHE.md) in the same release.
