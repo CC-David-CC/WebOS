@@ -431,3 +431,15 @@ This review retains the existing CADCraft component at 2877c11c. Its engine rece
 ### VectorCraft packaging follow-up
 
 A separate optimized build of the pinned engine projected to 108,894,675 bytes under the unchanged 134,217,728-byte limit. Manual and scripted horizontal flips, export and reopen matched all 16,000 reference pixels. The proof used an explicit Binaryen 133 optimization step with the module features specified after Trunk failed to infer them. Reproduce this step in the regular build before release.
+
+## OpenCADStudio measured DXF workflow
+
+> In OpenCADStudio, make a new drawing in millimetres. Draw an 80 by 50 rectangle with its lower left corner at (10, 10). Centre a radius 10 circle at (50, 35). Undo and redo the circle, fit the drawing and save a new Documents/Panel.dxf. Close it, reopen it in OpenCADStudio and check the dimensions and object count. Leave any existing file untouched.
+
+The five browser tools are listed in `apps/opencadstudio/web/workspace-tools.json`. The signed relay keeps the OpenCADStudio namespace distinct from CADCraft even for identical function names. QCodex uses a fresh metric drawing. For manual entry set INSUNITS to 4 before drawing. Leave existing geometry alone when changing insertion units. Opening a DXF through Files defaults to CADCraft. Use **Open With → OpenCADStudio** to choose the other editor.
+
+Keep the WebOS host and the app version together. The embedded package needs both browser modules and the adjacent readable `assembly/viewer/craft-chat.mjs`. Keep the source archive and notices with the package. The Desktop component, QCodex client and signed relay must agree on the available commands. There is no need for an external desktop session.
+
+In isolated Chromium, both keyboard and emulated touch opened the saved drawing through Files. Independent DXF parsing verified the millimetre header, closed rectangle and circle. Scripted provider tests exercised the actual editor on an Intel UHD 620 and a temporary account store. Editing by hand invalidated the next action. After inspecting again, QCodex could undo its own new edit and could not undo the user's circle. Confirmed saves updated the visible folder. Replacement with identical bytes invalidated the old link's save. No live model, billing or production storage was involved.
+
+The previous engine can leave letters in the command line after Ctrl+Z, Ctrl+Y or Ctrl+S. Clear the field with Esc or use toolbar controls. The native keyboard change is a separate candidate. The present review covers the browser wrapper, signed tool contract and source pins. Recheck the assembled guest, physical phone input, signed language requests, service compatibility, storage, Ledger and rollback before live activation.
