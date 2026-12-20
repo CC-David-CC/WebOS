@@ -33,3 +33,11 @@ A separate ARM64 test used the real browser editor with a scripted provider, a s
 A delay of 52 seconds used to leave WordCraft open without a linked editor. Desktop now allows 90 seconds for that window. A pending blank editor prevents a duplicate blank launch from the same terminal in the same workspace. If loading outlasts the wait, the user can connect the original window from Apps once ready. Changing focus does not authorize a different editor. Manual launches stay independent.
 
 Run `node --test tests/qcodex-wordcraft-delay.test.mjs tests/qcodex-launcher.test.mjs` in Desktop and `node --test tests/wordcraft-guidance.test.mjs tests/desktop.test.mjs tests/config-stream.test.mjs` in the QCodex checkout. The delay tests simulate editor readiness. Repeat with an actual slow connection to check perceived latency.
+
+## Saved model selection
+
+Choose a model and reasoning level in QCodex with `/model`. Start a chat, send a message, let the conversation finish saving, then exit. From a fresh terminal run `qcodex resume` and select that chat. Check the footer before sending a new message. Repeat from the saved chat picker.
+
+With **Use saved model and reasoning on resume** enabled, the selected conversation should recover its recorded settings. A new chat still uses the selected starting model. If the saved model or reasoning setting is unavailable, choose a starting model and turn the option off explicitly. Verify that opening a conversation leaves any goal idle and incurs no model charge.
+
+On browser release `20fa10b5`, an ordinary R730 request created a WordCraft document, wrote its body first, and formatted the heading last. A separate signed browser downloaded the DOCX, checked all three paragraphs and bold formatting, reopened the file and confirmed it was unchanged. This ordinary request succeeded without assistance. The earlier multi-step goal lost the heading, so the revised guidance still needs its own live test.
