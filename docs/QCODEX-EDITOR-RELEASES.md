@@ -1,6 +1,34 @@
 # Browser QCodex editor releases
 
-## Browser catalog checks on 21 December 2026
+## Signed catalog viewer on 21 December 2026
+
+[ksu.codes](https://ksu.codes/) · viewer `daa756588e8b` · ARM64 QCodex 0.179.0 · Qwen4 on R730
+
+All five editors passed a signed task and a separate fresh-browser file check. Each test used synthetic data. We downloaded the results, inspected their contents independently and compared the files after reopening. No model requests were needed for the separate checks.
+
+| Editor | Menu size | Requests | CC | Seconds | Verified outcome |
+| --- | ---: | ---: | ---: | ---: | --- |
+| WordCraft | 45 | 15 | 21,419 | 501 | The `/goal` finished with a bold title and two body paragraphs. The downloaded DOCX matched the visible text. |
+| GridCraft | 48 | 22 | 32,111 | 763 | Changing B2 from 4 to 5 raised the total from $55.00 to $68.75. Three formulas and the cell formats survived. |
+| DeckCraft | 52 | 23 | 20,778 | 621 | The second save was confirmed. Only the XML for slide 2 speaker notes changed in the 45-part PPTX. |
+| PdfCraft | 253 | 12 | 7,627 | 582 | The agent reopened the exact copy it saved. Page 2 alone rotated 90°. The original PDF stayed byte-identical. |
+| SolidCraft | 33 | 19 | 18,600 | 533 | The 80 × 50 mm plate stayed 8 mm thick. The 10 mm copy reopened separately. Volumes were 32,000 and 40,000 mm³. |
+
+The menu sizes include 13 terminal functions. PdfCraft used the entire directory to check reuse across chats. The other four tests used focused menus. The [menu table](browser-qcodex-tools.md) also shows the 175-function PdfCraft option. The request counts include chat titles. Elapsed time covers each browser run through sign-out. The separate reopen is excluded. These are single observations and include different tasks and cache conditions.
+
+### What still takes care
+
+A PDF search overlapped another inspection and succeeded on retry. In DeckCraft an exploratory batch command failed and one inspection overlapped another. The agent recovered. The final save was confirmed and the downloaded file contained exactly the requested change. GridCraft reopened with the same file bytes a second time after a gateway request returned HTTP 403 during the first sign-out. The repeat sign-out was clean. The PDF passed a structural check and rendered on all three pages, though one reader warned about its cross-reference table. When an operation is uncertain, inspect the saved file before repeating a change.
+
+### Directory coverage and speed
+
+The signed launcher listed 182 apps. Seven provided MCP tools, including the five editors, Files and Weather. Desktop and Catalog supplied two additional services. The two-page inventory matched all 184 entries. That check used 4 requests and 9,301 CC. A separate comparison searched all 240 functions, checked a GridCraft schema and identified save operations in each editor. It used 10 requests and 79,521 CC. Earlier lab fixtures used a smaller launcher inventory.
+
+A full-menu prompt took 368.7 seconds to process on its first request. The next request on the same worker reused 74,973 of 75,041 tokens, including conversation text. Prompt processing took 2.8 seconds. The full request took 75.7 seconds, including a 34.9-second checkpoint save. A new chat on that worker reused 67,736 of 70,845 tokens with the same menu. A later call spent 32.6 of 35.8 seconds saving state. Use a focused menu for ordinary editing.
+
+See [catalog and cache checks](https://github.com/CC-David-CC/webos-qcodex/blob/d990c6ce3e3a3958632e51703424b61ece7c81297fe683827d387245e0d2d067/docs/browser-qcodex-179.md), [desktop discovery](https://github.com/CC-David-CC/desktop/blob/8ce4e332a32220481afa0c0bfe0de6b5e0229898/docs/browser-qcodex-179.md), [PDF copy verification](https://github.com/CC-David-CC/pdfcraft/blob/da54cac4480175364befe2aed1c590484a38eb49/docs/browser-qcodex-179.md) and [speaker note verification](https://github.com/CC-David-CC/deckcraft/blob/8f4f0ded2200fd1591b87f9dd2b4523058ea7e13/docs/browser-qcodex-179.md). The [build references](browser-qcodex-sources.md) identify the code used in these tests.
+
+## Isolated catalog checks on 21 December 2026
 
 Two Chromium runs each opened two native ARM64 QCodex terminals in one browser. One run used a single workspace. The second placed the terminals in separate workspaces. WordCraft typed text and read it back. GridCraft wrote different text into B3 and read the value after the WordCraft terminal closed. Both runs deliberately reused the same tool call IDs. Each produced two PostgreSQL chat threads and ten matching zero-cost receipts for scripted requests.
 
@@ -10,7 +38,7 @@ The PdfCraft checks reopened the exact saved copy while preserving the original 
 
 The [component references](browser-qcodex-sources.md) identify this build. These are isolated checks. The signed results below belong to their listed editions.
 
-## Signed editor checks on 21 December 2026
+## Earlier signed editor checks on 21 December 2026
 
 The browser ran QCodex 0.179.0 in an ARM64 Linux guest with Qwen4 on R730. Each test used an isolated account, synthetic files and the regular signed service. The counts include title requests. Credits describe these runs only. Opening a saved file for a separate browser check made no model request.
 

@@ -2,7 +2,7 @@
 
 ## Menu selection in the catalog build
 
-The [client](https://github.com/CC-David-CC/webos-qcodex/blob/e28978e3bc41d4901acadaa2b10af3a6979f4452c312477a58f73ce3805c1c53/docs/browser-qcodex-179.md) selects whole app namespaces for each request. In the five-editor profile the common set includes Desktop, Weather, Files and the four catalog functions. The [relay](https://github.com/CC-David-CC/webos-qcodex/blob/e28978e3bc41d4901acadaa2b10af3a6979f4452c312477a58f73ce3805c1c53/server/__init__.py) knows 278 app functions in 13 namespaces. The selected five-editor profile makes 240 available in nine namespaces. The ARM64 client supplies a separate 13 terminal functions.
+The [client](https://github.com/CC-David-CC/webos-qcodex/blob/d990c6ce3e3a3958632e51703424b61ece7c81297fe683827d387245e0d2d067/docs/browser-qcodex-179.md) selects whole app namespaces for each request. In the five-editor profile the common set includes Desktop, Weather, Files and the four catalog functions. The [relay](https://github.com/CC-David-CC/webos-qcodex/blob/e28978e3bc41d4901acadaa2b10af3a6979f4452c312477a58f73ce3805c1c53/server/__init__.py) knows 278 app functions in 13 namespaces. The selected five-editor profile makes 240 available in nine namespaces. The ARM64 client supplies a separate 13 terminal functions.
 
 | Example request | App functions | Including the terminal |
 | --- | ---: | ---: |
@@ -18,6 +18,10 @@ The [client](https://github.com/CC-David-CC/webos-qcodex/blob/e28978e3bc41d4901a
 Use `mcp__catalog__app_index` for launchable apps and registered services, `mcp__catalog__find_tools` to search across namespaces, `mcp__catalog__describe_tool` for an exact schema and `mcp__catalog__load_apps` to request complete app groups. Follow the returned offset until the result is complete. Apps with no tools can still appear in the launcher.
 
 One request may offer up to 1,024 functions. A single assistant response can contain up to 128 calls. The browser directory indexes up to 32,768 app functions plus its own four tools. Large comparisons can return a read-only reference, followed by descriptions, names or pages as space permits. Check the reported coverage before describing an answer as complete.
+
+### Which apps can the assistant use?
+
+Viewer `daa756588e8b` listed 182 launchable apps and two services for the signed test account. WordCraft, GridCraft, DeckCraft, PdfCraft, SolidCraft, Files and Weather supplied commands. The two services were Desktop and Catalog. The signed directory check verified the tool counts and representative schemas. The [editor checks](QCODEX-EDITOR-RELEASES.md) exercised specific tasks.
 
 ## Earlier signed profile on 21 December 2026
 

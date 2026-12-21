@@ -2,17 +2,21 @@
 
 ## Shared catalog and two terminals
 
-This branch adds a [shared app directory](https://github.com/CC-David-CC/webos-qcodex/blob/e28978e3bc41d4901acadaa2b10af3a6979f4452c312477a58f73ce3805c1c53/docs/browser-qcodex-179.md) for browser QCodex. Ask **Which apps can edit this document?** or **Compare all available app tools.** Each terminal sees the tools for its current task and keeps its own editor connection. Two terminals can work in parallel on different apps. Files still belong to the signed-in account.
+Use the [shared app directory](https://github.com/CC-David-CC/webos-qcodex/blob/d990c6ce3e3a3958632e51703424b61ece7c81297fe683827d387245e0d2d067/docs/browser-qcodex-179.md) in browser QCodex. Ask **Which apps can edit this document?** or **Compare all available app tools.** Each terminal sees the tools for its current task and keeps its own editor connection. Two terminals can work in parallel on different apps. Files still belong to the signed-in account.
 
 [See the verification record](QCODEX-EDITOR-RELEASES.md).
 
-## Signed five-editor checks on 21 December 2026
+## Signed catalog checks on 21 December 2026
+
+Viewer `daa756588e8b` passed five signed editor tasks and a fresh read of each result. A separate two-page query matched every app and service in the signed directory. See [the results](QCODEX-EDITOR-RELEASES.md) for the menu sizes, exact checks, retries and charges.
+
+## Earlier signed five-editor checks on 21 December 2026
 
 Use the [signed release record](QCODEX-EDITOR-RELEASES.md) for current results, request counts, desktop coverage and confirmation gaps. Viewer `44d8252d` exposed eight app namespaces. The sections below retain the earlier isolated tests and build details.
 
 ## Evidence on 20 December 2026
 
-The [WebOS status and guides](browser-qcodex.md) link the [component revisions](browser-qcodex-sources.md) and [MCP inventory](browser-qcodex-tools.md). Signed viewer `e0108600` used [Browser QCodex](https://github.com/CC-David-CC/webos-qcodex/blob/bdaf1f20dc67f981c8cf9005e5ef1b9abb65c3a85404e375b59053a0679414ab/docs/browser-qcodex-179.md), [Native QCodex](https://github.com/CC-David-CC/codex/blob/27faccc57ef346b32f8d7c526af4d10a99d31f8f/docs/browser-qcodex-179.md) at `3e0f7999`, and a 383,651,840-byte guest disk with digest `bf9bcefb`. The model received 28 app functions. The reviews below include work beyond that editor profile.
+The [WebOS status and guides](browser-qcodex.md) link the [component revisions](browser-qcodex-sources.md) and [MCP inventory](browser-qcodex-tools.md). Signed viewer `e0108600` used [Browser QCodex](https://github.com/CC-David-CC/webos-qcodex/blob/d990c6ce3e3a3958632e51703424b61ece7c81297fe683827d387245e0d2d067/docs/browser-qcodex-179.md), [Native QCodex](https://github.com/CC-David-CC/codex/blob/27faccc57ef346b32f8d7c526af4d10a99d31f8f/docs/browser-qcodex-179.md) at `3e0f7999`, and a 383,651,840-byte guest disk with digest `bf9bcefb`. The model received 28 app functions. The reviews below include work beyond that editor profile.
 
 The signed service keeps revisions of goal state in PostgreSQL for the selected chat. After a restart, check status with `/goal`. A paused goal waits for `/goal resume`. In a signed recovery test a confirmed pause survived a late result. Fresh sessions reopened the same goal, one explicit resume continued it, and a confirmed clear left it absent on the next restart. Inspecting status left the chat idle.
 

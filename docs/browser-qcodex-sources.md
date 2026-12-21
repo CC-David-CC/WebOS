@@ -2,6 +2,8 @@
 
 ## Catalog build on 21 December 2026
 
+The [signed results](QCODEX-EDITOR-RELEASES.md) use viewer `daa756588e8befcab38dadb1eb7c0d98a2d614ea761739027638a4e00c1deabf`. These pins record the tested code. Later guide updates are linked from the results.
+
 | Component | Verified source |
 | --- | --- |
 | Browser QCodex and signed relay | [`e28978e3bc41`](https://github.com/CC-David-CC/webos-qcodex/commit/e28978e3bc41d4901acadaa2b10af3a6979f4452c312477a58f73ce3805c1c53) |

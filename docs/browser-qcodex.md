@@ -1,8 +1,14 @@
 # What works in browser QCodex 0.179.0
 
-This branch adds a [shared app directory](https://github.com/CC-David-CC/webos-qcodex/blob/e28978e3bc41d4901acadaa2b10af3a6979f4452c312477a58f73ce3805c1c53/docs/browser-qcodex-179.md) for browser QCodex. Ask **Which apps can edit this document?** or **Compare all available app tools.** Each terminal sees the tools for its current task and keeps its own editor connection. Two terminals can work in parallel on different apps. Files still belong to the signed-in account.
+Use the [shared app directory](https://github.com/CC-David-CC/webos-qcodex/blob/d990c6ce3e3a3958632e51703424b61ece7c81297fe683827d387245e0d2d067/docs/browser-qcodex-179.md) in browser QCodex. Ask **Which apps can edit this document?** or **Compare all available app tools.** Each terminal sees the tools for its current task and keeps its own editor connection. Two terminals can work in parallel on different apps. Files still belong to the signed-in account.
 
 [See the browser tests and signed results by edition](QCODEX-EDITOR-RELEASES.md).
+
+## Signed catalog viewer
+
+Viewer `daa756588e8b` on [ksu.codes](https://ksu.codes/) offered **240 app and service functions**, plus **13 terminal functions**, on 21 December 2026. Signed Qwen4 runs created and reopened a DOCX, recalculated an XLSX, edited PPTX speaker notes, rotated one page of a PDF copy and measured two solid models. The browser offered the tools needed for each task. [Read the results and limits](QCODEX-EDITOR-RELEASES.md) before editing a shared file.
+
+Seven of 182 launchable apps offered tools. Files and Weather join the five editors. Two more namespaces provide Desktop and Catalog operations. A launcher icon alone does not give the assistant control of an app. The browser uses the registered `mcp__<app>__<tool>` names. Linux desktop servers expose more commands for PdfCraft and SolidCraft. [Compare the two environments](QCODEX-EDITOR-RELEASES.md#linux-desktop-checks).
 
 ## Earlier signed five-editor viewer
 
@@ -51,7 +57,7 @@ The browser runs an ARM64 Linux guest. Desktop and the editors stay in the brows
 
 | Guide | What it owns | Evidence on this release line |
 | --- | --- | --- |
-| [Browser QCodex](https://github.com/CC-David-CC/webos-qcodex/blob/bdaf1f20dc67f981c8cf9005e5ef1b9abb65c3a85404e375b59053a0679414ab/docs/browser-qcodex-179.md) | Browser launcher, signed relay, history, model selection and MCP dispatch | Signed ARM64 sessions on R730. Paused goals require explicit resume. |
+| [Browser QCodex](https://github.com/CC-David-CC/webos-qcodex/blob/d990c6ce3e3a3958632e51703424b61ece7c81297fe683827d387245e0d2d067/docs/browser-qcodex-179.md) | Browser launcher, signed relay, history, model selection and MCP dispatch | Signed ARM64 sessions on R730. Paused goals require explicit resume. |
 | [Native QCodex](https://github.com/CC-David-CC/codex/blob/27faccc57ef346b32f8d7c526af4d10a99d31f8f/docs/browser-qcodex-179.md) | Native CLI used to build the browser guest | Native source `3e0f7999`. The browser needs its matching guest and transport. |
 | [Terminal ARM64](https://github.com/CC-David-CC/terminal-arm64/blob/6608b4fa568240597f53ba48272cd49acb2d33b4/docs/browser-qcodex-179.md) | Base Linux terminal and image inputs | Bash ran during startup. The QCodex guest has its own disk and settings. |
 | [Desktop](https://github.com/CC-David-CC/desktop/blob/4c0513fc2aa65f7a539b4323a76184e9da2ff8f4/docs/browser-qcodex-179.md) | Window discovery, focus, editor linking and workspaces | Five app functions offered. Linking and switching workspaces passed with a real document. |
@@ -67,8 +73,8 @@ The browser runs an ARM64 Linux guest. Desktop and the editors stay in the brows
 | --- | ---: | --- | --- |
 | [WordCraft](https://github.com/CC-David-CC/wordcraft/blob/a6de87bc1fcc2012ad259b0f0c6dd8079bc0dba7/docs/browser-qcodex-179.md) | 20 | Live | Separate cursors, focused editing, preserved formatting, save, fresh download, reopening and personal Undo and Redo |
 | [GridCraft](https://github.com/CC-David-CC/gridcraft/blob/a21c05712240c7e2e2139aaeeefc18c00c5b410a/docs/browser-qcodex-179.md) | 23 | Live | Two saved XLSX versions with totals of $55.00 and $68.75. Verified the later file in a fresh browser. |
-| [DeckCraft](https://github.com/CC-David-CC/deckcraft/blob/1d4c91d86ab860c71001a024dcfb61c1923bf0df/docs/browser-qcodex-179.md) | 27 | Live | Two slides and a notes-only change. The second save returned an inconclusive result. The downloaded PPTX and fresh reopen were correct. |
-| [PdfCraft](https://github.com/CC-David-CC/pdfcraft/blob/76077d486a0c0ee8fb71869b949afa0a1172a33f/docs/browser-qcodex-179.md) | 150 | Live | Found the phrase on page 2 and rotated only that page. The original was unchanged. A fresh browser reopened the copy through Files. |
+| [DeckCraft](https://github.com/CC-David-CC/deckcraft/blob/8f4f0ded2200fd1591b87f9dd2b4523058ea7e13/docs/browser-qcodex-179.md) | 27 | Live | The follow-up save was confirmed. Only the notes for slide 2 changed. The file reopened in a fresh browser. |
+| [PdfCraft](https://github.com/CC-David-CC/pdfcraft/blob/da54cac4480175364befe2aed1c590484a38eb49/docs/browser-qcodex-179.md) | 150 | Live | Saved and reopened the linked copy. Only page 2 rotated. The original stayed unchanged. |
 | [SolidCraft](https://github.com/CC-David-CC/solidcraft/blob/1346b47ac333bac45882d8970d537ff1d48a6571/docs/browser-qcodex-179.md) | 8 | Live | Two closed solids measured 32,000 and 40,000 mm³. A fresh browser reopened both. The 8 mm original was unchanged. |
 | [FFmpeg](https://github.com/CC-David-CC/engine-ffmpeg/blob/4bfa65e45efffb84c7d5649feed394ba3a370ec2/docs/browser-qcodex-179.md) | Included in Files | Offered | WAV to FLAC through `mcp__files__convert_audio`. The conversion checks used isolated storage. |
 | [PhotoCraft](https://github.com/CC-David-CC/photocraft/blob/dd1d2983d1b3ed895c21dd9dcecaa2f6d592f03c/docs/browser-qcodex-179.md) | 27 | Isolated | Mirrored PNG, layers and saved projects |

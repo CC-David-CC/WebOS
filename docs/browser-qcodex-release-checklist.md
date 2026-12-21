@@ -30,6 +30,13 @@ Use this checklist for a change to Desktop, a guest, a tool, an editor, Files, t
 - [ ] Repeat the intended task through the ordinary signed browser with an authorized test account. Keep real model testing separate from provider fixtures. Inspect the result independently. Reconcile visible charges, accepted work, title requests, cancellations, postings and pending balances. Check for duplicate or late requests after exit and restart.
 - [ ] End test sessions, remove temporary test data through the normal account lifecycle and hand back the shared window. Keep raw evidence in private storage. Publish only validated outcomes and non-sensitive reproduction steps.
 
+## Measure tool selection and prompt reuse
+
+- [ ] Compare the signed account's paginated directory with its own launcher and registered tools. Keep synthetic providers and smaller lab profiles separate.
+- [ ] Hash the ordered declarations. On the same worker, measure an initial request, a follow-up and a fresh chat. Record actual reused tokens, prompt time, generation time and blocking checkpoint time separately.
+- [ ] Compare the assistant's answer with an independently parsed file and a fresh browser read. Verify original preservation, final path and how many writes occurred after a retry.
+- [ ] Document which tool groups were offered and which operations completed. Keep request charges separate from the cost of manual checks.
+
 ## After every batch
 
 - [ ] Update the affected repositories’ README links and guides with the release date, usage, inputs, controls, exact tool names, dependencies, renderer and device coverage, tests and limitations. For shared code, link each owning repository.
