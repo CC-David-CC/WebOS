@@ -1,5 +1,11 @@
 # Browser QCodex and WordCraft
 
+## Workbook check on 21 December 2026
+
+The next isolated profile adds GridCraft. Its signed-site acceptance is pending. It retains the previous WordCraft and QCodex bundles and pins each GridCraft window to one complete engine edition. Both the desktop and the 390-pixel touch simulation passed the 23 GridCraft and 20 WordCraft tool checks on software rendering. A fresh ARM64 browser session reopened a paused goal without generating. Explicit `/goal resume` continued once. The goal check used a scripted provider and temporary PostgreSQL.
+
+Before enabling GridCraft, verify the [workbook release checks](browser-qcodex-179-review.md#gridcraft-workbook-review). Keep the preceding bundle and its native resources reachable for existing tabs. Restore the previous profile, registry and cache metadata together if the new build fails. Recheck both editors from Files after a switch.
+
 ## Follow-up in review on 21 December 2026
 
 The [browser guide](https://github.com/CC-David-CC/webos-qcodex/blob/02bad696bbde0a4a89db56ad9788a5ac0f1ed17453dee269a410ec6cb959a378/docs/browser-qcodex-179.md) explains the WordCraft path aliases, browser profile and PdfCraft test fix. Repeat a new document, an occupied destination and a deliberate retry using `Documents/`. Compare the two originals and the new file after a fresh login. Open F2 immediately after a new guest starts. Check /model and the previous chat’s saved selection after a restart. Record billing and interruptions separately. This update leaves the editor profile, relay and native CLI unchanged.

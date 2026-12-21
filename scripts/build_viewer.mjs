@@ -101,7 +101,10 @@ for(const [id,name] of [['gridcraft','GridCraft'],['deckcraft','DeckCraft']])if(
   if(receipt.schema!=='webos-component-build/1'||receipt.component!==id||!Array.isArray(receipt.files)||!receipt.files.length)throw Error(id+' build receipt required');
   const selected=execFileSync('git',['-C',path.join(root,'apps',id),'rev-parse','HEAD'],{encoding:'utf8'}).trim();
   if(receipt.sourceCommit!==selected)throw Error(id+' native build must match the selected source exactly');
-  additionalEngines.push({id,name,site,receipt,receiptBytes});
+  // An open workbook can still load its JS, WASM and snippets after a new
+  // deployment. Give the entire native input tree one immutable address.
+  const directory=id==='gridcraft'?id+'/'+hash(receiptBytes):id;
+  additionalEngines.push({id,name,site,receipt,receiptBytes,directory});
 }
 const officeEngines = [...additionalEngines];
 const photoTest = flags['--test-photocraft-site'];
@@ -233,6 +236,9 @@ for(const id of ['calculator','files','text',...(engine?['wordcraft']:[]),...(pd
   const recovery=office
     ? `import * as drafts from '@webos/${id}/recovery';import {createOfficeRecovery} from './assembly/viewer/office-recovery.mjs';const officeRecovery=createOfficeRecovery('${id}','${office.name}',drafts);`
     : 'const officeRecovery=null;';
+  const officeMount=office && office.directory!==id
+    ? `options=>appMount({...options,url:new URL(${JSON.stringify(office.directory+'/index.html')},document.baseURI).href})`
+    : 'appMount';
   const delegation=id==='deckcraft'?',delegatedCommands':'';
   const graphics = graphicsEngines.find(app => app.id===id);
   const graphicsProject = graphics && JSON.stringify({
@@ -257,7 +263,7 @@ for(const id of ['calculator','files','text',...(engine?['wordcraft']:[]),...(pd
       "import {mount as appMount} from '@webos/wordcraft';import {mountAccountApp} from './assembly/viewer/account-app.mjs';import {mountWordcraftLatex} from './assembly/viewer/wordcraft-latex-preview.mjs';export function mount(host){return mountAccountApp(options=>mountWordcraftLatex(appMount,options,host),host,'wordcraft');}":
     id==='vectorcraft'?"export {mount} from './assembly/viewer/vectorcraft-app.mjs';":
     graphics?`import {mountCraftAccount} from './assembly/viewer/craft-account-app.mjs';import {createCraftRecovery} from './assembly/viewer/craft-account-recovery.mjs';const project=${graphicsProject};const recovery=createCraftRecovery(project);export function mount(host){return mountCraftAccount(host,{...project,recovery,reviewWindowClose:true});}`:
-    `import {mount as appMount${delegation}} from '@webos/${id}';import {mountAccountApp} from './assembly/viewer/account-app.mjs';${recovery}export function mount(host){return mountAccountApp(appMount,host,${JSON.stringify(id)},officeRecovery${delegation});}`;
+    `import {mount as appMount${delegation}} from '@webos/${id}';import {mountAccountApp} from './assembly/viewer/account-app.mjs';${recovery}export function mount(host){return mountAccountApp(${officeMount},host,${JSON.stringify(id)},officeRecovery${delegation});}`;
   await emitBuild({stdin:{contents,resolveDir:root,sourcefile:'<viewer-'+id+'>',loader:'js'},outdir:path.join(output,'.virtual-'+id),outExtension:{'.js':'.mjs'}},async files=>{
     // esbuild calls a stdin entry "stdin"; the loader's stable entry is index.
     for(const f of files)f.name=f.name.replace(/^stdin[.]/,'index.');
@@ -1244,7 +1250,7 @@ if(pdfEngine){
   await put('pdfcraft/component-build.json',JSON.stringify(pdfEngine,null,2)+'\n');
 }
 const additionalReceipts=bimcraftEngine ? {bimcraftEngine} : {};
-for(const {id,site,receipt,receiptBytes} of additionalEngines){
+for(const {id,site,receipt,receiptBytes,directory=id} of additionalEngines){
   const trunkSite = id==='photocraft'||graphicsEngines.some(app=>app.id===id && !app.externalModule);
   let total=0;const seen=new Set();
   for(const file of receipt.files){
@@ -1265,10 +1271,16 @@ for(const {id,site,receipt,receiptBytes} of additionalEngines){
       total+=Buffer.byteLength(transformed)+Buffer.byteLength(bootstrap);
       continue;
     }
-    await put(id+'/'+file.path,bytes);total+=bytes.length;
+    await put(directory+'/'+file.path,bytes);
+    // The browser MCP client fetches and authenticates this copy before
+    // offering any tools. Keep the registry in the native edition as well.
+    if(directory!==id && file.path==='mcp-tools.json')await put(id+'/mcp-tools.json',bytes);
+    total+=bytes.length;
   }
-  await put(id+'/component-build.json',receiptBytes);
+  if(directory!==id && !['index.html','mcp-tools.json'].every(name=>seen.has(name)))throw Error('Missing '+id+' entry or MCP registry');
+  await put(directory+'/component-build.json',receiptBytes);
   additionalReceipts[id+'Engine']={sourceCommit:receipt.sourceCommit,bytes:total,receiptSHA256:hash(receiptBytes),
+    ...(directory===id?{}:{directory}),
     ...(graphicsEngines.some(app=>app.id===id)?{sourceTree:receipt.sourceTree}:{})};
 }
 // No backend/package/credential state is included in public output.

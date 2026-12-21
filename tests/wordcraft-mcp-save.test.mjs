@@ -73,6 +73,7 @@ for(const [app,ext,saveTool] of [
           const invocation=invocations.get(candidate);
           assert.ok(Object.isFrozen(candidate));
           assert.deepEqual(invocation.request,{command:id,documentId:target.documentId,resourceId:target.resourceId});
+          if(f.claiming)await f.claiming();
           if(!f.unclaimed){
             assert.equal(invocations.delete(candidate),true);
             invocation.check();
@@ -125,6 +126,54 @@ for(const [app,ext,saveTool] of [
     f.pending=()=>invocations.has(f.candidate);
     return f;
   }
+
+  if(app==='gridcraft'){
+    for(const [label,args] of [
+      ['cell edit',{name:'set_cell',arguments:{cell:'B2',input:'500'}}],
+      ['screenshot',{name:'screenshot',arguments:{path:'/workspace/Documents/Chart.png'}}],
+      ['save',save(copy)]
+    ])test('human input during the Files check stops a pending '+label,async t=>{
+      const f=await fixture(t), call=f.issue(args);
+      const entered=Promise.withResolvers(), release=Promise.withResolvers();
+      f.checking=()=>{entered.resolve();return release.promise;};
+      const pending=call.run();
+      await entered.promise;
+      f.touch();
+      release.resolve();
+      assert.deepEqual(await pending,{applied:false,status:'document-changed'});
+      assert.equal(f.writes,0);
+      assert.equal(f.saved,0);
+      assert.equal(f.finished,1);
+      assert.deepEqual(f.log,['finish']);
+      assert.equal(f.bridge.resource(),f.resource);
+      assert.equal(f.link.signal.aborted,false);
+      await assert.rejects(call.run(),abort);
+      // Input before the next, separately authorized call is allowed.
+      f.touch();
+      assert.equal((await f.issue(save()).run()).status,'saved');
+      assert.equal(f.writes,1);
+    });
+
+    test('input after the Files check still blocks the one-use claim',async t=>{
+      const f=await fixture(t), call=f.issue();
+      f.claiming=f.touch;
+      await assert.rejects(call.run(),abort);
+      assert.equal(f.writes+f.finished+f.saved,0);
+      assert.deepEqual(f.log,[]);
+      assert.equal(f.pending(),false);
+      await assert.rejects(call.run(),abort);
+    });
+
+    test('a revoked writer takes precedence over simultaneous keyboard input',async t=>{
+      const f=await fixture(t), call=f.issue();
+      f.checking=async()=>{f.touch();call.cancel();};
+      await assert.rejects(call.run(),abort);
+      assert.equal(f.writes+f.finished+f.saved,0);
+      assert.deepEqual(f.log,[]);
+      await assert.rejects(call.run(),abort);
+    });
+  }
+
 
   if(app==='pdfcraft'){
     test('copying keeps the original file, version and connection',async t=>{

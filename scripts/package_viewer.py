@@ -41,6 +41,33 @@ def git(folder, *args):
                                    env=dict(os.environ, GIT_OPTIONAL_LOCKS='0', GIT_NO_LAZY_FETCH='1'))
 
 
+def check_gridcraft_edition(engine, receipt_bytes, records):
+    """Match every native file and the client's discovery copy to one receipt."""
+    sha = digest(receipt_bytes)
+    directory = 'gridcraft/' + sha
+    if engine['directory'] != directory or engine['receiptSHA256'] != sha:
+        raise ValueError('Wrong GridCraft edition')
+    receipt = json.loads(receipt_bytes)
+    if receipt['component'] != 'gridcraft' or receipt['sourceCommit'] != engine['sourceCommit']:
+        raise ValueError('Wrong GridCraft source')
+    files = {}
+    for row in receipt['files']:
+        name = row['path']
+        if (not name or name.startswith('/') or '\\' in name or name == 'component-build.json'
+                or {'', '.', '..'}.intersection(name.split('/')) or name in files):
+            raise ValueError('Invalid GridCraft receipt path')
+        files[name] = (row['bytes'], row['sha256'])
+    if not {'index.html', 'mcp-tools.json'} <= files.keys() or sum(n for n, _ in files.values()) != engine['bytes']:
+        raise ValueError('Incomplete GridCraft receipt')
+    expected = {directory + '/' + name: value for name, value in files.items()}
+    expected[directory + '/component-build.json'] = (len(receipt_bytes), sha)
+    expected['gridcraft/mcp-tools.json'] = files['mcp-tools.json']
+    rows = [r for r in records if r['path'].startswith('gridcraft/')]
+    if len(rows) != len(expected) or {r['path']: (r['bytes'], r['sha256']) for r in rows} != expected:
+        raise ValueError('GridCraft engine or catalog differs from the selected build')
+    return files['mcp-tools.json'][0]
+
+
 def main():
     os.umask(0o077)
     parser = argparse.ArgumentParser(description=__doc__)
@@ -132,9 +159,16 @@ def main():
             assert app not in build['apps'] and not engine_bytes, 'Unexpected unselected component: ' + app
             continue
         assert app in build['apps'] and 0 < engine_bytes < OPTIONAL_ENGINES[app]
-        receipt_bytes = (site / app / 'component-build.json').read_bytes()
+        catalog_bytes = 0
+        if app == 'gridcraft' and 'directory' in engine:
+            if not re.fullmatch(r'[0-9a-f]{64}', engine['receiptSHA256']):
+                raise ValueError('Invalid GridCraft receipt hash')
+            receipt_bytes = (site / app / engine['receiptSHA256'] / 'component-build.json').read_bytes()
+            catalog_bytes = check_gridcraft_edition(engine, receipt_bytes, records)
+        else:
+            receipt_bytes = (site / app / 'component-build.json').read_bytes()
         assert digest(receipt_bytes) == engine['receiptSHA256']
-        assert engine_bytes == engine['bytes'] + len(receipt_bytes)
+        assert engine_bytes == engine['bytes'] + len(receipt_bytes) + catalog_bytes
         assert components['apps/' + app] == engine['sourceCommit']
         base_bytes -= engine_bytes
     assert base_bytes < BASE_BYTES, 'Unexpected viewer and baseline engine growth'

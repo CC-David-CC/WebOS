@@ -244,13 +244,23 @@ editor reviews describe isolated work unless a dated result says otherwise.
 
 ## GridCraft workbook review
 
+**21 December 2026 · Isolated profile `438735fd`.** Use a new name for each workbook. In a linked workbook, a person can select another cell while the agent works on an explicitly named range. If input arrives during the Files revision check, the browser refuses that pending command and keeps the link. Ask QCodex to read the current cells before deciding what to do next. A stale command cannot replay itself.
+
+The packaged desktop and 390-pixel touch simulation each exercised all 23 GridCraft tools, including the PNG export. Each ran 126 scripted requests with 117 matched calls and nine refused or cancelled requests. Eleven of the matched calls deliberately exercised error replies. Eight writes matched eight receipts. Independent ZIP and XML checks confirmed numeric inputs, currency, a 10% tax rate, three formulas, $55.00 for four items and $68.75 for five. The original bytes stayed unchanged. Separate keyboard tests covered typing during a delayed file check, refreshing, undo, redo and reopening. The 20 WordCraft tools passed again under this profile. These were software-rendered checks. Physical touch hardware and signed GridCraft requests are still untested in this report.
+
+After assembling the viewer, keep the complete native directory in `gridcraft/<receipt-sha256>/` and the identical tool catalog at `gridcraft/mcp-tools.json`. The loader uses the edition-specific HTML and its relative JS, WebAssembly and notices. The package verifier checks every payload against the receipt and counts the additional 16,345 catalog bytes toward the 64 MiB limit. This engine and the extra catalog total 60,981,137 bytes. Keep the former paths available for existing tabs during an upgrade. The versioned directory and the catalog are public build artifacts. Never include a user workbook in the viewer.
+
+Run `python3 -m unittest discover -s tests -p test_gridcraft_edition.py` and `node --test tests/wordcraft-mcp-save.test.mjs tests/craft-chat-scope.test.mjs`. The app profile in this check contains exactly `wordcraft` and `gridcraft` in `qcodexEditors`. An independent ARM64 client with a scripted provider advertised the five app namespaces four times across two browser processes. A native title request carried no app tools. The production viewer recorded above still uses the WordCraft-only editor profile.
+
 Group 4a adds GridCraft to the shared browser terminal writer. Use
 `apps/gridcraft` at `7bda03514eb8eebcc304d9a13e858aec7b733ba4`, its
 packaged `gridcraft/mcp-tools.json`, and the Desktop and qcodex
-revisions in this tree. Rebuild both WordCraft and GridCraft wrappers
-with the shared `assembly/viewer/craft-chat.mjs`. Include both generated
-Python catalogs with the signed service. Keep the existing WordCraft
-pin and all other applications.
+revisions in this tree. For a clean build, use the shared
+`assembly/viewer/craft-chat.mjs` in both wrappers. This incremental
+candidate rebuilds GridCraft only. The input guard is specific to its
+writer. It retains the previous WordCraft bundle and rechecks it with
+the new profile. Verify both generated Python catalogs in the signed
+service. Keep the existing WordCraft pin and all other applications.
 
 For this pin, run the [GridCraft browser build](https://github.com/CC-David-CC/gridcraft/blob/7bda03514eb8eebcc304d9a13e858aec7b733ba4/webos/README.md)
 with `--profile release`. Keep the pinned fonts, notices and MCP catalog.

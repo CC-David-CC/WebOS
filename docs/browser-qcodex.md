@@ -10,6 +10,10 @@ The signed browser offered **28 app functions across four namespaces**. The wide
 
 This branch pins the [browser changes](https://github.com/CC-David-CC/webos-qcodex/blob/02bad696bbde0a4a89db56ad9788a5ac0f1ed17453dee269a410ec6cb959a378/docs/browser-qcodex-179.md) for WordCraft’s `Documents/` spelling and the guest startup warning. The browser also exercises the PdfCraft revision callback in its tests. Isolated checks with the ARM64 guest and the WordCraft editor passed. The signed results on this page belong to [the previous edition](https://github.com/CC-David-CC/WebOS/blob/54ec791697d9499b888d4fa1e40925a5340156bf/docs/browser-qcodex.md). These changes still need their signed retest.
 
+## GridCraft in isolated testing on 21 December
+
+The [workbook review](browser-qcodex-179-review.md#gridcraft-workbook-review) adds 23 GridCraft tools to the existing four app namespaces. Browser QCodex 0.179.0 offered **51 app functions** in that isolated profile. The signed site in this report still offered **28**. The test browser saved formulas, reopened the workbook at $55.00, then changed the quantity in a copy and reopened it at $68.75. In a separate test, typing while Files checked the workbook stopped the pending edit and kept the window linked. The agent could read again before editing. Signed language requests and charges for GridCraft still need a live check.
+
 ## Try it with a copy
 
 1. Sign in and open **Apps → Programming → qcodex**. Select a model and choose **Open terminal**. Bash is ready first. Run `qcodex` when it finishes loading. Check `/model` before starting paid work.

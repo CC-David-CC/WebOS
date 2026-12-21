@@ -153,11 +153,24 @@ export function bindCraftChat({editor,view,host,context,valid,invocations,input,
     };
     check();
     const file=binding(), candidate=Object.freeze({});
+    // GridCraft takes its native input snapshot after the asynchronous Files
+    // check. Include the time spent waiting for that check in this call only.
+    const gridInput=writerMethod==='gridcraft-mcp'?input:null;
+    let interrupted=false;
+    const interrupt=()=>{interrupted=true;};
+    gridInput?.addEventListener('change',interrupt);
     working=true;
     try {
       await verifyFile(file,signal,check);
+      if(interrupted){
+        grant.finish();
+        return {applied:false,status:'document-changed'};
+      }
       const request={command:id,documentId:file.documentId,resourceId:file.path||'draft:'+file.documentId};
-      invocations.set(candidate,{request,check});
+      // Keep the same proof function for other writers. GridCraft also
+      // checks input at the one-use claim, just before native dispatch.
+      const authorize=gridInput?()=>{check();if(interrupted)stale();}:check;
+      invocations.set(candidate,{request,check:authorize});
       // A PDF copy never replaces the resource in the connected window.
       const save=!!saveTool&&id===writerMethod&&args.name===saveTool;
       if(save){
@@ -199,6 +212,7 @@ export function bindCraftChat({editor,view,host,context,valid,invocations,input,
       grant.finish();
       return result;
     } finally {
+      gridInput?.removeEventListener('change',interrupt);
       invocations.delete(candidate);
       if(adopting?.candidate===candidate){
         adopting=null;
