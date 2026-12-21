@@ -1,19 +1,25 @@
 # Browser QCodex app tools
 
-## Menu selection in the catalog build
+Browser versions `ef3230fe1e92` and `d78b3f5937ca` kept the nine-editor menu from `68b3a3382c01`. The first recognizes named copies in new PhotoCraft and VectorCraft goals. The second tells the model to use the editor first and finish with the path and dimensions it returns. See [the signed tests](QCODEX-EDITOR-RELEASES.md) and [the Linux comparison](#how-the-five-linux-tool-lists-compare).
 
-The [client](https://github.com/CC-David-CC/webos-qcodex/blob/d990c6ce3e3a3958632e51703424b61ece7c81297fe683827d387245e0d2d067/docs/browser-qcodex-179.md) selects whole app namespaces for each request. In the five-editor profile the common set includes Desktop, Weather, Files and the four catalog functions. The [relay](https://github.com/CC-David-CC/webos-qcodex/blob/e28978e3bc41d4901acadaa2b10af3a6979f4452c312477a58f73ce3805c1c53/server/__init__.py) knows 278 app functions in 13 namespaces. The selected five-editor profile makes 240 available in nine namespaces. The ARM64 client supplies a separate 13 terminal functions.
+## Menu selection on the signed desktop
 
-| Example request | App functions | Including the terminal |
+Viewer `68b3a3382c01` on 21 December 2026 offered 278 app and service functions across 13 namespaces, plus 13 terminal functions. The [client](https://github.com/CC-David-CC/webos-qcodex/blob/4782d4877f2cda8b9488078f8eb313912220a1c556cc5f4f16fdaaafc5ebc248/docs/browser-qcodex-179.md) loads whole groups as needed. A file extension may select several editors. For example, `.dxf` selects CADCraft and OpenCADStudio.
+
+| Request example | App and service functions | Including the terminal |
 | --- | ---: | ---: |
 | Ordinary chat | 12 | 25 |
-| Work in WordCraft | 32 | 45 |
-| Work in GridCraft | 35 | 48 |
-| Work in DeckCraft | 39 | 52 |
-| Work in PdfCraft | 162 | 175 |
-| Work in SolidCraft | 20 | 33 |
+| Use WordCraft | 32 | 45 |
+| Use GridCraft | 35 | 48 |
+| Use DeckCraft | 39 | 52 |
+| Use PdfCraft | 162 | 175 |
+| Use SolidCraft | 20 | 33 |
+| Use PhotoCraft | 39 | 52 |
+| Use VectorCraft | 13 | 26 |
+| Name one drawing editor without a file extension | 17 | 30 |
+| Ask about a DXF | 22 | 35 |
 | Use WordCraft and GridCraft | 55 | 68 |
-| Compare every app and tool | 240 | 253 |
+| Compare every app and tool | 278 | 291 |
 
 Use `mcp__catalog__app_index` for launchable apps and registered services, `mcp__catalog__find_tools` to search across namespaces, `mcp__catalog__describe_tool` for an exact schema and `mcp__catalog__load_apps` to request complete app groups. Follow the returned offset until the result is complete. Apps with no tools can still appear in the launcher.
 
@@ -21,7 +27,11 @@ One request may offer up to 1,024 functions. A single assistant response can con
 
 ### Which apps can the assistant use?
 
-Viewer `daa756588e8b` listed 182 launchable apps and two services for the signed test account. WordCraft, GridCraft, DeckCraft, PdfCraft, SolidCraft, Files and Weather supplied commands. The two services were Desktop and Catalog. The signed directory check verified the tool counts and representative schemas. The [editor checks](QCODEX-EDITOR-RELEASES.md) exercised specific tasks.
+The two-page signed check on `68b3a3382c01` matched all 182 launchers and two services. Nine editors offered 266 functions. Files offered two and Weather one. Desktop and Catalog provided another nine. The rest of the launchers had no app commands. The [editor checks](QCODEX-EDITOR-RELEASES.md) cover specific workflows.
+
+Browser QCodex uses the same `mcp__app__function` convention throughout. WordCraft, GridCraft and DeckCraft use generated app catalogs. PdfCraft and SolidCraft expose browser subsets. PhotoCraft has 26 app names and one PNG copy operation. VectorCraft has one browser operation for copying a simple SVG. Both CAD groups have five functions. CADCraft uses selected native entries. OpenCADStudio owns a separate WebOS descriptor. A desktop server can offer a different set.
+
+Earlier viewer `daa756588e8b` offered 240 app functions plus 13 terminal functions. The signed results include that edition because it was used for the first five-editor comparison.
 
 ## Earlier signed profile on 21 December 2026
 
@@ -37,19 +47,36 @@ The [signed service](https://github.com/CC-David-CC/webos-qcodex/blob/bdaf1f20dc
 | --- | --- | ---: | ---: |
 | [WordCraft](https://github.com/CC-David-CC/wordcraft/blob/a6de87bc1fcc2012ad259b0f0c6dd8079bc0dba7/docs/browser-qcodex-179.md) | `mcp__wordcraft` | 20 | 20 |
 | [Desktop](https://github.com/CC-David-CC/desktop/blob/4c0513fc2aa65f7a539b4323a76184e9da2ff8f4/docs/browser-qcodex-179.md) | `mcp__desktop` | 5 | 5 |
-| [Files](https://github.com/CC-David-CC/files/blob/c173c51e1d0ee371d1e14e4e25d7326a268b3674/docs/browser-qcodex-179.md) | `mcp__files` | 2 | 2 |
+| [Files](https://github.com/CC-David-CC/files/blob/d7e52d407e3b671b99112ab63e547950bdeee6c0/docs/browser-qcodex-179.md) | `mcp__files` | 2 | 2 |
 | [Weather](https://github.com/CC-David-CC/pohoda/blob/9bfed0f1cabb172b922a9c6a0a4d156d658f4b28/docs/browser-qcodex-179.md) | `mcp__weather` | 1 | 1 |
 | [GridCraft](https://github.com/CC-David-CC/gridcraft/blob/a21c05712240c7e2e2139aaeeefc18c00c5b410a/docs/browser-qcodex-179.md) | `mcp__gridcraft` | 23 | 23 |
 | [DeckCraft](https://github.com/CC-David-CC/deckcraft/blob/1d4c91d86ab860c71001a024dcfb61c1923bf0df/docs/browser-qcodex-179.md) | `mcp__deckcraft` | 27 | 27 |
 | [PdfCraft](https://github.com/CC-David-CC/pdfcraft/blob/76077d486a0c0ee8fb71869b949afa0a1172a33f/docs/browser-qcodex-179.md) | `mcp__pdfcraft` | 150 | 150 |
 | [SolidCraft](https://github.com/CC-David-CC/solidcraft/blob/1346b47ac333bac45882d8970d537ff1d48a6571/docs/browser-qcodex-179.md) | `mcp__solidcraft` | 8 | 8 |
-| [PhotoCraft](https://github.com/CC-David-CC/photocraft/blob/dd1d2983d1b3ed895c21dd9dcecaa2f6d592f03c/docs/browser-qcodex-179.md) | `mcp__photocraft` | 27 | 0 |
-| [VectorCraft](https://github.com/CC-David-CC/vectorcraft/blob/85ce03cdc958608a619914ee14bd4ce01f7dccc5/docs/browser-qcodex-179.md) | `mcp__vectorcraft` | 1 | 0 |
-| [CADCraft](https://github.com/CC-David-CC/cadcraft/blob/da2071336005b174f0fded453bf04c9858d612db/docs/browser-qcodex-179.md) | `mcp__cadcraft` | 5 | 0 |
-| [OpenCADStudio](https://github.com/CC-David-CC/OpenCADStudio/blob/f5d4a9517cac49e2e130af7576b56cd1fbabb46e/docs/browser-qcodex-179.md) | `mcp__opencadstudio` | 5 | 0 |
+| [PhotoCraft](https://github.com/CC-David-CC/photocraft/blob/4bf8af9814c6b4ae7d1e6dfaacc837f398514086/docs/browser-qcodex-179.md) | `mcp__photocraft` | 27 | 0 |
+| [VectorCraft](https://github.com/CC-David-CC/vectorcraft/blob/d0526a18261be53809ad9d8e7c80b922be564302/docs/browser-qcodex-179.md) | `mcp__vectorcraft` | 1 | 0 |
+| [CADCraft](https://github.com/CC-David-CC/cadcraft/blob/780dc72f142873c43241f1c473c0bb176eeb3b77/docs/browser-qcodex-179.md) | `mcp__cadcraft` | 5 | 0 |
+| [OpenCADStudio](https://github.com/CC-David-CC/OpenCADStudio/blob/e081fafe20066645c4919052ffa6e100d9cdb83d/docs/browser-qcodex-179.md) | `mcp__opencadstudio` | 5 | 0 |
 | **Total app functions** | | **274** | **236** |
 
-## Offered to the signed model
+## How the five Linux tool lists compare
+
+The desktop client asks each registered MCP server for its tools. Browser QCodex gets desktop commands through the WebOS adapters for the active workspace. For example, the model calls `mcp__gridcraft__read_range`. A successful call still depends on the workbook that is open, its current revision and the arguments the editor accepts.
+
+| App | Browser tools | Linux tools | Same name and input structure | Linux only |
+| --- | ---: | ---: | ---: | ---: |
+| WordCraft | 20 | 20 | 20 | 0 |
+| GridCraft | 23 | 23 | 14 | 0 |
+| DeckCraft | 27 | 27 | 21 | 0 |
+| PdfCraft | 150 | 233 | 142 | 83 |
+| SolidCraft | 8 | 23 | 8 | 15 |
+| **Total** | **228** | **326** | **205** | **98** |
+
+Every one of the 228 browser names occurs in the Linux lists. We compared the browser catalog entries for those names to the input schemas returned by the native servers, ignoring descriptions, titles, examples and comments. Of the shared names, 23 had different inputs. For instance, GridCraft has different allowed undo steps, DeckCraft has different export options and PdfCraft has different options for opening a file. Check the current tool description before reusing arguments. A shared schema alone does not establish the results of an operation.
+
+The other four browser editors contributed another 38 functions. We did not compare Linux servers for those editors.
+
+## Tools in the earlier five-editor profile
 
 ### `mcp__wordcraft`
 
@@ -68,7 +95,7 @@ The [signed service](https://github.com/CC-David-CC/webos-qcodex/blob/bdaf1f20dc
 
 ### `mcp__files`
 
-[Files](https://github.com/CC-David-CC/files/blob/c173c51e1d0ee371d1e14e4e25d7326a268b3674/docs/browser-qcodex-179.md) has 2 functions in this namespace.
+[Files](https://github.com/CC-David-CC/files/blob/d7e52d407e3b671b99112ab63e547950bdeee6c0/docs/browser-qcodex-179.md) has 2 functions in this namespace.
 
 - `convert_audio`, `open_document`
 
@@ -141,11 +168,11 @@ The [signed service](https://github.com/CC-David-CC/webos-qcodex/blob/bdaf1f20dc
 - `execute`, `inspect_design`, `measure`, `new_design`, `open`
 - `redo`, `save`, `undo`
 
-## Additional namespaces in source review
+## Graphics and drawing namespaces offered on `68b3a3382c01`
 
 ### `mcp__photocraft`
 
-[PhotoCraft](https://github.com/CC-David-CC/photocraft/blob/dd1d2983d1b3ed895c21dd9dcecaa2f6d592f03c/docs/browser-qcodex-179.md) has 27 functions in this namespace.
+[PhotoCraft](https://github.com/CC-David-CC/photocraft/blob/4bf8af9814c6b4ae7d1e6dfaacc837f398514086/docs/browser-qcodex-179.md) has 27 functions in this namespace.
 
 - `agent_folders`, `command_batch`, `command_list`, `command_run`, `control_call`
 - `doc_close`, `doc_export`, `doc_export_data_sets`, `doc_export_layers`, `doc_import_data_sets`
@@ -156,18 +183,18 @@ The [signed service](https://github.com/CC-David-CC/webos-qcodex/blob/bdaf1f20dc
 
 ### `mcp__vectorcraft`
 
-[VectorCraft](https://github.com/CC-David-CC/vectorcraft/blob/85ce03cdc958608a619914ee14bd4ce01f7dccc5/docs/browser-qcodex-179.md) has 1 function in this namespace.
+[VectorCraft](https://github.com/CC-David-CC/vectorcraft/blob/d0526a18261be53809ad9d8e7c80b922be564302/docs/browser-qcodex-179.md) has 1 function in this namespace.
 
 - `flip_copy`
 
 ### `mcp__cadcraft`
 
-[CADCraft](https://github.com/CC-David-CC/cadcraft/blob/da2071336005b174f0fded453bf04c9858d612db/docs/browser-qcodex-179.md) has 5 functions in this namespace.
+[CADCraft](https://github.com/CC-David-CC/cadcraft/blob/780dc72f142873c43241f1c473c0bb176eeb3b77/docs/browser-qcodex-179.md) has 5 functions in this namespace.
 
 - `execute`, `inspect_drawing`, `new_drawing`, `open`, `save`
 
 ### `mcp__opencadstudio`
 
-[OpenCADStudio](https://github.com/CC-David-CC/OpenCADStudio/blob/f5d4a9517cac49e2e130af7576b56cd1fbabb46e/docs/browser-qcodex-179.md) has 5 functions in this namespace.
+[OpenCADStudio](https://github.com/CC-David-CC/OpenCADStudio/blob/e081fafe20066645c4919052ffa6e100d9cdb83d/docs/browser-qcodex-179.md) has 5 functions in this namespace.
 
 - `execute`, `inspect_drawing`, `new_drawing`, `open`, `save`

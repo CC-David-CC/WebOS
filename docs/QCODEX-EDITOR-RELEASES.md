@@ -1,12 +1,130 @@
 # Browser QCodex editor releases
 
+## Nine editors in browser QCodex
+
+Viewer `ef3230fe1e92` updated named copies at the start of a new browser goal. The nine editor builds stayed unchanged. The [source record](browser-qcodex-sources.md) identifies the tested client. The [tool comparison](browser-qcodex-tools.md#how-the-five-linux-tool-lists-compare) explains the differences from Linux.
+
+## Signed media, graphics and CAD checks on 21 December 2026
+
+[ksu.codes](https://ksu.codes/) · ARM64 QCodex 0.179.0 · Chromium with GPU rendering · Qwen4 on R730
+
+The nine-editor viewer `68b3a3382c01` added CADCraft and OpenCADStudio. Its directory matched all 184 entries on the signed desktop. Eleven of 182 launchable apps supplied tools. Desktop and Catalog supplied two additional services. We verified menu selection and representative operations. We have not exercised every tool with a live model.
+
+| Viewer | Workflow | Signed result and independent check | Requests | CC |
+| --- | --- | --- | ---: | ---: |
+| `daa756588e8b` | Files and FFmpeg | Converted WAV to FLAC and back. Every decoded stereo frame matched. | 5 | 5,238 |
+| `7780806335e7` | PhotoCraft PNG | Mirrored 6,144 pixels. The source stayed byte-identical. | 3 | 9,699 |
+| `7780806335e7` | VectorCraft SVG | A four-rectangle drawing matched all 16,000 mirrored cells. The source stayed byte-identical. | 3 | 7,730 |
+| `68b3a3382c01` | PhotoCraft project | Created a layer named Cobalt above Background. The saved project preview matched the PNG pixel for pixel. | 8 | 11,225 |
+| `68b3a3382c01` | CADCraft DXF | A new metric drawing contained two objects, one after undo and two after redo. Downloaded 16,935 bytes. | 12 | 11,979 |
+| `68b3a3382c01` | OpenCADStudio DXF | The same sequence produced a separate 111,261-byte drawing. | 12 | 8,620 |
+| `68b3a3382c01` | CADCraft direct reopen | We named both tools. The agent opened the file and reported the correct geometry. | 4 | 4,057 |
+| `68b3a3382c01` | OpenCADStudio direct reopen | The agent chose both tools and reported the correct geometry and units. | 4 | 6,704 |
+
+All saved results had fresh-browser checks without a model call. Independent DXF inspection verified millimetres, one closed rectangle 80 × 50 and a circle of radius 10 at (50, 35). Downloads before and after reopening each drawing matched byte for byte. See [editor instructions](browser-qcodex-media-cad.md) and [engine pins](browser-qcodex-sources.md).
+
+### Failures and retries
+
+- A separate PhotoCraft project attempt on `7780806335e7` used 10 requests and 8,118 CC. A WebGPU device request failed. There was no confirmed save. We reproduced the failure and tested the WebGL2 startup retry in isolation. The signed project test then passed on `68b3a3382c01`.
+- In the earlier PNG check, the test expected a different close dialog after the copy was saved. We checked the same source and copy from a fresh session. A separate CAD test first tried to reach Files behind the editor. Repeating that read required no model call.
+- A natural-language CADCraft reopen used `mcp__files__open_document`. Files rejected the relative path. The agent retried with an absolute workspace path, opened the right drawing and read both measurements correctly. This used 5 requests and 5,895 CC. We recorded it separately from the direct open above.
+
+### Which tests benefit from a warm prompt?
+
+The 25-tool menu was enough for `app_index` to return the complete directory in two pages. Four requests including the title cost 9,862 CC. The complete menu adds every registered editor definition. Earlier, a seven-editor trial on `7780806335e7` compared 281 functions for 47,614 CC. The following trial used 291 on `68b3a3382c01`.
+
+| Full menu on R730 | Prompt tokens | Reused | New | Prompt time | Generation | Checkpoint save | Worker total | Browser turn |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| First question, initial request | 77,041 | 0 | 77,041 | 383.64 s | 16.00 s | 33.64 s | 433.3 s | Included below |
+| First question, directory result | 79,806 | 77,386 | 2,420 | 13.92 s | 17.71 s | 35.35 s | 67.1 s | 526.3 s |
+| Second question in the same chat | 80,259 | 80,182 | 77 | 1.61 s | 8.87 s | 34.64 s | 45.2 s | 56.6 s |
+| New chat in a fresh browser | 77,021 | 73,321 | 3,700 | 20.80 s | 5.91 s | 32.54 s | 59.3 s | 81.4 s |
+
+Both full-menu questions in one chat cost 51,732 CC across 4 requests. The separate chat cost 2,595 CC across 2 requests. These totals include generated titles. The timing rows omit titles. The first browser turn spans the first two requests and its title. Browser turns include the user-visible wait. The worker saves state at the end of the request. Cache hits depend on the token prefix, worker and account. They can include earlier conversation text as well as definitions.
+
+QCodex identified both `flip_copy` functions, all eight requested save commands and both `inspect_drawing` functions. The first question also triggered one unwanted `find_tools` lookup. The follow-up and fresh chat answered from the declarations alone. The editor tests used smaller menus where practical. A fresh browser can verify an existing file without sending any prompt.
+
+Two offline checks replayed 245 selection cases each against the signed names, including all 266 editor functions. They used the client’s serializer and local descriptors. The smaller [repository tests](https://github.com/CC-David-CC/webos-qcodex/blob/4782d4877f2cda8b9488078f8eb313912220a1c556cc5f4f16fdaaafc5ebc248/docs/browser-qcodex-179.md#quick-check-without-inference) use synthetic tools to check follow-ups, switching between nine editors and the arrival of a new tool. The JavaScript suite passed 312 tests and the Python suite passed 135, including two new menu tests.
+
+### New goals on saved files
+
+We opened a fresh signed browser chat for each editor and gave QCodex a plain-language `/goal`. Seven goals inspected earlier files on `68b3a3382c01`. We downloaded those files before and after and checked that the linked document, revision and bytes stayed the same. The two graphics goals created fresh copies on `ef3230fe1e92`. All nine editors stayed at the same builds across those two viewer versions. We reopened both sources and copies separately and checked the actual files. Each goal recorded completion once.
+
+| Editor | Independently checked result | Tools offered | Requests | Turn seconds | CC |
+| --- | --- | ---: | ---: | ---: | ---: |
+| WordCraft | Read back the heading and both sentences in order. | 45 | 6 | 185.1 | 10,499 |
+| GridCraft | Read quantity 5, subtotal $62.50, tax $6.25, total $68.75 and all three formulas. | 48 | 7 | 231.2 | 13,530 |
+| DeckCraft | Quoted both slide titles and both sets of notes, including the change to Tuesday. | 52 | 5 | 204.0 | 13,446 |
+| PdfCraft | Found the target phrase on page 2 of 3 and identified the 90-degree rotation. | 175 | 6 | 484.4 | 34,143 |
+| SolidCraft | Measured 80 by 50 by 10 mm and a volume of 40,000 cubic millimetres. | 33 | 6 | 223.0 | 13,581 |
+| CADCraft | Read two objects, an 80 by 50 rectangle and a circle of radius 10 at (50, 35). | 35 | 5 | 207.9 | 13,715 |
+| OpenCADStudio | Read the same geometry in an independently created DXF. | 35 | 5 | 135.1 | 6,608 |
+| VectorCraft | Saved a mirrored SVG. Four rectangles and all 16,000 positions matched. | 26 | 5 | 135.2 | 6,448 |
+| PhotoCraft | Saved a mirrored PNG. All 6,144 pixels matched. | 52 | 10 | 312.5 | 14,655 |
+
+The browser times cover each goal from submission until the reply. They exclude browser startup and the separate downloads. Counts and credits include generated titles. The two DXF goals each offered both drawing editors. Their names distinguish which editor should receive a call.
+
+VectorCraft wrote the copy through `mcp__vectorcraft__flip_copy`. The agent also used its terminal to list the two SVGs and read the first 300 bytes of the copy. We matched those bytes against the download. This run included an extra terminal read, so it did not meet the stricter editor-only check.
+
+PhotoCraft saved the PNG through `mcp__photocraft__flip_copy`. The model then tried three unsupported checks on an unlinked canvas and a PNG file. It used two terminal commands to find and link the window, despite an explicit request for editor tools only. A final `doc_inspect` matched the dimensions. The file check passed and the instruction check failed. Both fresh file checks matched. One sign-out recorded a 403 on a background gateway request. The repeat closed without errors. Neither reopen involved inference.
+
+An earlier PhotoCraft goal ran a terminal inspection before calling the editor. Its first model reply arrived 148.6 seconds after submission, beyond the two-minute file request window. The copy was unconfirmed. Files held only the unchanged original. We stopped the turn after ten requests and 28,294 CC. The separate successful case used new filenames and specified editor tools only. With the same 52 tool definitions on the same worker, prompt processing went from 77.6 seconds with no reused tokens to 22.7 seconds with 12,439 of 17,469 tokens reused. The wording, generated output and tool order also differed.
+
+GridCraft initially rejected an outdated document reference. QCodex listed the windows, found the right sheet and read both the numbers and the formulas. The initial PDF checker omitted the read-only `page_show` function and failed its tool check. A replay of the recorded calls verified the target page, rotation, unchanged revision and identical file downloads. This replay used no additional model credits. An earlier VectorCraft request exposed a problem with the wording “into a new copy named” and the records QCodex writes when the first turn is a goal. The editor rejected the correct filenames. We stopped that attempt after 14 requests and 28,157 CC. No copy appeared and the original stayed at its first revision. Those charges are separate from the table. The browser now matches both names to the current request and recognizes a new native goal. The tests also cover stale or changed goals and ambiguous filenames. PhotoCraft was the randomly selected final example. These short runs leave physical phones and the deferred four-hour shared editing test open.
+
+The two DXF goals ran consecutively on the same worker. The 35 tool declarations matched exactly. CADCraft’s first model prompt reused none of 14,687 tokens and took 64.9 seconds to process. The next chat used OpenCADStudio, reused 9,640 of 14,685 tokens and took 22.7 seconds to process its first prompt. These are prompt timings. The model generated different answers. Each new task still had its own file checks and bill.
+
+### Named copy follow-up
+
+On `d78b3f5937ca` each signed Qwen4 chat used only the editor’s `flip_copy` and `goals__update_goal`. PhotoCraft mirrored a 96 by 64 PNG. VectorCraft mirrored a 160 by 100 SVG made of four rectangles. A fresh browser reopened each pair without another model call. The source files stayed byte-identical and the independent checks matched all 6,144 pixels and 16,000 SVG sample positions.
+
+| Signed goal | Earlier requests | New requests | Earlier reply time | New reply time | Earlier CC | New CC |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| PhotoCraft | 10 | 4 | 312.53 seconds | 105.30 seconds | 14,655 | 4,929 |
+| VectorCraft | 5 | 4 | 135.24 seconds | 143.84 seconds | 6,448 | 9,409 |
+
+Each row compares one saved result per build on R730. Requests include title generation. PhotoCraft reused 12,439 prompt tokens on both first turns. VectorCraft’s earlier first turn reused 8,566 tokens. The later one started cold. The filenames and instructions also varied. These examples show which calls the model made and how much each run cost. They cannot predict a typical speedup.
+
+One free reopen per editor recorded a background HTTP 403 while signing out, after the files passed inspection. Two additional readbacks opened the SVG correctly but timed out waiting for a quiet browser. All sessions signed out with no model work pending. Keep file checks and sign-out checks separate.
+
+## Linux desktop checks with QCodex
+
+On 21 December 2026, QCodex 0.179.0 used Qwen4 on R730 to edit disposable files. Each run started a fresh Linux profile with one editor and a virtual display. The model could use the app’s MCP tools. Shell execution was disabled. Each window was still visible when the QCodex turn ended.
+
+| Editor | Tools at start | First window | Whole task | Completed calls | Refused calls | Input tokens | Cached tokens |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| WordCraft | 20 | 94.96 s | 316.19 s | 11 | 1 | 198,227 | 177,399 |
+| GridCraft | 23 | 92.76 s | 339.74 s | 22 | 0 | 231,481 | 212,883 |
+| DeckCraft | 27 | 103.85 s | 342.87 s | 11 | 1 | 259,329 | 238,131 |
+| PdfCraft full | 233 | 736.56 s | 1,371.20 s | 14 | 1 | 1,408,713 | 1,279,610 |
+| PdfCraft compact | 25 | 100.82 s | 380.12 s | 15 | 2 | 299,092 | 277,392 |
+| SolidCraft | 23 | 145.10 s | 448.39 s | 9 | 1 | 391,828 | 362,275 |
+
+First window measures time from submitting the prompt until a visible editor appeared. Whole task includes model generation, tool calls and the final reply. QCodex reports cumulative input and cached input across a turn. Cached input counts repeated prefixes and can include work from earlier calls. These are individual observations. Context reuse, model choices and host load varied.
+
+### What the saved files showed
+
+* **WordCraft** created a bold heading and two plain paragraphs. Both python-docx and LibreOffice confirmed the text and formatting. A relative save path was refused. QCodex retried with the full path under the agent folder. [Cursor and startup fixes](https://github.com/CC-David-CC/wordcraft/commit/f55f762561cdc9efe24d5d7d2dcd27eff6d5cbf7) were present in this Linux run.
+* **GridCraft** changed quantity from four to five and kept three formulas. LibreOffice calculated the new total as $68.75, up from $55.00.
+* **DeckCraft** added “on Tuesday” to the speaker note on slide two. It recovered from an invalid slide index. Both rendered slides remained pixel identical. Fifteen XML parts changed only in serialization.
+* **PdfCraft** found a phrase on page two and rotated only that page. qpdf, pypdf and PDFium confirmed the file, page angles and pixels. The two PDFs differed only in their modification times. pypdf emitted a cross-reference warning on incremental saves. qpdf’s file check passed.
+* **SolidCraft** changed the existing extrusion of an 80 × 50 mm plate from 8 to 10 mm. A native rebuild without cached geometry and separate boundary checks confirmed 32,000 and 40,000 cubic millimetres. The model retried an open command after supplying an option for a different format. The [Linux window fix](https://github.com/CC-David-CC/solidcraft/commit/9bb405edca9dc210dfd81ddcc98d76d1aa9d46b4) kept unsaved work available when a second scripted client reconnected.
+
+Each supplied original kept its digest. The Linux checks validate the listed tasks. A registered tool count alone cannot establish that every operation works.
+
+### Comparing PdfCraft menus
+
+The same PDF prompt and application binaries took **22 minutes 51 seconds** with all 233 definitions and **6 minutes 20 seconds** with the app’s `--compact` mode. Compact mode started with 23 core tools plus `tool_search` and `tool_call`. The model discovered `page_rotate` and `doc_save_copy` at runtime. Uncached input fell from 129,103 to 21,700 tokens. Both runs encountered a lookup before a PDF was open. The compact run also retried a relative path. The timings include those attempts and came from separate runs, so they do not isolate a cache effect.
+
+For repeatable tests, check the complete menu locally, then exercise a small task-specific menu with inference. Keep the common prefix stable and measure reported cache hits. A new session may start cold.
+
 ## Overlapping inspections in browser QCodex
 
 In an isolated two-terminal test, QCodex asked the same editor for two read-only results in one turn. The previous transport refused one lookup. The [updated client](https://github.com/CC-David-CC/webos-qcodex/blob/1e02122944d0be52568eac90230e95078f833d7c6c116ea99db30b36ea5e180b/docs/browser-qcodex-179.md) returned separate receipts for all four inspections across WordCraft and GridCraft. The test passed in one workspace and again in separate workspaces. Closing one terminal left the other able to read its spreadsheet. The requests used the ARM64 guest and a scripted provider.
 
-A terminal can queue up to three read-only calls on the same connection for up to 12 seconds. A concurrent write receives a busy response. Tests covered changing connections, cancellation, expiry, duplicate calls and unconfirmed results. The signed runs below used the preceding client.
+A terminal can queue up to three read-only calls on the same connection for up to 12 seconds. A concurrent write receives a busy response. Tests covered changing connections, cancellation, expiry, duplicate calls and unconfirmed results. The earlier five-editor runs below used the preceding client. The signed graphics and CAD editions above include the new client.
 
-## Signed catalog viewer on 21 December 2026
+## Earlier signed catalog viewer on 21 December 2026
 
 [ksu.codes](https://ksu.codes/) · viewer `daa756588e8b` · ARM64 QCodex 0.179.0 · Qwen4 on R730
 
@@ -32,7 +150,7 @@ The signed launcher listed 182 apps. Seven provided MCP tools, including the fiv
 
 A full-menu prompt took 368.7 seconds to process on its first request. The next request on the same worker reused 74,973 of 75,041 tokens, including conversation text. Prompt processing took 2.8 seconds. The full request took 75.7 seconds, including a 34.9-second checkpoint save. A new chat on that worker reused 67,736 of 70,845 tokens with the same menu. A later call spent 32.6 of 35.8 seconds saving state. Use a focused menu for ordinary editing.
 
-See [catalog and cache checks](https://github.com/CC-David-CC/webos-qcodex/blob/d990c6ce3e3a3958632e51703424b61ece7c81297fe683827d387245e0d2d067/docs/browser-qcodex-179.md), [desktop discovery](https://github.com/CC-David-CC/desktop/blob/8ce4e332a32220481afa0c0bfe0de6b5e0229898/docs/browser-qcodex-179.md), [PDF copy verification](https://github.com/CC-David-CC/pdfcraft/blob/da54cac4480175364befe2aed1c590484a38eb49/docs/browser-qcodex-179.md) and [speaker note verification](https://github.com/CC-David-CC/deckcraft/blob/8f4f0ded2200fd1591b87f9dd2b4523058ea7e13/docs/browser-qcodex-179.md). The [build references](browser-qcodex-sources.md) identify the code used in these tests.
+See [catalog and cache checks](https://github.com/CC-David-CC/webos-qcodex/blob/4782d4877f2cda8b9488078f8eb313912220a1c556cc5f4f16fdaaafc5ebc248/docs/browser-qcodex-179.md), [desktop discovery](https://github.com/CC-David-CC/desktop/blob/8ce4e332a32220481afa0c0bfe0de6b5e0229898/docs/browser-qcodex-179.md), [PDF copy verification](https://github.com/CC-David-CC/pdfcraft/blob/da54cac4480175364befe2aed1c590484a38eb49/docs/browser-qcodex-179.md) and [speaker note verification](https://github.com/CC-David-CC/deckcraft/blob/8f4f0ded2200fd1591b87f9dd2b4523058ea7e13/docs/browser-qcodex-179.md). The [build references](browser-qcodex-sources.md) identify the code used in these tests.
 
 ## Isolated catalog checks on 21 December 2026
 

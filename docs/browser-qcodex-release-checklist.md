@@ -30,6 +30,16 @@ Use this checklist for a change to Desktop, a guest, a tool, an editor, Files, t
 - [ ] Repeat the intended task through the ordinary signed browser with an authorized test account. Keep real model testing separate from provider fixtures. Inspect the result independently. Reconcile visible charges, accepted work, title requests, cancellations, postings and pending balances. Check for duplicate or late requests after exit and restart.
 - [ ] End test sessions, remove temporary test data through the normal account lifecycle and hand back the shared window. Keep raw evidence in private storage. Publish only validated outcomes and non-sensitive reproduction steps.
 
+## Fast checks before spending credits
+
+- [ ] Run the [menu tests](https://github.com/CC-David-CC/webos-qcodex/blob/4782d4877f2cda8b9488078f8eb313912220a1c556cc5f4f16fdaaafc5ebc248/docs/browser-qcodex-179.md#quick-check-without-inference) after a provider or editor change. Compare fully qualified names with the current browser registrations. Check a newly added definition, same-name commands in two apps, a switch between providers and a follow-up in the original app.
+- [ ] Use one signed model request for an operation and reopen the same saved output in a new browser without inference. If only the verification step failed, preserve the original receipt and recheck the file before repeating a write.
+- [ ] Keep one full-menu chat for the initial and follow-up questions. Use a separate fresh chat on the same worker for the cross-chat comparison. Keep title requests, extra tool calls and failed attempts in the ledger totals.
+- [ ] Record answers and instruction following separately. For example, an accurate answer after an unwanted directory call fails a request to answer from declarations alone.
+
+- [ ] For each editor, record whether the model made the change through the app, used a terminal for inspection or needed a retry. A successful output and compliance with a tools-only instruction are separate checks.
+- [ ] For a freshly started goal, try a named copy in PhotoCraft and VectorCraft. Check a distinct path, one write, an unchanged source, goal completion and a fresh open of both files. Keep failed attempts in the release history.
+
 ## Measure tool selection and prompt reuse
 
 - [ ] Compare the signed account's paginated directory with its own launcher and registered tools. Keep synthetic providers and smaller lab profiles separate.

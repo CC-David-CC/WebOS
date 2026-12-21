@@ -1,8 +1,12 @@
 # Browser qcodex 0.179 source review
 
+## Signed graphics and drawing checks on 21 December 2026
+
+Viewer `d78b3f5937ca` exposes all nine editor groups. [The live results](QCODEX-EDITOR-RELEASES.md) cover representative tasks across successive editions. Use [the media and CAD guide](browser-qcodex-media-cad.md) for the verified formats and [the directory](browser-qcodex-tools.md) for current menu sizes. The earlier component tests below retain their original scope.
+
 ## Shared catalog and two terminals
 
-Use the [shared app directory](https://github.com/CC-David-CC/webos-qcodex/blob/d990c6ce3e3a3958632e51703424b61ece7c81297fe683827d387245e0d2d067/docs/browser-qcodex-179.md) in browser QCodex. Ask **Which apps can edit this document?** or **Compare all available app tools.** Each terminal sees the tools for its current task and keeps its own editor connection. Two terminals can work in parallel on different apps. Files still belong to the signed-in account.
+Use the [shared app directory](https://github.com/CC-David-CC/webos-qcodex/blob/4782d4877f2cda8b9488078f8eb313912220a1c556cc5f4f16fdaaafc5ebc248/docs/browser-qcodex-179.md) in browser QCodex. Ask **Which apps can edit this document?** or **Compare all available app tools.** Each terminal sees the tools for its current task and keeps its own editor connection. Two terminals can work in parallel on different apps. Files still belong to the signed-in account.
 
 [See the verification record](QCODEX-EDITOR-RELEASES.md).
 
@@ -16,7 +20,7 @@ Use the [signed release record](QCODEX-EDITOR-RELEASES.md) for current results, 
 
 ## Evidence on 20 December 2026
 
-The [WebOS status and guides](browser-qcodex.md) link the [component revisions](browser-qcodex-sources.md) and [MCP inventory](browser-qcodex-tools.md). Signed viewer `e0108600` used [Browser QCodex](https://github.com/CC-David-CC/webos-qcodex/blob/d990c6ce3e3a3958632e51703424b61ece7c81297fe683827d387245e0d2d067/docs/browser-qcodex-179.md), [Native QCodex](https://github.com/CC-David-CC/codex/blob/27faccc57ef346b32f8d7c526af4d10a99d31f8f/docs/browser-qcodex-179.md) at `3e0f7999`, and a 383,651,840-byte guest disk with digest `bf9bcefb`. The model received 28 app functions. The reviews below include work beyond that editor profile.
+The [WebOS status and guides](browser-qcodex.md) link the [component revisions](browser-qcodex-sources.md) and [MCP inventory](browser-qcodex-tools.md). Signed viewer `e0108600` used [Browser QCodex](https://github.com/CC-David-CC/webos-qcodex/blob/4782d4877f2cda8b9488078f8eb313912220a1c556cc5f4f16fdaaafc5ebc248/docs/browser-qcodex-179.md), [Native QCodex](https://github.com/CC-David-CC/codex/blob/27faccc57ef346b32f8d7c526af4d10a99d31f8f/docs/browser-qcodex-179.md) at `3e0f7999`, and a 383,651,840-byte guest disk with digest `bf9bcefb`. The model received 28 app functions. The reviews below include work beyond that editor profile.
 
 The signed service keeps revisions of goal state in PostgreSQL for the selected chat. After a restart, check status with `/goal`. A paused goal waits for `/goal resume`. In a signed recovery test a confirmed pause survived a late result. Fresh sessions reopened the same goal, one explicit resume continued it, and a confirmed clear left it absent on the next restart. Inspecting status left the chat idle.
 
@@ -565,9 +569,7 @@ stopped export. Owner changes and window closure stopped the handoff.
 The test used a local model fixture and temporary storage. It does not
 establish signed live ARM64 use, physical phone performance or CC settlement.
 
-The viewer requires matching native PhotoCraft, Files, qcodex, Desktop
-and signed relay revisions. This source review keeps the previous live
-release intact. Use the existing rollback procedure for any later release.
+The viewer requires matching PhotoCraft, Files, qcodex, Desktop and signed relay revisions. A later signed test saved a two-layer project and matching PNG. A device request failure during startup now triggers a single WebGL2 retry before the editor is ready. The failure was forced in isolation. The signed check confirmed file persistence.
 
 ## VectorCraft horizontal SVG copies
 
@@ -613,7 +615,7 @@ The signed browser exposes five `mcp__cadcraft__` tools. Inspect the drawing aft
 
 In isolated Chromium with software rendering, keyboard and 390-pixel touch emulation produced the same 16,935-byte DXF as scripted tool calls on both layouts. Independent inspection verified millimetres, two entities, the closed rectangle and circle after undo and redo. A person then added a second circle. Undo removed the agent's new line and refused to remove the person's circle. Saving a separate copy preserved the original. Replacing the original with identical bytes blocked a stale write.
 
-This review retains the existing CADCraft component at 2877c11c. Its engine receipt has a stale total size and its compiled bytes contain build paths. Check a clean build before refreshing the binary. The tests used temporary storage and scripted model responses. Signed ARM64 language requests, live Files persistence, billing, physical mobile keyboards and deployment remain pending.
+The signed CADCraft component stayed at `2877c11c`. All 26 files matched their individual digests and lengths. The earlier total understated the sum by 620,608 bytes. A separate clean build with remapped paths produced 34,952,438 bytes of assets and the identical 16,935-byte DXF for this fixture. It remains isolated. The signed browser completed the drawing task, save and fresh checks using the earlier package. Physical phone keyboards and large drawings remain untested.
 
 ### VectorCraft packaging follow-up
 
@@ -664,4 +666,4 @@ On a small screen, recent command history can temporarily cover the bottom edge 
 2. Check portrait and landscape touch targets. At 390 CSS pixels with a scale of three, verify that the drawing surface spans 1,170 physical pixels. Match Chromium's device scale with the emulated context and compare the actual device-pixel content box with the backing canvas. Changing only the context scale can make test taps miss their targets.
 3. Repeat the shortcut and DXF tests above. Recheck both the normal input path and the host tracking the same drawing. Preserve the user's other windows and files.
 
-These checks use disposable browser fixtures. A physical phone and a real signed ARM64 qcodex conversation still require their own tests. The release must use the current Files package and registry.
+These checks used disposable browser fixtures. A later signed QCodex session opened, measured and saved a DXF. We reopened it from Files and in a new chat and checked the bytes independently. Physical phone input remains untested. Package the matching Files and registry versions.

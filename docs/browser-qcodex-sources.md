@@ -1,10 +1,27 @@
 # Browser QCodex 0.179.0 sources
 
+## Named artwork copies on 21 December 2026
+
+Signed viewer `d78b3f5937ca446635e9a23d960f4dcc6086c75d49e8dc9b5484dbbaae953ad3` uses [the WebOS component list](https://github.com/CC-David-CC/WebOS/blob/b12339ab1fb5fcc5c516cd336b260c5f9b25ed89/component-sources.json) and [the QCodex client](https://github.com/CC-David-CC/webos-qcodex/tree/a17d08e9e452b0e14d689216e13a00fb0c6158282cc0d936e3d83180ad3d24f8). This build asks QCodex to create the copy directly and treats the editor’s verified path and size as evidence. When there is no linked canvas, the PhotoCraft adapter explains which operations are available. The [preceding client](https://github.com/CC-David-CC/webos-qcodex/tree/aea70be059d175d92befaa57839ceb868ccbe4b8e2166308f80114cb24804238) in [the previous WebOS pin](https://github.com/CC-David-CC/WebOS/blob/d2ecdd20528546c4eaf8ac90aedfaf49670e65b4/component-sources.json) paired named copies with the initial goal and request. Only the QCodex launcher changed. All editor builds, the guest and the server package stayed at their previous versions. The public and signed viewer hashes matched, and we checked 1,091 runtime paths after activation.
+
+## Graphics and DXF viewers on 21 December 2026
+
+Signed viewer `68b3a3382c01cc9fa19d7997c5a09ad9316974bc9481b6008cde4c505a750cbe` used ARM64 QCodex 0.179.0. The earlier graphics viewer was `7780806335e75b7074185de895dec83284f0392c3dc58c2beea87df0d63082d3`. The later edition added both DXF editors and a PhotoCraft startup fallback. The signed service and ARM64 guest were unchanged. The [WebOS source](https://github.com/CC-David-CC/WebOS/tree/e83bc3cb1c8773a1fab2549524a351f76ed7b6c9) includes the viewer fix. The [client source](https://github.com/CC-David-CC/webos-qcodex/tree/1e02122944d0be52568eac90230e95078f833d7c6c116ea99db30b36ea5e180b) includes the read queue. The [updated tests and guide](https://github.com/CC-David-CC/webos-qcodex/blob/4782d4877f2cda8b9488078f8eb313912220a1c556cc5f4f16fdaaafc5ebc248/docs/browser-qcodex-179.md) describe the same client.
+
+| Editor | Engine used by the viewer | Signed workflow guide |
+| --- | --- | --- |
+| PhotoCraft | [`07b7ae10ad7b`](https://github.com/CC-David-CC/photocraft/tree/07b7ae10ad7b0bc881786f6d594293a2bcc1aed8) | [Tested workflow](https://github.com/CC-David-CC/photocraft/blob/4bf8af9814c6b4ae7d1e6dfaacc837f398514086/docs/browser-qcodex-179.md) |
+| VectorCraft | [`8031393b4753`](https://github.com/CC-David-CC/vectorcraft/tree/8031393b4753519aea1344ca547c07845a9e9540) | [Tested workflow](https://github.com/CC-David-CC/vectorcraft/blob/d0526a18261be53809ad9d8e7c80b922be564302/docs/browser-qcodex-179.md) |
+| CADCraft | [`2877c11c0afe`](https://github.com/CC-David-CC/cadcraft/tree/2877c11c0afedf1d2858dad82445ddd0ca6d53a3) | [Tested workflow](https://github.com/CC-David-CC/cadcraft/blob/780dc72f142873c43241f1c473c0bb176eeb3b77/docs/browser-qcodex-179.md) |
+| OpenCADStudio | [`54dc67f8a517`](https://github.com/CC-David-CC/OpenCADStudio/tree/54dc67f8a5177a3d9869a79645b4413ace654de4) | [Tested workflow](https://github.com/CC-David-CC/OpenCADStudio/blob/e081fafe20066645c4919052ffa6e100d9cdb83d/docs/browser-qcodex-179.md) |
+
+The [Files guide](https://github.com/CC-David-CC/files/blob/d7e52d407e3b671b99112ab63e547950bdeee6c0/docs/browser-qcodex-179.md) and [FFmpeg guide](https://github.com/CC-David-CC/engine-ffmpeg/blob/81932169b9d63db67a3669a6756d46065899f5ba/docs/browser-qcodex-179.md) record the audio check. Guide revisions can be newer than engine pins. The [release evidence](QCODEX-EDITOR-RELEASES.md) separates signed operation from the smaller, isolated CADCraft package.
+
 ## Browser client for overlapping inspections
 
 The [browser client at `1e02122944d0`](https://github.com/CC-David-CC/webos-qcodex/commit/1e02122944d0be52568eac90230e95078f833d7c6c116ea99db30b36ea5e180b) uses the same ARM64 guest and signed service code as viewer `daa756588e8b`. Two isolated builds produced the same JavaScript entry file with SHA-256 `a4ee6f6b73696342b122542300b9d976aebd402d159f6e9146fe0ff74329c49b`. See the [terminal checks](QCODEX-EDITOR-RELEASES.md) for test scope.
 
-## Catalog build on 21 December 2026
+## Earlier catalog build on 21 December 2026
 
 The [signed results](QCODEX-EDITOR-RELEASES.md) use viewer `daa756588e8befcab38dadb1eb7c0d98a2d614ea761739027638a4e00c1deabf`. These pins record the tested code. Later guide updates are linked from the results.
 
@@ -44,7 +61,7 @@ Follow a guide for usage and test coverage or the revision link for source. The 
 | [Native QCodex](https://github.com/CC-David-CC/codex/blob/27faccc57ef346b32f8d7c526af4d10a99d31f8f/docs/browser-qcodex-179.md) | `codex` | `guest` | [`3e0f7999a06d`](https://github.com/CC-David-CC/codex/commit/3e0f7999a06db1dc2715f9eb9032b3a161c477c0) |
 | [Terminal ARM64](https://github.com/CC-David-CC/terminal-arm64/blob/6608b4fa568240597f53ba48272cd49acb2d33b4/docs/browser-qcodex-179.md) | `terminal-arm64` | `apps/terminal-arm64` | [`93a251910dcb`](https://github.com/CC-David-CC/terminal-arm64/commit/93a251910dcba38985323d93699e2f4c29c54407) |
 | [Desktop](https://github.com/CC-David-CC/desktop/blob/4c0513fc2aa65f7a539b4323a76184e9da2ff8f4/docs/browser-qcodex-179.md) | `desktop` | `platform/desktop` | [`8de3a881728b`](https://github.com/CC-David-CC/desktop/commit/8de3a881728b2470f38803798b0c800f23a34d0e) |
-| [Files](https://github.com/CC-David-CC/files/blob/c173c51e1d0ee371d1e14e4e25d7326a268b3674/docs/browser-qcodex-179.md) | `files` | `apps/files` | [`949fccf1db46`](https://github.com/CC-David-CC/files/commit/949fccf1db467be8519aab0851c623207bee9e4d) |
+| [Files](https://github.com/CC-David-CC/files/blob/d7e52d407e3b671b99112ab63e547950bdeee6c0/docs/browser-qcodex-179.md) | `files` | `apps/files` | [`949fccf1db46`](https://github.com/CC-David-CC/files/commit/949fccf1db467be8519aab0851c623207bee9e4d) |
 | [Weather](https://github.com/CC-David-CC/pohoda/blob/9bfed0f1cabb172b922a9c6a0a4d156d658f4b28/docs/browser-qcodex-179.md) | `pohoda` | `apps/pohoda` | [`6ce6ae4035ed`](https://github.com/CC-David-CC/pohoda/commit/6ce6ae4035edea47ae25e65d935c6015a578b6bf) |
 | [Weather Maps](https://github.com/CC-David-CC/isobar/blob/fcd284b1dcaaecc1da06c3b6c2ff7ede93750125/docs/browser-qcodex-179.md) | `isobar` | `apps/isobar` | [`2a2d1987acd3`](https://github.com/CC-David-CC/isobar/commit/2a2d1987acd39554c07c8472c57a5e23fefe0770) |
 | [WordCraft](https://github.com/CC-David-CC/wordcraft/blob/faf29c1b4c1f91dc82b063f81518507b9f0e84d9/docs/browser-qcodex-179.md) | `wordcraft` | `apps/wordcraft` | [`efa812b4a147`](https://github.com/CC-David-CC/wordcraft/commit/efa812b4a147e8721e9644b113676155c73dcfc9) |
@@ -52,11 +69,11 @@ Follow a guide for usage and test coverage or the revision link for source. The 
 | [DeckCraft](https://github.com/CC-David-CC/deckcraft/blob/eee4da36a43671b9b7474cde9037d079dcc43f97/docs/browser-qcodex-179.md) | `deckcraft` | `apps/deckcraft` | [`18383575364c`](https://github.com/CC-David-CC/deckcraft/commit/18383575364c66b197c524d1d3d98cf13eb9e618) |
 | [PdfCraft](https://github.com/CC-David-CC/pdfcraft/blob/3acb8cfc26ff1c131be6ebc01ed6919cf0d9125c/docs/browser-qcodex-179.md) | `pdfcraft` | `apps/pdfcraft` | [`59374100c14f`](https://github.com/CC-David-CC/pdfcraft/commit/59374100c14f22543ca8e5d08d63dacad339df72) |
 | [SolidCraft](https://github.com/CC-David-CC/solidcraft/blob/2e7e3ce57da8d89f142c91c407a4aa72b07aa1ce/docs/browser-qcodex-179.md) | `solidcraft` | `apps/solidcraft` | [`389d8aee3463`](https://github.com/CC-David-CC/solidcraft/commit/389d8aee346318c184c3e7e2857f15549fece8f3) |
-| [FFmpeg](https://github.com/CC-David-CC/engine-ffmpeg/blob/4bfa65e45efffb84c7d5649feed394ba3a370ec2/docs/browser-qcodex-179.md) | `engine-ffmpeg` | `engines/ffmpeg` | [`f076ef7e2a76`](https://github.com/CC-David-CC/engine-ffmpeg/commit/f076ef7e2a765721c9e858bf6c737f0d0c5391bb) |
-| [PhotoCraft](https://github.com/CC-David-CC/photocraft/blob/dd1d2983d1b3ed895c21dd9dcecaa2f6d592f03c/docs/browser-qcodex-179.md) | `photocraft` | `apps/photocraft` | [`07b7ae10ad7b`](https://github.com/CC-David-CC/photocraft/commit/07b7ae10ad7b0bc881786f6d594293a2bcc1aed8) |
-| [VectorCraft](https://github.com/CC-David-CC/vectorcraft/blob/85ce03cdc958608a619914ee14bd4ce01f7dccc5/docs/browser-qcodex-179.md) | `vectorcraft` | `apps/vectorcraft` | [`8031393b4753`](https://github.com/CC-David-CC/vectorcraft/commit/8031393b4753519aea1344ca547c07845a9e9540) |
-| [CADCraft](https://github.com/CC-David-CC/cadcraft/blob/da2071336005b174f0fded453bf04c9858d612db/docs/browser-qcodex-179.md) | `cadcraft` | `apps/cadcraft` | [`2877c11c0afe`](https://github.com/CC-David-CC/cadcraft/commit/2877c11c0afedf1d2858dad82445ddd0ca6d53a3) |
-| [OpenCADStudio](https://github.com/CC-David-CC/OpenCADStudio/blob/f5d4a9517cac49e2e130af7576b56cd1fbabb46e/docs/browser-qcodex-179.md) | `OpenCADStudio` | `apps/opencadstudio` | [`54dc67f8a517`](https://github.com/CC-David-CC/OpenCADStudio/commit/54dc67f8a5177a3d9869a79645b4413ace654de4) |
+| [FFmpeg](https://github.com/CC-David-CC/engine-ffmpeg/blob/81932169b9d63db67a3669a6756d46065899f5ba/docs/browser-qcodex-179.md) | `engine-ffmpeg` | `engines/ffmpeg` | [`f076ef7e2a76`](https://github.com/CC-David-CC/engine-ffmpeg/commit/f076ef7e2a765721c9e858bf6c737f0d0c5391bb) |
+| [PhotoCraft](https://github.com/CC-David-CC/photocraft/blob/4bf8af9814c6b4ae7d1e6dfaacc837f398514086/docs/browser-qcodex-179.md) | `photocraft` | `apps/photocraft` | [`07b7ae10ad7b`](https://github.com/CC-David-CC/photocraft/commit/07b7ae10ad7b0bc881786f6d594293a2bcc1aed8) |
+| [VectorCraft](https://github.com/CC-David-CC/vectorcraft/blob/d0526a18261be53809ad9d8e7c80b922be564302/docs/browser-qcodex-179.md) | `vectorcraft` | `apps/vectorcraft` | [`8031393b4753`](https://github.com/CC-David-CC/vectorcraft/commit/8031393b4753519aea1344ca547c07845a9e9540) |
+| [CADCraft](https://github.com/CC-David-CC/cadcraft/blob/780dc72f142873c43241f1c473c0bb176eeb3b77/docs/browser-qcodex-179.md) | `cadcraft` | `apps/cadcraft` | [`2877c11c0afe`](https://github.com/CC-David-CC/cadcraft/commit/2877c11c0afedf1d2858dad82445ddd0ca6d53a3) |
+| [OpenCADStudio](https://github.com/CC-David-CC/OpenCADStudio/blob/e081fafe20066645c4919052ffa6e100d9cdb83d/docs/browser-qcodex-179.md) | `OpenCADStudio` | `apps/opencadstudio` | [`54dc67f8a517`](https://github.com/CC-David-CC/OpenCADStudio/commit/54dc67f8a5177a3d9869a79645b4413ace654de4) |
 
 ## Original review references
 

@@ -1,10 +1,20 @@
 # What works in browser QCodex 0.179.0
 
-Use the [shared app directory](https://github.com/CC-David-CC/webos-qcodex/blob/d990c6ce3e3a3958632e51703424b61ece7c81297fe683827d387245e0d2d067/docs/browser-qcodex-179.md) in browser QCodex. Ask **Which apps can edit this document?** or **Compare all available app tools.** Each terminal sees the tools for its current task and keeps its own editor connection. Two terminals can work in parallel on different apps. Files still belong to the signed-in account.
+Use the [shared app directory](https://github.com/CC-David-CC/webos-qcodex/blob/4782d4877f2cda8b9488078f8eb313912220a1c556cc5f4f16fdaaafc5ebc248/docs/browser-qcodex-179.md) in browser QCodex. Ask **Which apps can edit this document?** or **Compare all available app tools.** Each terminal sees the tools for its current task and keeps its own editor connection. Two terminals can work in parallel on different apps. Files still belong to the signed-in account.
 
 [See the browser tests and signed results by edition](QCODEX-EDITOR-RELEASES.md).
 
-## Signed catalog viewer
+## Nine editors on ksu.codes
+
+**21 December 2026 · Viewer `d78b3f5937ca`.** Open **Apps → Programming → qcodex**, launch the terminal and type `qcodex`. Try “Which apps have tools for opening DXF files?” Ask for the exact editor to work on a file. Choose a new name for a copy and check it in Files.
+
+The signed directory listed 182 launchable apps and two services. Nine editors plus Files and Weather offered tools. The browser starts with 25 functions, adds the relevant editor groups and can offer all 291 for a comparison. See [tool names](browser-qcodex-tools.md) and [measured cache reuse](QCODEX-EDITOR-RELEASES.md).
+
+### Does the desktop have the same tools?
+
+The Linux and browser clients share the `mcp__app__function` naming convention. Each environment advertises what it can use. See the [five-app comparison](browser-qcodex-tools.md#how-the-five-linux-tool-lists-compare) before copying a desktop command into a browser chat.
+
+## Earlier five-editor catalog
 
 Viewer `daa756588e8b` on [ksu.codes](https://ksu.codes/) offered **240 app and service functions**, plus **13 terminal functions**, on 21 December 2026. Signed Qwen4 runs created and reopened a DOCX, recalculated an XLSX, edited PPTX speaker notes, rotated one page of a PDF copy and measured two solid models. The browser offered the tools needed for each task. [Read the results and limits](QCODEX-EDITOR-RELEASES.md) before editing a shared file.
 
@@ -57,11 +67,11 @@ The browser runs an ARM64 Linux guest. Desktop and the editors stay in the brows
 
 | Guide | What it owns | Evidence on this release line |
 | --- | --- | --- |
-| [Browser QCodex](https://github.com/CC-David-CC/webos-qcodex/blob/d990c6ce3e3a3958632e51703424b61ece7c81297fe683827d387245e0d2d067/docs/browser-qcodex-179.md) | Browser launcher, signed relay, history, model selection and MCP dispatch | Signed ARM64 sessions on R730. Paused goals require explicit resume. |
+| [Browser QCodex](https://github.com/CC-David-CC/webos-qcodex/blob/4782d4877f2cda8b9488078f8eb313912220a1c556cc5f4f16fdaaafc5ebc248/docs/browser-qcodex-179.md) | Browser launcher, signed relay, history, model selection and MCP dispatch | Signed ARM64 sessions on R730. Paused goals require explicit resume. |
 | [Native QCodex](https://github.com/CC-David-CC/codex/blob/27faccc57ef346b32f8d7c526af4d10a99d31f8f/docs/browser-qcodex-179.md) | Native CLI used to build the browser guest | Native source `3e0f7999`. The browser needs its matching guest and transport. |
 | [Terminal ARM64](https://github.com/CC-David-CC/terminal-arm64/blob/6608b4fa568240597f53ba48272cd49acb2d33b4/docs/browser-qcodex-179.md) | Base Linux terminal and image inputs | Bash ran during startup. The QCodex guest has its own disk and settings. |
 | [Desktop](https://github.com/CC-David-CC/desktop/blob/4c0513fc2aa65f7a539b4323a76184e9da2ff8f4/docs/browser-qcodex-179.md) | Window discovery, focus, editor linking and workspaces | Five app functions offered. Linking and switching workspaces passed with a real document. |
-| [Files](https://github.com/CC-David-CC/files/blob/c173c51e1d0ee371d1e14e4e25d7326a268b3674/docs/browser-qcodex-179.md) | Account storage, path choices and conversion | Two functions offered. Open, upload, download and reload verified. Same-name folder choices and conversion have separate test coverage. |
+| [Files](https://github.com/CC-David-CC/files/blob/d7e52d407e3b671b99112ab63e547950bdeee6c0/docs/browser-qcodex-179.md) | Account storage, path choices and conversion | Two functions offered. Open, upload, download and reload verified. Same-name folder choices and conversion have separate test coverage. |
 | [Weather](https://github.com/CC-David-CC/pohoda/blob/9bfed0f1cabb172b922a9c6a0a4d156d658f4b28/docs/browser-qcodex-179.md) | Weather forecasts and place selection | One function offered. Review the place and units before relying on a result. |
 | [Weather Maps](https://github.com/CC-David-CC/isobar/blob/fcd284b1dcaaecc1da06c3b6c2ff7ede93750125/docs/browser-qcodex-179.md) | Manual Weather Maps controls | Separate app. No independent map tool in this viewer. |
 
@@ -69,18 +79,18 @@ The browser runs an ARM64 Linux guest. Desktop and the editors stay in the brows
 
 **Live** means a signed browser completed the stated task. **Offered** means the declaration was observed. **Isolated** means the listed checks ran outside the live signed model path. **Untested** indicates missing evidence. Review counts include the live names and exclude terminal tools. The [tool inventory](browser-qcodex-tools.md) lists the exact pairs.
 
-| Guide | Review functions | Signed viewer | What was checked |
+| Guide | Browser functions | Signed test | What was checked across editions |
 | --- | ---: | --- | --- |
 | [WordCraft](https://github.com/CC-David-CC/wordcraft/blob/a6de87bc1fcc2012ad259b0f0c6dd8079bc0dba7/docs/browser-qcodex-179.md) | 20 | Live | Separate cursors, focused editing, preserved formatting, save, fresh download, reopening and personal Undo and Redo |
 | [GridCraft](https://github.com/CC-David-CC/gridcraft/blob/a21c05712240c7e2e2139aaeeefc18c00c5b410a/docs/browser-qcodex-179.md) | 23 | Live | Two saved XLSX versions with totals of $55.00 and $68.75. Verified the later file in a fresh browser. |
 | [DeckCraft](https://github.com/CC-David-CC/deckcraft/blob/8f4f0ded2200fd1591b87f9dd2b4523058ea7e13/docs/browser-qcodex-179.md) | 27 | Live | The follow-up save was confirmed. Only the notes for slide 2 changed. The file reopened in a fresh browser. |
 | [PdfCraft](https://github.com/CC-David-CC/pdfcraft/blob/da54cac4480175364befe2aed1c590484a38eb49/docs/browser-qcodex-179.md) | 150 | Live | Saved and reopened the linked copy. Only page 2 rotated. The original stayed unchanged. |
 | [SolidCraft](https://github.com/CC-David-CC/solidcraft/blob/1346b47ac333bac45882d8970d537ff1d48a6571/docs/browser-qcodex-179.md) | 8 | Live | Two closed solids measured 32,000 and 40,000 mm³. A fresh browser reopened both. The 8 mm original was unchanged. |
-| [FFmpeg](https://github.com/CC-David-CC/engine-ffmpeg/blob/4bfa65e45efffb84c7d5649feed394ba3a370ec2/docs/browser-qcodex-179.md) | Included in Files | Offered | WAV to FLAC through `mcp__files__convert_audio`. The conversion checks used isolated storage. |
-| [PhotoCraft](https://github.com/CC-David-CC/photocraft/blob/dd1d2983d1b3ed895c21dd9dcecaa2f6d592f03c/docs/browser-qcodex-179.md) | 27 | Isolated | Mirrored PNG, layers and saved projects |
-| [VectorCraft](https://github.com/CC-David-CC/vectorcraft/blob/85ce03cdc958608a619914ee14bd4ce01f7dccc5/docs/browser-qcodex-179.md) | 1 | Isolated | Mirrored SVG copy and source preservation |
-| [CADCraft](https://github.com/CC-David-CC/cadcraft/blob/da2071336005b174f0fded453bf04c9858d612db/docs/browser-qcodex-179.md) | 5 | Isolated | Measured rectangle and circle in the default DXF editor |
-| [OpenCADStudio](https://github.com/CC-David-CC/OpenCADStudio/blob/f5d4a9517cac49e2e130af7576b56cd1fbabb46e/docs/browser-qcodex-179.md) | 5 | Isolated | Separate DXF editor, keyboard operations and save recovery. DWG remains manual. |
+| [FFmpeg](https://github.com/CC-David-CC/engine-ffmpeg/blob/81932169b9d63db67a3669a6756d46065899f5ba/docs/browser-qcodex-179.md) | Included in Files | Live | The WAV to FLAC to WAV conversion preserved every sample. |
+| [PhotoCraft](https://github.com/CC-David-CC/photocraft/blob/4bf8af9814c6b4ae7d1e6dfaacc837f398514086/docs/browser-qcodex-179.md) | 27 | Live | All 6,144 pixels of a mirror copy matched. A separate project retained two layers and matched its PNG. |
+| [VectorCraft](https://github.com/CC-David-CC/vectorcraft/blob/d0526a18261be53809ad9d8e7c80b922be564302/docs/browser-qcodex-179.md) | 1 | Live | The original SVG stayed unchanged. Four rectangles were reflected in a new SVG. |
+| [CADCraft](https://github.com/CC-David-CC/cadcraft/blob/780dc72f142873c43241f1c473c0bb176eeb3b77/docs/browser-qcodex-179.md) | 5 | Live | Two measured entities, one after undo and two after redo. A fresh open preserved the file. |
+| [OpenCADStudio](https://github.com/CC-David-CC/OpenCADStudio/blob/e081fafe20066645c4919052ffa6e100d9cdb83d/docs/browser-qcodex-179.md) | 5 | Live | A separate DXF passed the same checks via Open With and the editor’s own tools. DWG editing remains manual. |
 
 See the [media and CAD guide](browser-qcodex-media-cad.md) for exact file formats and build limitations. Phone-width results use touch emulation. Physical phones remain untested in these runs.
 
