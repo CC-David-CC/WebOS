@@ -1,5 +1,11 @@
 # Browser QCodex editor releases
 
+## Overlapping inspections in browser QCodex
+
+In an isolated two-terminal test, QCodex asked the same editor for two read-only results in one turn. The previous transport refused one lookup. The [updated client](https://github.com/CC-David-CC/webos-qcodex/blob/1e02122944d0be52568eac90230e95078f833d7c6c116ea99db30b36ea5e180b/docs/browser-qcodex-179.md) returned separate receipts for all four inspections across WordCraft and GridCraft. The test passed in one workspace and again in separate workspaces. Closing one terminal left the other able to read its spreadsheet. The requests used the ARM64 guest and a scripted provider.
+
+A terminal can queue up to three read-only calls on the same connection for up to 12 seconds. A concurrent write receives a busy response. Tests covered changing connections, cancellation, expiry, duplicate calls and unconfirmed results. The signed runs below used the preceding client.
+
 ## Signed catalog viewer on 21 December 2026
 
 [ksu.codes](https://ksu.codes/) · viewer `daa756588e8b` · ARM64 QCodex 0.179.0 · Qwen4 on R730

@@ -1,5 +1,9 @@
 # Browser QCodex 0.179.0 sources
 
+## Browser client for overlapping inspections
+
+The [browser client at `1e02122944d0`](https://github.com/CC-David-CC/webos-qcodex/commit/1e02122944d0be52568eac90230e95078f833d7c6c116ea99db30b36ea5e180b) uses the same ARM64 guest and signed service code as viewer `daa756588e8b`. Two isolated builds produced the same JavaScript entry file with SHA-256 `a4ee6f6b73696342b122542300b9d976aebd402d159f6e9146fe0ff74329c49b`. See the [terminal checks](QCODEX-EDITOR-RELEASES.md) for test scope.
+
 ## Catalog build on 21 December 2026
 
 The [signed results](QCODEX-EDITOR-RELEASES.md) use viewer `daa756588e8befcab38dadb1eb7c0d98a2d614ea761739027638a4e00c1deabf`. These pins record the tested code. Later guide updates are linked from the results.
