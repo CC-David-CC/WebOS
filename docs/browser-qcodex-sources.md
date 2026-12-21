@@ -1,5 +1,19 @@
 # Browser QCodex 0.179.0 sources
 
+## Catalog build on 21 December 2026
+
+| Component | Verified source |
+| --- | --- |
+| Browser QCodex and signed relay | [`e28978e3bc41`](https://github.com/CC-David-CC/webos-qcodex/commit/e28978e3bc41d4901acadaa2b10af3a6979f4452c312477a58f73ce3805c1c53) |
+| ARM64 guest source | [`a45bf2301525`](https://github.com/CC-David-CC/codex/commit/a45bf2301525ef0082872c6338d8f2b9b9cf011c) |
+| WebOS desktop shell | [`3455e5c76072`](https://github.com/CC-David-CC/desktop/commit/3455e5c760729d4455f6835dbfbc52698f81b459) |
+| PdfCraft | [`2f4e9822fc69`](https://github.com/CC-David-CC/pdfcraft/commit/2f4e9822fc69531d5f3422cd50021d99034d7e10) |
+| DeckCraft | [`ec580318efee`](https://github.com/CC-David-CC/deckcraft/commit/ec580318efeed9a97db6ef96a0f3ad33cf78ce51) |
+
+The [component manifest](../component-sources.json) selects the browser client. The other three components are Git submodules. [The guest lock](https://github.com/CC-David-CC/webos-qcodex/blob/e28978e3bc41d4901acadaa2b10af3a6979f4452c312477a58f73ce3805c1c53/guest/guest-lock.json) records the native build. The ARM64 disk SHA-256 is `3e3743fba3b059e8157786a016f67b80184db1eace6df118adfd5354076a5860` and the QCodex bundle SHA-256 is `196973541ae8bef438ac19614693e16961efdf921f1f92b5ac7c1a5089351ccf`. Two isolated package builds reproduced the same files. [Review the test results](QCODEX-EDITOR-RELEASES.md).
+
+## Previous five-editor viewer
+
 The [editor release record](QCODEX-EDITOR-RELEASES.md) separates results by viewer. The five-editor viewer is `44d8252d090042ae5f89fb04d22211ab6893fa2df442b3a801a2c3ceb3d70c06`. Its [browser client](https://github.com/CC-David-CC/webos-qcodex/tree/bdaf1f20dc67f981c8cf9005e5ef1b9abb65c3a85404e375b59053a0679414ab) includes the complete-menu streaming fix. This review branch pins that source in [component-sources.json](../component-sources.json). The editor guides link the native launcher work separately. Those Linux-only changes do not replace the browser engine pins.
 
 ## Earlier signed WordCraft profile

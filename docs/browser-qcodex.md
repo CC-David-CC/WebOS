@@ -1,5 +1,11 @@
 # What works in browser QCodex 0.179.0
 
+This branch adds a [shared app directory](https://github.com/CC-David-CC/webos-qcodex/blob/e28978e3bc41d4901acadaa2b10af3a6979f4452c312477a58f73ce3805c1c53/docs/browser-qcodex-179.md) for browser QCodex. Ask **Which apps can edit this document?** or **Compare all available app tools.** Each terminal sees the tools for its current task and keeps its own editor connection. Two terminals can work in parallel on different apps. Files still belong to the signed-in account.
+
+[See the browser tests and signed results by edition](QCODEX-EDITOR-RELEASES.md).
+
+## Earlier signed five-editor viewer
+
 **21 December 2026 · [ksu.codes](https://ksu.codes/) · viewer `44d8252d`**
 
 QCodex works with WordCraft, GridCraft, DeckCraft, PdfCraft and SolidCraft. Open a test file, specify the exact file name and describe your change. The [signed results](QCODEX-EDITOR-RELEASES.md) include independent file checks and reopening in a fresh browser. Review the saved copy before relying on an operation that returned an uncertain result.

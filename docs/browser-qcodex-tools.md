@@ -1,5 +1,26 @@
 # Browser QCodex app tools
 
+## Menu selection in the catalog build
+
+The [client](https://github.com/CC-David-CC/webos-qcodex/blob/e28978e3bc41d4901acadaa2b10af3a6979f4452c312477a58f73ce3805c1c53/docs/browser-qcodex-179.md) selects whole app namespaces for each request. In the five-editor profile the common set includes Desktop, Weather, Files and the four catalog functions. The [relay](https://github.com/CC-David-CC/webos-qcodex/blob/e28978e3bc41d4901acadaa2b10af3a6979f4452c312477a58f73ce3805c1c53/server/__init__.py) knows 278 app functions in 13 namespaces. The selected five-editor profile makes 240 available in nine namespaces. The ARM64 client supplies a separate 13 terminal functions.
+
+| Example request | App functions | Including the terminal |
+| --- | ---: | ---: |
+| Ordinary chat | 12 | 25 |
+| Work in WordCraft | 32 | 45 |
+| Work in GridCraft | 35 | 48 |
+| Work in DeckCraft | 39 | 52 |
+| Work in PdfCraft | 162 | 175 |
+| Work in SolidCraft | 20 | 33 |
+| Use WordCraft and GridCraft | 55 | 68 |
+| Compare every app and tool | 240 | 253 |
+
+Use `mcp__catalog__app_index` for launchable apps and registered services, `mcp__catalog__find_tools` to search across namespaces, `mcp__catalog__describe_tool` for an exact schema and `mcp__catalog__load_apps` to request complete app groups. Follow the returned offset until the result is complete. Apps with no tools can still appear in the launcher.
+
+One request may offer up to 1,024 functions. A single assistant response can contain up to 128 calls. The browser directory indexes up to 32,768 app functions plus its own four tools. Large comparisons can return a read-only reference, followed by descriptions, names or pages as space permits. Check the reported coverage before describing an answer as complete.
+
+## Earlier signed profile on 21 December 2026
+
 The signed ARM64 guest on viewer `44d8252d` offered **236 app functions** in eight namespaces and 13 `mcp__codex_tui` functions. This makes 249 namespaced functions in those requests. The larger source review includes 274 app functions in twelve namespaces. Each count describes declarations. Only the workflows in the [release record](QCODEX-EDITOR-RELEASES.md) were exercised with a live model.
 
 ## Read a tool name

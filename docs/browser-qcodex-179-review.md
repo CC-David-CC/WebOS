@@ -1,5 +1,11 @@
 # Browser qcodex 0.179 source review
 
+## Shared catalog and two terminals
+
+This branch adds a [shared app directory](https://github.com/CC-David-CC/webos-qcodex/blob/e28978e3bc41d4901acadaa2b10af3a6979f4452c312477a58f73ce3805c1c53/docs/browser-qcodex-179.md) for browser QCodex. Ask **Which apps can edit this document?** or **Compare all available app tools.** Each terminal sees the tools for its current task and keeps its own editor connection. Two terminals can work in parallel on different apps. Files still belong to the signed-in account.
+
+[See the verification record](QCODEX-EDITOR-RELEASES.md).
+
 ## Signed five-editor checks on 21 December 2026
 
 Use the [signed release record](QCODEX-EDITOR-RELEASES.md) for current results, request counts, desktop coverage and confirmation gaps. Viewer `44d8252d` exposed eight app namespaces. The sections below retain the earlier isolated tests and build details.

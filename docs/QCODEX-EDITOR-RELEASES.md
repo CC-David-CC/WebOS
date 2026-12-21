@@ -1,5 +1,15 @@
 # Browser QCodex editor releases
 
+## Browser catalog checks on 21 December 2026
+
+Two Chromium runs each opened two native ARM64 QCodex terminals in one browser. One run used a single workspace. The second placed the terminals in separate workspaces. WordCraft typed text and read it back. GridCraft wrote different text into B3 and read the value after the WordCraft terminal closed. Both runs deliberately reused the same tool call IDs. Each produced two PostgreSQL chat threads and ten matching zero-cost receipts for scripted requests.
+
+The candidate loaded 12 common app functions for ordinary chat, 32 for WordCraft and 35 for GridCraft. A directory comparison offered all 240 app functions plus 13 terminal functions. In a separate capacity test, 100 synthetic providers supplied 2,000 additional definitions as read-only reference data. The test compared every schema. No synthetic provider was installed on the service.
+
+The PdfCraft checks reopened the exact saved copy while preserving the original window and rejected an intervening revision. DeckCraft confirmed a save after AutoSave without repeating the write and refused a changed file. GridCraft now accepts a one-cell read as either `B3` or `B3:B3`. The saved-goal test paused, reopened, stayed idle on Enter and `/goal`, then completed one turn on `/goal resume`. It recorded all 80 tokens across the two scripted turns.
+
+The [component references](browser-qcodex-sources.md) identify this build. These are isolated checks. The signed results below belong to their listed editions.
+
 ## Signed editor checks on 21 December 2026
 
 The browser ran QCodex 0.179.0 in an ARM64 Linux guest with Qwen4 on R730. Each test used an isolated account, synthetic files and the regular signed service. The counts include title requests. Credits describe these runs only. Opening a saved file for a separate browser check made no model request.

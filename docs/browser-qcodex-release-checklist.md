@@ -14,6 +14,9 @@ Use this checklist for a change to Desktop, a guest, a tool, an editor, Files, t
 
 ## Prove the candidate in isolation
 
+- [ ] Compare a small prompt, a named editor, a multi-app prompt and a directory-wide request. Verify the menu and any read-only fallback independently. Check the first and last pages for gaps.
+- [ ] In one signed-in desktop open two terminals, first in one workspace and then across workspaces. Give them different documents and identical test call IDs. Close one with the other still working. Verify the surviving editor, distinct histories and both sets of receipts.
+- [ ] Delay the final usage event on a goal. Check pause, fresh browser, idle status and one explicit resume. Compare usage against the original replies.
 - [ ] Run component tests, integration tests and a fresh browser with the built assets. Record the renderer and whether a real device or emulation was used. Test keyboard and touch, resizing, focus, workspace changes and returning to the window. A simulated provider proves only that path.
 - [ ] Use synthetic files. Try an ordinary task, a multi-step goal and a recoverable failure. Type during a command. Verify the linked document, separate cursors and both history modes where implemented. After a conflict require a fresh read and selection. Check refusal after revocation or replacement. Ensure a retry cannot duplicate an edit.
 - [ ] Save a copy, test an existing destination and interrupt a request. Download and independently inspect the result. Verify the original remains intact. Reopen with a fresh browser and compare the result again. For a read-only tool, compare with its source and confirm no changes.
