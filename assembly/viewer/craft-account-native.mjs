@@ -13,9 +13,47 @@ export function connectCraftAccount(frame, {app, name, url, signal, originalStor
   const waiting = new Map();
   const abort = () => dispose(new DOMException(`${name} view closed.`, 'AbortError'));
 
+  // PhotoCraft selects WebGPU before announcing its account session. A browser
+  // can expose an adapter and still fail requestDevice. Only retry this failed
+  // startup. A ready editor must never be reloaded or sent the same edit twice.
+  let startupObserver;
+  function stopWatchingStartup() {
+    startupObserver?.disconnect();
+    startupObserver = undefined;
+    frame.removeEventListener('load', watchPhotoStartup);
+  }
+
+  function watchPhotoStartup() {
+    startupObserver?.disconnect();
+    const doc = frame.contentDocument;
+    if (closed || nativeDocument || !doc || doc.URL !== url.href) return;
+    const status = doc.getElementById('photocraft_loading');
+    if (!status) return;
+    function inspect() {
+      if (closed || nativeDocument || doc !== frame.contentDocument || doc.URL !== url.href) return;
+      const error = status.firstElementChild?.textContent || '';
+      if (!error.startsWith('PhotoCraft failed to start:')) return;
+      startupObserver.disconnect();
+      if (url.searchParams.has('webgl')) {
+        unavailable('PhotoCraft could not start with WebGL2. Check browser graphics support.');
+      } else if (/requestDevice|GPUAdapter|vkCreateDevice/.test(error)) {
+        url = new URL(url);
+        url.searchParams.set('webgl', '1');
+        frame.src = url.href;
+      } else {
+        unavailable('PhotoCraft could not start. Check the message in the editor.');
+      }
+    }
+    startupObserver = new desktop.MutationObserver(inspect);
+    startupObserver.observe(status, {childList:true, subtree:true, characterData:true});
+    inspect();
+  }
+
+
   function dispose(error = new Error(`${name} native view closed.`)) {
     if (closed) return;
     closed = error;
+    stopWatchingStartup();
     originalAccess = undefined;
     desktop.removeEventListener('message', receive);
     frame.removeEventListener('load', verifyDocument);
@@ -78,6 +116,7 @@ export function connectCraftAccount(frame, {app, name, url, signal, originalStor
         return;
       }
       nativeDocument = doc;
+      stopWatchingStartup();
       generation = data.generation;
     }
     if (!generation || generation !== data.generation) return;
@@ -221,6 +260,10 @@ export function connectCraftAccount(frame, {app, name, url, signal, originalStor
 
   desktop.addEventListener('message', receive);
   frame.addEventListener('load', verifyDocument);
+  if (app === 'photocraft' && url.pathname === '/photocraft/index.html' &&
+      url.searchParams.get('host') === 'webos-account' && desktop.MutationObserver) {
+    frame.addEventListener('load', watchPhotoStartup);
+  }
   const ready = expect('ready', () => true, 120_000, true);
   signal?.addEventListener('abort', abort, {once:true});
   if (signal?.aborted) abort();

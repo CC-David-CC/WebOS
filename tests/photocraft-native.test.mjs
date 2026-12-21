@@ -9,7 +9,7 @@ const name = 'Pictures/Project.pcraft';
 
 function fixture(testContext, app = 'photocraft', name = 'PhotoCraft', originalStore, options = {}) {
   const editorURL = new URL('/'+app+'/index.html?host=webos-account',url);
-  const desktop = Object.assign(new EventTarget(), {location:url, crypto:{randomUUID}});
+  const desktop = Object.assign(new EventTarget(), {location:url, crypto:{randomUUID}, MutationObserver:options.MutationObserver});
   const sent = [], saves = [], localFiles = [];
   const frame = Object.assign(new EventTarget(), {
     ownerDocument:{defaultView:desktop},
@@ -404,4 +404,83 @@ test('a rejected PhotoCraft authorization consumes the attempt and no later rend
   receive('operation-result',{requestId:body.requestId,documentId:'4',result:'{"revision":"8"}'});
   await assert.rejects(result,/did not admit/);
   assert.equal(frame.contentWindow.__webosPhotoCommit,undefined);
+});
+
+function rendererFixture(t, app = 'photocraft') {
+  const unavailable = [];
+  const observers = new Set();
+  class StartupObserver {
+    constructor(callback) { this.fire = callback; }
+    observe(target) { this.target = target; observers.add(this); }
+    disconnect() { observers.delete(this); }
+  }
+  const fixtureState = fixture(t, app, app === 'photocraft' ? 'PhotoCraft' : 'CADCraft',
+    undefined, {MutationObserver:StartupObserver, onUnavailable:reason => unavailable.push(reason)});
+  const {frame} = fixtureState;
+  function load(href = frame.src) {
+    const status = {firstElementChild:{textContent:'Loading PhotoCraft'}};
+    frame.contentDocument = {URL:href, getElementById:id => id === 'photocraft_loading' ? status : null};
+    frame.dispatchEvent(new Event('load'));
+    return (text = "PhotoCraft failed to start: Failed to execute 'requestDevice' on 'GPUAdapter': VK_ERROR_DEVICE_LOST") => {
+      status.firstElementChild.textContent = text;
+      for (const obs of Array.from(observers)) if (obs.target === status) obs.fire();
+    };
+  }
+  return {...fixtureState, observers, unavailable, load};
+}
+
+test('PhotoCraft retries a WebGPU device failure once before any document is opened', async t => {
+  const {frame, receive, native, sent, observers, load} = rendererFixture(t);
+  const oldAddress = frame.src;
+  const fail = load();
+  fail();
+  assert.equal(frame.src, oldAddress + '&webgl=1');
+  assert.deepEqual(sent, []);
+  assert.equal(observers.size, 0);
+  receive('ready');
+  assert.throws(() => native.assertLive(), /has not started/);
+  load();
+  receive('ready', {generation:'c'.repeat(32)});
+  await native.ready;
+  native.assertLive();
+  assert.equal(observers.size, 0);
+  fail();
+  const started = native.start();
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].generation, 'c'.repeat(32));
+  receive('started', {generation:'c'.repeat(32), requestId:sent[0].requestId, ok:true});
+  await started;
+});
+
+test('PhotoCraft does not retry a failed WebGL startup or wait for the long initial timeout', async t => {
+  const {frame, native, sent, load, unavailable, observers} = rendererFixture(t);
+  load()();
+  const fallback = frame.src;
+  load()('PhotoCraft failed to start: no usable adapter');
+  await assert.rejects(native.ready, /WebGL2/);
+  assert.equal(unavailable.length, 1);
+  assert.equal(observers.size, 0);
+  assert.deepEqual(sent, []);
+  assert.equal(frame.src, fallback);
+});
+
+test('A renderer error cannot reload an open document, a different view or a closed account', async t => {
+  for (const mode of ['ready','aborted','different-document','other-editor','other-error']) {
+    const {frame, controller, native, load, receive, observers} = rendererFixture(t, mode === 'other-editor' ? 'cadcraft' : 'photocraft');
+    const initial = frame.src;
+    const fail = load();
+    if (mode === 'ready') {
+      receive('ready');
+      await native.ready;
+    } else {
+      native.ready.catch(() => {});
+    }
+    if (mode === 'aborted') controller.abort();
+    if (mode === 'different-document') frame.contentDocument = {URL:initial};
+    if (mode === 'other-error') fail('PhotoCraft failed to start: invalid account view');
+    else fail();
+    assert.equal(frame.src, initial);
+    controller.abort();
+    assert.equal(observers.size, 0);
+  }
 });
