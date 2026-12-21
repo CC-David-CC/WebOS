@@ -88,25 +88,26 @@ if (wordcraft) {
 if(engine.schema!=='webos-component-build/1'||engine.component!=='wordcraft'||!Array.isArray(engine.files)||!engine.files.length)throw Error('WordCraft build receipt required');
 execFileSync('git',['-C',path.join(root,'apps/wordcraft'),'merge-base','--is-ancestor',engine.sourceCommit,'HEAD']);
 }
-let pdfcraft=null,pdfEngine=null;
-if(flags['--pdfcraft-site']){
-  pdfcraft=path.resolve(flags['--pdfcraft-site']);pdfEngine=JSON.parse(await readFile(path.join(pdfcraft,'component-build.json'),'utf8'));
-  if(pdfEngine.schema!=='webos-component-build/1'||pdfEngine.component!=='pdfcraft'||!Array.isArray(pdfEngine.files)||!pdfEngine.files.length)throw Error('PdfCraft build receipt required');
-  execFileSync('git',['-C',path.join(root,'apps/pdfcraft'),'merge-base','--is-ancestor',pdfEngine.sourceCommit,'HEAD']);
-}
 const additionalEngines=[];
-for(const [id,name] of [['gridcraft','GridCraft'],['deckcraft','DeckCraft']])if(flags['--'+id+'-site']){
+for(const [id,name] of [['pdfcraft','PdfCraft'],['gridcraft','GridCraft'],['deckcraft','DeckCraft']])if(flags['--'+id+'-site']){
   const site=path.resolve(flags['--'+id+'-site']),receiptBytes=await readFile(path.join(site,'component-build.json'));
   const receipt=JSON.parse(receiptBytes);
   if(receipt.schema!=='webos-component-build/1'||receipt.component!==id||!Array.isArray(receipt.files)||!receipt.files.length)throw Error(id+' build receipt required');
-  const selected=execFileSync('git',['-C',path.join(root,'apps',id),'rev-parse','HEAD'],{encoding:'utf8'}).trim();
-  if(receipt.sourceCommit!==selected)throw Error(id+' native build must match the selected source exactly');
-  // An open workbook can still load its JS, WASM and snippets after a new
-  // deployment. Give the entire native input tree one immutable address.
-  const directory=id==='gridcraft'?id+'/'+hash(receiptBytes):id;
+  const source=path.join(root,'apps',id);
+  if(id==='pdfcraft'){
+    // The browser adapter may have moved since the PDF engine was built.
+    if(!/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(receipt.sourceCommit))throw Error('Invalid PdfCraft commit');
+    execFileSync('git',['-C',source,'merge-base','--is-ancestor',receipt.sourceCommit,'HEAD']);
+  }else{
+    const selected=execFileSync('git',['-C',source,'rev-parse','HEAD'],{encoding:'utf8'}).trim();
+    if(receipt.sourceCommit!==selected)throw Error(id+' native build must match the selected source exactly');
+  }
+  // An open document may fetch JS, WASM or snippets after a new deployment.
+  const directory=id+'/'+hash(receiptBytes);
   additionalEngines.push({id,name,site,receipt,receiptBytes,directory});
 }
-const officeEngines = [...additionalEngines];
+// PdfCraft supplies its own recovery implementation.
+const officeEngines = additionalEngines.filter(({id})=>id!=='pdfcraft');
 const photoTest = flags['--test-photocraft-site'];
 const photoSite = flags['--photocraft-site'] ?? photoTest;
 if(photoSite){
@@ -160,7 +161,8 @@ for(const graphics of graphicsEngines) {
   } else if(!isGitObjectId(receipt.sourceCommit, format)||git('rev-parse',receipt.sourceCommit+'^{tree}')!==receipt.sourceTree) {
     throw Error(`${id} native build source tree mismatch`);
   }
-  additionalEngines.push({...graphics,site,receipt,receiptBytes});
+  const directory=id==='solidcraft'?id+'/'+hash(receiptBytes):id;
+  additionalEngines.push({...graphics,site,receipt,receiptBytes,directory});
 }
 // The engine is a separately identified, previously built input. Its receipt is
 // never relabeled as a fresh compilation of today's bridge/native source.
@@ -212,7 +214,7 @@ await emitBuild({...servicesSource,outdir:path.join(output,'.virtual-services'),
   for(const file of files)await put('assets/desktop/'+file.name.replace(/^stdin[.]/,'account-services.'),file.bytes);
 });
 const apps=[];
-for(const id of ['calculator','files','text',...(engine?['wordcraft']:[]),...(pdfEngine?['pdfcraft']:[]),...additionalEngines.map(engine=>engine.id),'help']){
+for(const id of ['calculator','files','text',...(engine?['wordcraft']:[]),...additionalEngines.map(engine=>engine.id),'help']){
   if (id === 'calculator') {
     const graphing = 'apps/calculator/graphing';
     const files = [];
@@ -236,8 +238,9 @@ for(const id of ['calculator','files','text',...(engine?['wordcraft']:[]),...(pd
   const recovery=office
     ? `import * as drafts from '@webos/${id}/recovery';import {createOfficeRecovery} from './assembly/viewer/office-recovery.mjs';const officeRecovery=createOfficeRecovery('${id}','${office.name}',drafts);`
     : 'const officeRecovery=null;';
-  const officeMount=office && office.directory!==id
-    ? `options=>appMount({...options,url:new URL(${JSON.stringify(office.directory+'/index.html')},document.baseURI).href})`
+  const edition=additionalEngines.find(entry=>entry.id===id)?.directory;
+  const officeMount=edition && edition!==id && (office || id==='pdfcraft')
+    ? `options=>appMount({...options,url:new URL(${JSON.stringify(edition+'/index.html')},document.baseURI).href})`
     : 'appMount';
   const delegation=id==='deckcraft'?',delegatedCommands':'';
   const graphics = graphicsEngines.find(app => app.id===id);
@@ -254,7 +257,7 @@ for(const id of ['calculator','files','text',...(engine?['wordcraft']:[]),...(pd
     id==='filmcraft'?"export {mount} from './assembly/viewer/filmcraft-app.mjs';":
     id==='effectcraft'?"export {mount} from './assembly/viewer/effectcraft-app.mjs';":
     id==='cadcraft'?"export {mount} from './assembly/viewer/cadcraft-app.mjs';":
-    id==='solidcraft'?"export {mount} from './assembly/viewer/solidcraft-app.mjs';":
+    id==='solidcraft'?`import {mount as mountSolidCraft} from './assembly/viewer/solidcraft-app.mjs';export function mount(host){return mountSolidCraft(host,{engineDirectory:${JSON.stringify(edition)}});}`:
     id==='pcbcraft'||id==='fieldcraft'?`export {mount} from './assembly/viewer/${id}-app.mjs';`:
     id==='sketchcraft'?"export {mount} from './assembly/viewer/sketchcraft-app.mjs';":
     id==='materialcraft'?"export {mount} from './assembly/viewer/materialcraft-app.mjs';":
@@ -1244,11 +1247,6 @@ if (engine) {
 for(const file of engine.files){if(!safe(file.path)||!Number.isSafeInteger(file.bytes)||file.bytes<0)throw Error('Invalid engine path/size');const bytes=await readFile(path.join(wordcraft,file.path));if(bytes.length!==file.bytes||hash(bytes)!==file.sha256)throw Error('Engine input hash mismatch');await put('wordcraft/'+file.path,bytes);engineBytes+=bytes.length;}
 await put('wordcraft/component-build.json',JSON.stringify(engine,null,2)+'\n');
 }
-let pdfEngineBytes=0;
-if(pdfEngine){
-  for(const file of pdfEngine.files){if(!safe(file.path)||!Number.isSafeInteger(file.bytes)||file.bytes<0)throw Error('Invalid PdfCraft engine path/size');const bytes=await readFile(path.join(pdfcraft,file.path));if(bytes.length!==file.bytes||hash(bytes)!==file.sha256)throw Error('PdfCraft engine input hash mismatch');await put('pdfcraft/'+file.path,bytes);pdfEngineBytes+=bytes.length;}
-  await put('pdfcraft/component-build.json',JSON.stringify(pdfEngine,null,2)+'\n');
-}
 const additionalReceipts=bimcraftEngine ? {bimcraftEngine} : {};
 for(const {id,site,receipt,receiptBytes,directory=id} of additionalEngines){
   const trunkSite = id==='photocraft'||graphicsEngines.some(app=>app.id===id && !app.externalModule);
@@ -1266,8 +1264,8 @@ for(const {id,site,receipt,receiptBytes,directory=id} of additionalEngines){
       const name='webos-boot-'+hash(bootstrap).slice(0,16)+'.mjs';
       if(receipt.files.some(file=>file.path===name))throw Error(`${id} bootstrap path collision`);
       const transformed=html.replace(inline,'<script type="module" src="./'+name+'"></script>');
-      await put(id+'/'+name,bootstrap);
-      await put(id+'/index.html',transformed);
+      await put(directory+'/'+name,bootstrap);
+      await put(directory+'/index.html',transformed);
       total+=Buffer.byteLength(transformed)+Buffer.byteLength(bootstrap);
       continue;
     }
@@ -1287,7 +1285,6 @@ for(const {id,site,receipt,receiptBytes,directory=id} of additionalEngines){
 const receipt={schema:'webos-existing-viewer-build/1',engine:engine ? {sourceCommit:engine.sourceCommit,bytes:engineBytes,receiptSHA256:hash(await readFile(path.join(wordcraft,'component-build.json')))} : null,
   ...(filesPreview ? {developmentOnly:true,profile:'files-preview'} : {}),
   ...(photoTest||graphicsEngines.some(app=>app.review)?{developmentOnly:true}:{}),
-  ...(pdfEngine?{pdfcraftEngine:{sourceCommit:pdfEngine.sourceCommit,bytes:pdfEngineBytes,receiptSHA256:hash(await readFile(path.join(pdfcraft,'component-build.json')))}}:{}),
   ...(speechReceipt?{speechEngine:speechReceipt}:{}),...(kiCadModels?{kiCadModels}:{}),...additionalReceipts,...(motionStudio?{motionStudio}:{}),...(Object.keys(threeDReceipts).length ? {threeDApps:threeDReceipts} : {}),sourceInputs:[...sourceInputs].map(([path,sha256])=>({path,sha256})),apps:launcherIds(),...background(),qualification:filesPreview ? 'Isolated Files workflow candidate.' : 'Source-assembled candidate. Real viewer/browser/account acceptance remains separate; WordCraft engine is a verified prebuilt input.'};
 await put('viewer-build.json',JSON.stringify(receipt,null,2)+'\n');
 console.log(JSON.stringify({output,apps:receipt.apps,sourceInputs:sourceInputs.size,engineBytes,engineSourceCommit:engine?.sourceCommit,guest:terminalEnabled,sourceAssembled:true}));

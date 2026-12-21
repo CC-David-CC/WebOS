@@ -1,6 +1,10 @@
 # Browser QCodex 0.179.0 sources
 
-The signed tests in the [WebOS summary](browser-qcodex.md) used viewer `e01086009270fe78d1c3217102482ef0255d5a1c2c657d1f5e9f3f1f4564a140`. This record identifies the corresponding public sources. A source review can include code that the signed editor list leaves disabled. Check the [observed tool list](browser-qcodex-tools.md) before claiming a feature is live.
+The [editor release record](QCODEX-EDITOR-RELEASES.md) separates results by viewer. The five-editor viewer is `44d8252d090042ae5f89fb04d22211ab6893fa2df442b3a801a2c3ceb3d70c06`. Its [browser client](https://github.com/CC-David-CC/webos-qcodex/tree/bdaf1f20dc67f981c8cf9005e5ef1b9abb65c3a85404e375b59053a0679414ab) includes the complete-menu streaming fix. This review branch pins that source in [component-sources.json](../component-sources.json). The editor guides link the native launcher work separately. Those Linux-only changes do not replace the browser engine pins.
+
+## Earlier signed WordCraft profile
+
+The following historical inventory describes viewer `e01086009270fe78d1c3217102482ef0255d5a1c2c657d1f5e9f3f1f4564a140` from 20 December 2026.
 
 ## Guest and viewer
 

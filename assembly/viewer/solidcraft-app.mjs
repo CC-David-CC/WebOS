@@ -26,9 +26,9 @@ const commands = Object.freeze({
     args.params.operation === 'new',
 });
 
-export function mount(host) {
+export function mount(host, {engineDirectory} = {}) {
   return mountCraftAccount(host, {
-    ...design, recovery, commands, reviewWindowClose:true, accountAutosave:false,
+    ...design, engineDirectory, recovery, commands, reviewWindowClose:true, accountAutosave:false,
     connectEditor:options => connectSolidCraft({...options,bindCraftChat}),
     // Opening a saved part reconstructs its feature tree and initializes its viewport.
     accountOpenTimeoutMs:180_000,

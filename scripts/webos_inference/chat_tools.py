@@ -11,6 +11,9 @@ from .store import InferenceError
 
 
 NAME = re.compile(r"[A-Za-z0-9_-]{1,64}")
+# The menu of available functions may cover several app namespaces.
+# Bound the number of calls emitted in one reply independently.
+TOOL_DEFINITION_LIMIT = 1024
 CALL_LIMIT = 128
 VISION_MODELS = ("qwen4-slow", "qwen4-fast", "qwen4-xfast")
 IMAGE_FORMATS = {"data:image/png;base64": "PNG", "data:image/jpeg;base64": "JPEG",
@@ -41,8 +44,8 @@ def valid_name(value):
 
 def tool_options(body):
     tools = body.get("tools", [])
-    if not isinstance(tools, list) or len(tools) > CALL_LIMIT:
-        raise invalid("Supply at most 128 function definitions.")
+    if not isinstance(tools, list) or len(tools) > TOOL_DEFINITION_LIMIT:
+        raise invalid(f"Supply at most {TOOL_DEFINITION_LIMIT} function definitions.")
     names = set()
     for tool in tools:
         if not isinstance(tool, dict) or set(tool) != {"type", "function"} or tool["type"] != "function":

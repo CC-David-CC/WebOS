@@ -1,14 +1,38 @@
-# Browser QCodex and WordCraft
+# Browser QCodex editor releases
 
-## Workbook check on 21 December 2026
+## Signed editor checks on 21 December 2026
 
-The next isolated profile adds GridCraft. Its signed-site acceptance is pending. It retains the previous WordCraft and QCodex bundles and pins each GridCraft window to one complete engine edition. Both the desktop and the 390-pixel touch simulation passed the 23 GridCraft and 20 WordCraft tool checks on software rendering. A fresh ARM64 browser session reopened a paused goal without generating. Explicit `/goal resume` continued once. The goal check used a scripted provider and temporary PostgreSQL.
+The browser ran QCodex 0.179.0 in an ARM64 Linux guest with Qwen4 on R730. Each test used an isolated account, synthetic files and the regular signed service. The counts include title requests. Credits describe these runs only. Opening a saved file for a separate browser check made no model request.
 
-Before enabling GridCraft, verify the [workbook release checks](browser-qcodex-179-review.md#gridcraft-workbook-review). Keep the preceding bundle and its native resources reachable for existing tabs. Restore the previous profile, registry and cache metadata together if the new build fails. Recheck both editors from Files after a switch.
+| Editor | Viewer | Requests | CC | What survived a fresh browser |
+| --- | --- | ---: | ---: | --- |
+| WordCraft | `aee0e62e` | 15 | 15,707 | Bold title and separate paragraphs in the downloaded DOCX |
+| GridCraft | `438735fd` | 38 | 35,416 | Two XLSX downloads with totals of 55.00 and 68.75. The revised workbook reopened. |
+| DeckCraft | `44d8252d` | 22 | 26,670 | The two-slide PPTX had only the requested second note changed. The later Save returned an uncertain result. |
+| PdfCraft | `44d8252d` | 13 | 45,109 | The copy had a 90 degree rotation only on page 2. The unchanged original stayed linked. Files reopened the copy separately. |
+| SolidCraft | `44d8252d` | 20 | 27,314 | Original and copy reopened with dimensions of 80 × 50 × 8 and 80 × 50 × 10 mm and volumes of 32,000 and 40,000 mm³. |
 
-## Follow-up in review on 21 December 2026
+The first two runs used earlier profiles on the same release line. The five-editor viewer exposed those editors as well. All 236 app declarations and 13 terminal declarations matched in the signed DeckCraft, PdfCraft and SolidCraft runs. The [browser change](https://github.com/CC-David-CC/webos-qcodex/commit/bdaf1f20dc67f981c8cf9005e5ef1b9abb65c3a85404e375b59053a0679414ab) handles large Responses events that repeat the complete menu. The attestation still requires a matching completed call before dispatch.
 
-The [browser guide](https://github.com/CC-David-CC/webos-qcodex/blob/02bad696bbde0a4a89db56ad9788a5ac0f1ed17453dee269a410ec6cb959a378/docs/browser-qcodex-179.md) explains the WordCraft path aliases, browser profile and PdfCraft test fix. Repeat a new document, an occupied destination and a deliberate retry using `Documents/`. Compare the two originals and the new file after a fresh login. Open F2 immediately after a new guest starts. Check /model and the previous chat’s saved selection after a restart. Record billing and interruptions separately. This update leaves the editor profile, relay and native CLI unchanged.
+For a PDF copy, inspect the copy in Files without saving the original window. In DeckCraft, AutoSave may complete while the model is thinking. If Save is uncertain, inspect the notes and the downloaded file before retrying. These tests leave both confirmation paths open for improvement.
+
+## Linux desktop checks
+
+The native app server launched or connected to a visible Linux window for each editor. The desktop tests used scripted MCP requests, independent from the signed browser model runs. Each native server was tested separately. Configuring one app does not register the others.
+
+| Native app guide | Desktop functions | Browser functions | Native check |
+| --- | ---: | ---: | --- |
+| [WordCraft](https://github.com/CC-David-CC/wordcraft/blob/a6de87bc1fcc2012ad259b0f0c6dd8079bc0dba7/docs/browser-qcodex-179.md) | 20 | 20 | A visible Linux window received the text edit and saved a DOCX. |
+| [GridCraft](https://github.com/CC-David-CC/gridcraft/blob/a21c05712240c7e2e2139aaeeefc18c00c5b410a/docs/browser-qcodex-179.md) | 23 | 23 | A visible Linux window received the cell edits and saved two XLSX files. |
+| [DeckCraft](https://github.com/CC-David-CC/deckcraft/blob/1d4c91d86ab860c71001a024dcfb61c1923bf0df/docs/browser-qcodex-179.md) | 27 | 27 | A visible Linux window saved and reopened both presentations and their speaker notes. |
+| [PdfCraft](https://github.com/CC-David-CC/pdfcraft/blob/76077d486a0c0ee8fb71869b949afa0a1172a33f/docs/browser-qcodex-179.md) | 233 | 150 | A visible Linux window saved a PDF and a copy. The desktop has a wider command set. |
+| [SolidCraft](https://github.com/CC-David-CC/solidcraft/blob/1346b47ac333bac45882d8970d537ff1d48a6571/docs/browser-qcodex-179.md) | 23 | 8 | A Linux window opened on demand. The native check measured 32,000 and 40,000 mm³. |
+
+The four document editors also handled a 34-second delay before another command. The desktop changes refresh idle connections before sending a command. The controlled window skips the startup update prompt. SolidCraft has a separate launch option. Its focused checks passed. Existing workspace failures in action, naming, quarantine and compact layout tests also occurred on its base revision.
+
+## Follow the workbook and presentation checks
+
+Keep the [workbook release checks](browser-qcodex-179-review.md#gridcraft-workbook-review) and [full tool list](browser-qcodex-tools.md) alongside the signed results. Preserve the previous bundle and its native resources for open tabs during an upgrade.
 
 ## Signed results on 20 December 2026
 
@@ -16,7 +40,7 @@ Viewer `e0108600` passed the joint edit that failed on `e53b1849`. In two indepe
 
 A separate software-rendered test covered window controls, reconnecting and focus without generation. A later signed test detected an existing filename before writing, preserved the draft and saved under a new name on a second instruction. Esc stopped a read-only reply before any editor action. Interrupting an actual write and encountering a new file at the instant of saving remain separate checks.
 
-Read the [example prompts and results](browser-qcodex.md), the [28 observed and 274 reviewed app functions](browser-qcodex-tools.md) and the [source record](browser-qcodex-sources.md). See the component guides for [Browser QCodex](https://github.com/CC-David-CC/webos-qcodex/blob/5cd4b76dadacdf63a1cb199c8b40bea426f22f8d1fbd4c8c8f2ae8412150fccd/docs/browser-qcodex-179.md), [Desktop](https://github.com/CC-David-CC/desktop/blob/4c0513fc2aa65f7a539b4323a76184e9da2ff8f4/docs/browser-qcodex-179.md) and [WordCraft](https://github.com/CC-David-CC/wordcraft/blob/faf29c1b4c1f91dc82b063f81518507b9f0e84d9/docs/browser-qcodex-179.md). Use the [release checklist](browser-qcodex-release-checklist.md) after each batch.
+Read the [example prompts and results](browser-qcodex.md), the [current and reviewed app functions](browser-qcodex-tools.md) and the [source record](browser-qcodex-sources.md). See the component guides for [Browser QCodex](https://github.com/CC-David-CC/webos-qcodex/blob/bdaf1f20dc67f981c8cf9005e5ef1b9abb65c3a85404e375b59053a0679414ab/docs/browser-qcodex-179.md), [Desktop](https://github.com/CC-David-CC/desktop/blob/4c0513fc2aa65f7a539b4323a76184e9da2ff8f4/docs/browser-qcodex-179.md) and [WordCraft](https://github.com/CC-David-CC/wordcraft/blob/a6de87bc1fcc2012ad259b0f0c6dd8079bc0dba7/docs/browser-qcodex-179.md). Use the [release checklist](browser-qcodex-release-checklist.md) after each batch.
 
 ## Chat and guest startup
 

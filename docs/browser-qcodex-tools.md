@@ -1,34 +1,34 @@
 # Browser QCodex app tools
 
-The signed ARM64 guest on viewer `e0108600` sent **28 app functions** in four namespaces. The full browser source review has **274** in twelve namespaces, including those 28. Thirteen `mcp__codex_tui` functions and the CLI’s built-in tools are counted separately. The signed sessions established the declarations. Each task needs its own execution and result check in the [workflow summary](browser-qcodex.md).
+The signed ARM64 guest on viewer `44d8252d` offered **236 app functions** in eight namespaces and 13 `mcp__codex_tui` functions. This makes 249 namespaced functions in those requests. The larger source review includes 274 app functions in twelve namespaces. Each count describes declarations. Only the workflows in the [release record](QCODEX-EDITOR-RELEASES.md) were exercised with a live model.
 
 ## Read a tool name
 
 For example, `mcp__wordcraft__save_document` has namespace `mcp__wordcraft` and function `save_document`. The same short name can have different meanings in different apps. `mcp__files__open_document` opens a file through Files. `mcp__wordcraft__open_document` belongs to the linked WordCraft editor. Keep both fields when matching calls and results. See [the naming standard](mcp-tools.md).
 
-The [signed service](https://github.com/CC-David-CC/webos-qcodex/blob/de18716d6ec49d66dcc00c91184d7ac40e89d58c1914970efd3f06015f979597/server/__init__.py) lists the allowed functions. Six sets of names and catalog digests were checked against the corresponding generated catalogs. All 28 names in the first four rows matched actual signed model requests. The viewer selected only `wordcraft` as an editor. A release can have fewer functions if a catalog fails validation, an app is missing or the profile disables it.
+The [signed service](https://github.com/CC-David-CC/webos-qcodex/blob/bdaf1f20dc67f981c8cf9005e5ef1b9abb65c3a85404e375b59053a0679414ab/server/__init__.py) verifies the complete tool set for each approved namespace. The [inference adapter](../scripts/webos_inference/chat_tools.py) allows up to 1,024 function definitions on a request and up to 128 calls in an assistant message. History, tool descriptions, schemas, images and output all consume capacity. A large catalog can exhaust a model’s context before either count is reached.
 
-| Component guide | Namespace | In review | Offered on `e0108600` |
+| Component guide | Namespace | In review | Offered on `44d8252d` |
 | --- | --- | ---: | ---: |
-| [WordCraft](https://github.com/CC-David-CC/wordcraft/blob/faf29c1b4c1f91dc82b063f81518507b9f0e84d9/docs/browser-qcodex-179.md) | `mcp__wordcraft` | 20 | 20 |
+| [WordCraft](https://github.com/CC-David-CC/wordcraft/blob/a6de87bc1fcc2012ad259b0f0c6dd8079bc0dba7/docs/browser-qcodex-179.md) | `mcp__wordcraft` | 20 | 20 |
 | [Desktop](https://github.com/CC-David-CC/desktop/blob/4c0513fc2aa65f7a539b4323a76184e9da2ff8f4/docs/browser-qcodex-179.md) | `mcp__desktop` | 5 | 5 |
 | [Files](https://github.com/CC-David-CC/files/blob/c173c51e1d0ee371d1e14e4e25d7326a268b3674/docs/browser-qcodex-179.md) | `mcp__files` | 2 | 2 |
 | [Weather](https://github.com/CC-David-CC/pohoda/blob/9bfed0f1cabb172b922a9c6a0a4d156d658f4b28/docs/browser-qcodex-179.md) | `mcp__weather` | 1 | 1 |
-| [GridCraft](https://github.com/CC-David-CC/gridcraft/blob/2a519b136ed08477e452ad5d5131e90e3608cef1/docs/browser-qcodex-179.md) | `mcp__gridcraft` | 23 | 0 |
-| [DeckCraft](https://github.com/CC-David-CC/deckcraft/blob/eee4da36a43671b9b7474cde9037d079dcc43f97/docs/browser-qcodex-179.md) | `mcp__deckcraft` | 27 | 0 |
-| [PdfCraft](https://github.com/CC-David-CC/pdfcraft/blob/3acb8cfc26ff1c131be6ebc01ed6919cf0d9125c/docs/browser-qcodex-179.md) | `mcp__pdfcraft` | 150 | 0 |
-| [SolidCraft](https://github.com/CC-David-CC/solidcraft/blob/2e7e3ce57da8d89f142c91c407a4aa72b07aa1ce/docs/browser-qcodex-179.md) | `mcp__solidcraft` | 8 | 0 |
+| [GridCraft](https://github.com/CC-David-CC/gridcraft/blob/a21c05712240c7e2e2139aaeeefc18c00c5b410a/docs/browser-qcodex-179.md) | `mcp__gridcraft` | 23 | 23 |
+| [DeckCraft](https://github.com/CC-David-CC/deckcraft/blob/1d4c91d86ab860c71001a024dcfb61c1923bf0df/docs/browser-qcodex-179.md) | `mcp__deckcraft` | 27 | 27 |
+| [PdfCraft](https://github.com/CC-David-CC/pdfcraft/blob/76077d486a0c0ee8fb71869b949afa0a1172a33f/docs/browser-qcodex-179.md) | `mcp__pdfcraft` | 150 | 150 |
+| [SolidCraft](https://github.com/CC-David-CC/solidcraft/blob/1346b47ac333bac45882d8970d537ff1d48a6571/docs/browser-qcodex-179.md) | `mcp__solidcraft` | 8 | 8 |
 | [PhotoCraft](https://github.com/CC-David-CC/photocraft/blob/dd1d2983d1b3ed895c21dd9dcecaa2f6d592f03c/docs/browser-qcodex-179.md) | `mcp__photocraft` | 27 | 0 |
 | [VectorCraft](https://github.com/CC-David-CC/vectorcraft/blob/85ce03cdc958608a619914ee14bd4ce01f7dccc5/docs/browser-qcodex-179.md) | `mcp__vectorcraft` | 1 | 0 |
 | [CADCraft](https://github.com/CC-David-CC/cadcraft/blob/da2071336005b174f0fded453bf04c9858d612db/docs/browser-qcodex-179.md) | `mcp__cadcraft` | 5 | 0 |
 | [OpenCADStudio](https://github.com/CC-David-CC/OpenCADStudio/blob/f5d4a9517cac49e2e130af7576b56cd1fbabb46e/docs/browser-qcodex-179.md) | `mcp__opencadstudio` | 5 | 0 |
-| **Total app functions** | | **274** | **28** |
+| **Total app functions** | | **274** | **236** |
 
 ## Offered to the signed model
 
 ### `mcp__wordcraft`
 
-[WordCraft](https://github.com/CC-David-CC/wordcraft/blob/faf29c1b4c1f91dc82b063f81518507b9f0e84d9/docs/browser-qcodex-179.md) has 20 functions in this namespace.
+[WordCraft](https://github.com/CC-David-CC/wordcraft/blob/a6de87bc1fcc2012ad259b0f0c6dd8079bc0dba7/docs/browser-qcodex-179.md) has 20 functions in this namespace.
 
 - `agent_folders`, `batch`, `click`, `execute`, `get_text`
 - `insert_table`, `inspect_document`, `key`, `list_commands`, `list_documents`
@@ -53,11 +53,9 @@ The [signed service](https://github.com/CC-David-CC/webos-qcodex/blob/de18716d6e
 
 - `forecast`
 
-## Additional namespaces in source review
-
 ### `mcp__gridcraft`
 
-[GridCraft](https://github.com/CC-David-CC/gridcraft/blob/2a519b136ed08477e452ad5d5131e90e3608cef1/docs/browser-qcodex-179.md) has 23 functions in this namespace.
+[GridCraft](https://github.com/CC-David-CC/gridcraft/blob/a21c05712240c7e2e2139aaeeefc18c00c5b410a/docs/browser-qcodex-179.md) has 23 functions in this namespace.
 
 - `agent_folders`, `create_table`, `evaluate_formula`, `execute_command`, `filter`
 - `format_range`, `get_cell`, `insert_chart`, `inspect_workbook`, `list_commands`
@@ -67,7 +65,7 @@ The [signed service](https://github.com/CC-David-CC/webos-qcodex/blob/de18716d6e
 
 ### `mcp__deckcraft`
 
-[DeckCraft](https://github.com/CC-David-CC/deckcraft/blob/eee4da36a43671b9b7474cde9037d079dcc43f97/docs/browser-qcodex-179.md) has 27 functions in this namespace.
+[DeckCraft](https://github.com/CC-David-CC/deckcraft/blob/1d4c91d86ab860c71001a024dcfb61c1923bf0df/docs/browser-qcodex-179.md) has 27 functions in this namespace.
 
 - `add_shape`, `add_slide`, `add_text_box`, `agent_folders`, `batch`
 - `call_app`, `export`, `go_to_slide`, `insert_chart`, `insert_picture`
@@ -78,7 +76,7 @@ The [signed service](https://github.com/CC-David-CC/webos-qcodex/blob/de18716d6e
 
 ### `mcp__pdfcraft`
 
-[PdfCraft](https://github.com/CC-David-CC/pdfcraft/blob/3acb8cfc26ff1c131be6ebc01ed6919cf0d9125c/docs/browser-qcodex-179.md) has 150 functions in this namespace.
+[PdfCraft](https://github.com/CC-David-CC/pdfcraft/blob/76077d486a0c0ee8fb71869b949afa0a1172a33f/docs/browser-qcodex-179.md) has 150 functions in this namespace.
 
 - `accessibility_autotag_apply`, `accessibility_autotag_form_fields`, `accessibility_autotag_preview`, `accessibility_check`, `accessibility_figures`
 - `accessibility_find_untagged`, `accessibility_fix`, `accessibility_layout_table_to_blocks`, `accessibility_mark_tag_artifact`, `accessibility_move_tag`
@@ -113,10 +111,12 @@ The [signed service](https://github.com/CC-David-CC/webos-qcodex/blob/de18716d6e
 
 ### `mcp__solidcraft`
 
-[SolidCraft](https://github.com/CC-David-CC/solidcraft/blob/2e7e3ce57da8d89f142c91c407a4aa72b07aa1ce/docs/browser-qcodex-179.md) has 8 functions in this namespace.
+[SolidCraft](https://github.com/CC-David-CC/solidcraft/blob/1346b47ac333bac45882d8970d537ff1d48a6571/docs/browser-qcodex-179.md) has 8 functions in this namespace.
 
 - `execute`, `inspect_design`, `measure`, `new_design`, `open`
 - `redo`, `save`, `undo`
+
+## Additional namespaces in source review
 
 ### `mcp__photocraft`
 

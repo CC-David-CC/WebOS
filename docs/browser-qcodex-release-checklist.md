@@ -9,6 +9,9 @@ Use this checklist for a change to Desktop, a guest, a tool, an editor, Files, t
 - [ ] Update the owning component first. Regenerate its tool catalog from the same registry used by the app where supported. Check the browser schema, the signed service allowlist and any packaged catalog against each other. Include shared writer and storage dependencies. Preserve existing app identity, pricing, default branches and unrelated work.
 - [ ] Set the intended editor list explicitly. Count the tools the model actually receives, by namespace. Keep terminal and built-in tools separate. Compare against [the tool inventory](browser-qcodex-tools.md). Check an absent or invalid catalog, another supported app, a closed window and a changed account.
 
+- [ ] Test a response that repeats the entire menu, including all presentation and PDF tools. Confirm the completed call matches the proposed arguments before invoking the editor. Reject truncated replies.
+- [ ] Test the inference definition limit and the per-message call limit separately. Keep test results for the largest valid count, the next count and a real editor profile.
+
 ## Prove the candidate in isolation
 
 - [ ] Run component tests, integration tests and a fresh browser with the built assets. Record the renderer and whether a real device or emulation was used. Test keyboard and touch, resizing, focus, workspace changes and returning to the window. A simulated provider proves only that path.
@@ -30,6 +33,12 @@ Use this checklist for a change to Desktop, a guest, a tool, an editor, Files, t
 - [ ] Update the [WebOS summary](browser-qcodex.md), [editor release notes](QCODEX-EDITOR-RELEASES.md) and [workflow review](browser-qcodex-179-review.md). Refresh the component and tool records when they change. Preserve earlier failures as dated history and link to the retest. Keep unresolved gaps visible.
 - [ ] Label results **live**, **offered**, **isolated** or **untested** per workflow. Give the signed release identifier, date, checks, counts and remaining gaps. Distinguish “opened the app”, “offered a tool”, “called it” and “verified the saved result”.
 - [ ] Review only the intended documentation diff. Exclude private transcripts, account data, service paths, secrets, generated assets and raw logs. Check links and headings against exact revisions. Publish component guides first, then the parent links. Verify GitHub tips, default branches, source pins and public links. Record the published revisions and follow-up owner.
+
+### Recheck edits that finish during a long reply
+
+- [ ] Allow AutoSave to finish while the model is thinking. Issue a same-file Save and check the exact stored version. Change the file from a second writer and confirm the old operation cannot overwrite it.
+- [ ] Save a PDF copy and keep the original open. Compare the original bytes and page rotations independently. Record whether QCodex can reopen the copy itself.
+- [ ] After switching the viewer, start a fresh signed browser. For every changed editor, record both offered namespaces and actual tool calls. Verify download, reopen, posted credits and any uncertain outcomes. Update the app guide, source record, release results and WebOS summary together.
 
 ### Example of a useful result
 

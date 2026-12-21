@@ -41,31 +41,71 @@ def git(folder, *args):
                                    env=dict(os.environ, GIT_OPTIONAL_LOCKS='0', GIT_NO_LAZY_FETCH='1'))
 
 
-def check_gridcraft_edition(engine, receipt_bytes, records):
-    """Match every native file and the client's discovery copy to one receipt."""
+PINNED_ENGINES = {'gridcraft', 'deckcraft', 'pdfcraft', 'solidcraft'}
+
+
+def split_bootstrap(site, directory, files):
+    """Reconstruct the original Trunk entry before admitting the external module."""
+    base = site / directory
+    html = (base / 'index.html').read_bytes()
+    matches = list(re.finditer(rb'<script type="module" src="\./(webos-boot-[0-9a-f]{16}\.mjs)"></script>', html))
+    if len(matches) != 1:
+        raise ValueError('Missing or ambiguous SolidCraft module')
+    match, = matches
+    name = match[1].decode('ascii')
+    module = (base / name).read_bytes()
+    if name in files or name != 'webos-boot-' + digest(module)[:16] + '.mjs':
+        raise ValueError('Wrong SolidCraft module')
+    original = html[:match.start()] + b'<script type="module">' + module + b'</script>' + html[match.end():]
+    if files['index.html'] != (len(original), digest(original)):
+        raise ValueError('SolidCraft module or HTML differs from the selected build')
+    files['index.html'] = len(html), digest(html)
+    files[name] = len(module), digest(module)
+    files.pop('.htaccess', None)
+
+
+def check_engine_edition(app, engine, receipt_bytes, records, site):
+    """Match the entire native directory and the discovery copy to one receipt."""
     sha = digest(receipt_bytes)
-    directory = 'gridcraft/' + sha
-    if engine['directory'] != directory or engine['receiptSHA256'] != sha:
-        raise ValueError('Wrong GridCraft edition')
+    directory = app + '/' + sha
+    if app not in PINNED_ENGINES or engine['directory'] != directory or engine['receiptSHA256'] != sha:
+        raise ValueError('Wrong engine edition for ' + app)
     receipt = json.loads(receipt_bytes)
-    if receipt['component'] != 'gridcraft' or receipt['sourceCommit'] != engine['sourceCommit']:
-        raise ValueError('Wrong GridCraft source')
+    if receipt['component'] != app or receipt['sourceCommit'] != engine['sourceCommit']:
+        raise ValueError('Wrong engine source for ' + app)
     files = {}
     for row in receipt['files']:
         name = row['path']
         if (not name or name.startswith('/') or '\\' in name or name == 'component-build.json'
-                or {'', '.', '..'}.intersection(name.split('/')) or name in files):
-            raise ValueError('Invalid GridCraft receipt path')
+                or {'', '.', '..'}.intersection(name.split('/')) or name in files
+                or type(row['bytes']) is not int or row['bytes'] < 0 or not re.fullmatch('[0-9a-f]{64}', row['sha256'])):
+            raise ValueError('Invalid receipt for ' + app)
         files[name] = (row['bytes'], row['sha256'])
-    if not {'index.html', 'mcp-tools.json'} <= files.keys() or sum(n for n, _ in files.values()) != engine['bytes']:
-        raise ValueError('Incomplete GridCraft receipt')
+    if not {'index.html', 'mcp-tools.json'} <= files.keys():
+        raise ValueError('Incomplete engine receipt for ' + app)
+    if app == 'solidcraft':
+        split_bootstrap(site, directory, files)
+    if sum(n for n, _ in files.values()) != engine['bytes']:
+        raise ValueError('Wrong engine size for ' + app)
     expected = {directory + '/' + name: value for name, value in files.items()}
     expected[directory + '/component-build.json'] = (len(receipt_bytes), sha)
-    expected['gridcraft/mcp-tools.json'] = files['mcp-tools.json']
-    rows = [r for r in records if r['path'].startswith('gridcraft/')]
+    expected[app + '/mcp-tools.json'] = files['mcp-tools.json']
+    rows = [r for r in records if r['path'].startswith(app + '/')]
     if len(rows) != len(expected) or {r['path']: (r['bytes'], r['sha256']) for r in rows} != expected:
-        raise ValueError('GridCraft engine or catalog differs from the selected build')
+        raise ValueError('Engine or catalog differs from the selected build for ' + app)
     return files['mcp-tools.json'][0]
+
+
+def check_gridcraft_edition(engine, receipt_bytes, records):
+    return check_engine_edition('gridcraft', engine, receipt_bytes, records, None)
+
+
+def validate_pinned_engine(site, app, engine, records):
+    sha = engine['receiptSHA256']
+    if app not in PINNED_ENGINES or not re.fullmatch('[0-9a-f]{64}', sha):
+        raise ValueError('Invalid receipt digest for ' + app)
+    receipt = (site / app / sha / 'component-build.json').read_bytes()
+    return receipt, check_engine_edition(app, engine, receipt, records, site)
 
 
 def main():
@@ -152,6 +192,13 @@ def main():
         data = file.read_bytes()
         records.append({'path': relative.as_posix(), 'bytes': len(data), 'sha256': digest(data)})
     base_bytes = sum(row['bytes'] for row in records)
+    # PDF remains part of the baseline size budget, including both copies of its catalog.
+    pdf = build.get('pdfcraftEngine')
+    if pdf:
+        validate_pinned_engine(site, 'pdfcraft', pdf, records)
+        git(ROOT / 'apps/pdfcraft', 'merge-base', '--is-ancestor', pdf['sourceCommit'], components['apps/pdfcraft'])
+    elif 'pdfcraft' in build['apps'] or any(r['path'].startswith('pdfcraft/') for r in records):
+        raise ValueError('Unselected PdfCraft engine')
     for app in OPTIONAL_ENGINES:
         engine = build.get(app + 'Engine')
         engine_bytes = sum(row['bytes'] for row in records if row['path'].startswith(app + '/'))
@@ -160,11 +207,8 @@ def main():
             continue
         assert app in build['apps'] and 0 < engine_bytes < OPTIONAL_ENGINES[app]
         catalog_bytes = 0
-        if app == 'gridcraft' and 'directory' in engine:
-            if not re.fullmatch(r'[0-9a-f]{64}', engine['receiptSHA256']):
-                raise ValueError('Invalid GridCraft receipt hash')
-            receipt_bytes = (site / app / engine['receiptSHA256'] / 'component-build.json').read_bytes()
-            catalog_bytes = check_gridcraft_edition(engine, receipt_bytes, records)
+        if app in PINNED_ENGINES:
+            receipt_bytes, catalog_bytes = validate_pinned_engine(site, app, engine, records)
         else:
             receipt_bytes = (site / app / 'component-build.json').read_bytes()
         assert digest(receipt_bytes) == engine['receiptSHA256']

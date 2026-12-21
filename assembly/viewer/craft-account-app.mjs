@@ -23,7 +23,11 @@ function fileFromDevice(file) {
 /** Mount a native layer editor in its own classic Desktop account window. */
 export function mountCraftAccount(host, {app, name, extension, recovery, deviceImport = false, reviewWindowClose = false, forceWebGL = false,
   prepareVectorInput, setupOriginals, commands = scopedCommands, accountControls = false, artworkExtensions, accountAutosave = true, accountOpenTimeoutMs, legacyExtensions = [],
-  connectEditor}) {
+  connectEditor, engineDirectory = app}) {
+  if (engineDirectory !== app &&
+      (app !== 'solidcraft' || typeof engineDirectory !== 'string' || !/^solidcraft\/[0-9a-f]{64}$/.test(engineDirectory))) {
+    throw Error('Invalid SolidCraft engine directory.');
+  }
   const extensions = [extension,...legacyExtensions];
   const projectPath = path => craftProjectPath(path, extension, legacyExtensions);
   const element = document.createElement('div');
@@ -380,7 +384,7 @@ export function mountCraftAccount(host, {app, name, extension, recovery, deviceI
         {acceptedRevision:launch.acceptedRevision})};
     }
 
-    const url = new URL(`${app}/index.html`, document.baseURI);
+    const url = new URL(`${engineDirectory}/index.html`, document.baseURI);
     url.searchParams.set('host', 'webos-account');
     let originalStore;
     if (setupOriginals) {

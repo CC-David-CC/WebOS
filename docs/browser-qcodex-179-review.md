@@ -1,8 +1,12 @@
 # Browser qcodex 0.179 source review
 
-## Current evidence on 20 December 2026
+## Signed five-editor checks on 21 December 2026
 
-The [WebOS status and guides](browser-qcodex.md) link the [component revisions](browser-qcodex-sources.md) and [MCP inventory](browser-qcodex-tools.md). Signed viewer `e0108600` used [Browser QCodex](https://github.com/CC-David-CC/webos-qcodex/blob/5cd4b76dadacdf63a1cb199c8b40bea426f22f8d1fbd4c8c8f2ae8412150fccd/docs/browser-qcodex-179.md), [Native QCodex](https://github.com/CC-David-CC/codex/blob/27faccc57ef346b32f8d7c526af4d10a99d31f8f/docs/browser-qcodex-179.md) at `3e0f7999`, and a 383,651,840-byte guest disk with digest `bf9bcefb`. The model received 28 app functions. The reviews below include work beyond that editor profile.
+Use the [signed release record](QCODEX-EDITOR-RELEASES.md) for current results, request counts, desktop coverage and confirmation gaps. Viewer `44d8252d` exposed eight app namespaces. The sections below retain the earlier isolated tests and build details.
+
+## Evidence on 20 December 2026
+
+The [WebOS status and guides](browser-qcodex.md) link the [component revisions](browser-qcodex-sources.md) and [MCP inventory](browser-qcodex-tools.md). Signed viewer `e0108600` used [Browser QCodex](https://github.com/CC-David-CC/webos-qcodex/blob/bdaf1f20dc67f981c8cf9005e5ef1b9abb65c3a85404e375b59053a0679414ab/docs/browser-qcodex-179.md), [Native QCodex](https://github.com/CC-David-CC/codex/blob/27faccc57ef346b32f8d7c526af4d10a99d31f8f/docs/browser-qcodex-179.md) at `3e0f7999`, and a 383,651,840-byte guest disk with digest `bf9bcefb`. The model received 28 app functions. The reviews below include work beyond that editor profile.
 
 The signed service keeps revisions of goal state in PostgreSQL for the selected chat. After a restart, check status with `/goal`. A paused goal waits for `/goal resume`. In a signed recovery test a confirmed pause survived a late result. Fresh sessions reopened the same goal, one explicit resume continued it, and a confirmed clear left it absent on the next restart. Inspecting status left the chat idle.
 
@@ -237,14 +241,14 @@ Existing shell controls remain available for compatibility.
 
 The first rehearsal used a scripted provider and temporary storage.
 Signed ARM64 tests with R730 on `e0108600` subsequently passed the joint
-edit and verified the saved DOCX and ledger entries. See [WordCraft](https://github.com/CC-David-CC/wordcraft/blob/faf29c1b4c1f91dc82b063f81518507b9f0e84d9/docs/browser-qcodex-179.md)
+edit and verified the saved DOCX and ledger entries. See [WordCraft](https://github.com/CC-David-CC/wordcraft/blob/a6de87bc1fcc2012ad259b0f0c6dd8079bc0dba7/docs/browser-qcodex-179.md)
 for controls and the remaining tests. The published app list for this
 edition includes WordCraft as its only linked editor. The following
 editor reviews describe isolated work unless a dated result says otherwise.
 
 ## GridCraft workbook review
 
-**21 December 2026 · Isolated profile `438735fd`.** Use a new name for each workbook. In a linked workbook, a person can select another cell while the agent works on an explicitly named range. If input arrives during the Files revision check, the browser refuses that pending command and keeps the link. Ask QCodex to read the current cells before deciding what to do next. A stale command cannot replay itself.
+**21 December 2026 · Signed workbook profile `438735fd`.** Use a new name for each workbook. In a linked workbook, a person can select another cell while the agent works on an explicitly named range. If input arrives during the Files revision check, the browser refuses that pending command and keeps the link. Ask QCodex to read the current cells before deciding what to do next. A stale command cannot replay itself.
 
 The packaged desktop and 390-pixel touch simulation each exercised all 23 GridCraft tools, including the PNG export. Each ran 126 scripted requests with 117 matched calls and nine refused or cancelled requests. Eleven of the matched calls deliberately exercised error replies. Eight writes matched eight receipts. Independent ZIP and XML checks confirmed numeric inputs, currency, a 10% tax rate, three formulas, $55.00 for four items and $68.75 for five. The original bytes stayed unchanged. Separate keyboard tests covered typing during a delayed file check, refreshing, undo, redo and reopening. The 20 WordCraft tools passed again under this profile. These were software-rendered checks. Physical touch hardware and signed GridCraft requests are still untested in this report.
 
@@ -323,7 +327,7 @@ slides and check the original separately.
 The scripted test used synthetic files. It exercised all 27 commands
 and both a successful save and a save interrupted by a human edit.
 The narrow window checks used Chromium on Intel UHD 620 and SwiftShader.
-A physical phone and signed ARM64 model calls still need separate tests.
+The signed ARM64 session also edited and saved speaker notes. Physical phones need separate checks.
 
 A ready DeckCraft window can be linked by its ID. Both the window list
 and the link action check readiness. This app uses a private writer and
@@ -337,7 +341,7 @@ Verify the reopened PPTX slide order, visible text, speaker notes and
 the original file. Check a human edit while the agent is on the other
 slide, plus stale selection and interrupted saves. Keep separate records
 for a scripted browser test, a CLI declaration under emulation and a
-real signed-in ARM64 session. Production acceptance remains open.
+real signed-in ARM64 session. Check the saved file directly after AutoSave.
 
 ## PdfCraft browser review
 
@@ -422,9 +426,8 @@ requires a fresh inspection. In shared history, Undo may affect
 another participant's work. The assistant instructions require an
 explicit user request to undo.
 
-These are source and isolated browser checks. The full ARM64 guest,
-natural-language runs, Ledger and production deployment still need
-separate verification.
+The isolated checks above preceded the signed two-part test. See the
+[verified dimensions and credit record](QCODEX-EDITOR-RELEASES.md).
 
 The account save callback also refreshes open Files views under the
 same signed-in owner. A manual blank design acquires its account

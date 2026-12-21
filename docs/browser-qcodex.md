@@ -1,18 +1,22 @@
 # What works in browser QCodex 0.179.0
 
-**20 December 2026, with a 21 December reopening check · [ksu.codes](https://ksu.codes/) · viewer `e0108600`**
+**21 December 2026 · [ksu.codes](https://ksu.codes/) · viewer `44d8252d`**
 
-You can type in WordCraft while QCodex edits the same document. We verified both edits in a saved DOCX after closing the browser, signing in again and reopening the file. With separate histories, Ctrl+Z removed the human note and left the agent’s change intact. Ctrl+Y restored the note.
+QCodex works with WordCraft, GridCraft, DeckCraft, PdfCraft and SolidCraft. Open a test file, specify the exact file name and describe your change. The [signed results](QCODEX-EDITOR-RELEASES.md) include independent file checks and reopening in a fresh browser. Review the saved copy before relying on an operation that returned an uncertain result.
 
-The signed browser offered **28 app functions across four namespaces**. The wider source review contains **274 functions across twelve namespaces**. An app can appear on the desktop before its editor tools are enabled for QCodex.
+This viewer offered **236 app functions across eight namespaces** and **13 terminal functions**. Each function has a name like `mcp__gridcraft__read_range`. The [inventory](browser-qcodex-tools.md) separates the tools offered to the model from the 274 functions in the wider review. Opening an app from the desktop does not establish that the app provides tools.
 
-## 21 December follow-up in review
+You can type in WordCraft while QCodex edits the same document. We verified both edits in a saved DOCX after closing the browser and signing in again. With separate histories, Ctrl+Z removed the human edit and kept the agent’s edit. Other editors have their own controls.
 
-This branch pins the [browser changes](https://github.com/CC-David-CC/webos-qcodex/blob/02bad696bbde0a4a89db56ad9788a5ac0f1ed17453dee269a410ec6cb959a378/docs/browser-qcodex-179.md) for WordCraft’s `Documents/` spelling and the guest startup warning. The browser also exercises the PdfCraft revision callback in its tests. Isolated checks with the ARM64 guest and the WordCraft editor passed. The signed results on this page belong to [the previous edition](https://github.com/CC-David-CC/WebOS/blob/54ec791697d9499b888d4fa1e40925a5340156bf/docs/browser-qcodex.md). These changes still need their signed retest.
+### Requests to try
 
-## GridCraft in isolated testing on 21 December
-
-The [workbook review](browser-qcodex-179-review.md#gridcraft-workbook-review) adds 23 GridCraft tools to the existing four app namespaces. Browser QCodex 0.179.0 offered **51 app functions** in that isolated profile. The signed site in this report still offered **28**. The test browser saved formulas, reopened the workbook at $55.00, then changed the quantity in a copy and reopened it at $68.75. In a separate test, typing while Files checked the workbook stopped the pending edit and kept the window linked. The agent could read again before editing. Signed language requests and charges for GridCraft still need a live check.
+| Open a disposable file or start a new one | Try asking QCodex |
+| --- | --- |
+| WordCraft | Write a memo with a bold title and two paragraphs. Save a new DOCX. |
+| GridCraft | Make a four-item invoice at 12.50 each with 10 percent tax. Change the quantity to five, recalculate and save. |
+| DeckCraft | Create two slides with speaker notes. Change only the second note and inspect the presentation before saving. |
+| PdfCraft | Find a phrase on page 2. Rotate only that page 90 degrees and save a new PDF copy. |
+| SolidCraft | Make an 80 × 50 × 8 mm plate, then save a 10 mm thick copy. Measure both. |
 
 ## Try it with a copy
 
@@ -41,7 +45,7 @@ The browser runs an ARM64 Linux guest. Desktop and the editors stay in the brows
 
 | Guide | What it owns | Evidence on this release line |
 | --- | --- | --- |
-| [Browser QCodex](https://github.com/CC-David-CC/webos-qcodex/blob/5cd4b76dadacdf63a1cb199c8b40bea426f22f8d1fbd4c8c8f2ae8412150fccd/docs/browser-qcodex-179.md) | Browser launcher, signed relay, history, model selection and MCP dispatch | Signed ARM64 sessions on R730. Paused goals require explicit resume. |
+| [Browser QCodex](https://github.com/CC-David-CC/webos-qcodex/blob/bdaf1f20dc67f981c8cf9005e5ef1b9abb65c3a85404e375b59053a0679414ab/docs/browser-qcodex-179.md) | Browser launcher, signed relay, history, model selection and MCP dispatch | Signed ARM64 sessions on R730. Paused goals require explicit resume. |
 | [Native QCodex](https://github.com/CC-David-CC/codex/blob/27faccc57ef346b32f8d7c526af4d10a99d31f8f/docs/browser-qcodex-179.md) | Native CLI used to build the browser guest | Native source `3e0f7999`. The browser needs its matching guest and transport. |
 | [Terminal ARM64](https://github.com/CC-David-CC/terminal-arm64/blob/6608b4fa568240597f53ba48272cd49acb2d33b4/docs/browser-qcodex-179.md) | Base Linux terminal and image inputs | Bash ran during startup. The QCodex guest has its own disk and settings. |
 | [Desktop](https://github.com/CC-David-CC/desktop/blob/4c0513fc2aa65f7a539b4323a76184e9da2ff8f4/docs/browser-qcodex-179.md) | Window discovery, focus, editor linking and workspaces | Five app functions offered. Linking and switching workspaces passed with a real document. |
@@ -55,11 +59,11 @@ The browser runs an ARM64 Linux guest. Desktop and the editors stay in the brows
 
 | Guide | Review functions | Signed viewer | What was checked |
 | --- | ---: | --- | --- |
-| [WordCraft](https://github.com/CC-David-CC/wordcraft/blob/faf29c1b4c1f91dc82b063f81518507b9f0e84d9/docs/browser-qcodex-179.md) | 20 | Live | Separate cursors, focused editing, preserved formatting, save, fresh download, reopening and personal Undo and Redo |
-| [GridCraft](https://github.com/CC-David-CC/gridcraft/blob/2a519b136ed08477e452ad5d5131e90e3608cef1/docs/browser-qcodex-179.md) | 23 | Isolated | XLSX quantities, tax formulas, exact currency totals of $55.00 and $68.75 after reopen |
-| [DeckCraft](https://github.com/CC-David-CC/deckcraft/blob/eee4da36a43671b9b7474cde9037d079dcc43f97/docs/browser-qcodex-179.md) | 27 | Isolated | Two slides, order, notes, cursor and history behavior, PPTX reopen |
-| [PdfCraft](https://github.com/CC-David-CC/pdfcraft/blob/3acb8cfc26ff1c131be6ebc01ed6919cf0d9125c/docs/browser-qcodex-179.md) | 150 | Isolated | Phrase location, rotation of page 2 alone, exported copy and unchanged source. One pinned QCodex test fixture needs a revision callback. |
-| [SolidCraft](https://github.com/CC-David-CC/solidcraft/blob/2e7e3ce57da8d89f142c91c407a4aa72b07aa1ce/docs/browser-qcodex-179.md) | 8 | Isolated | 80 × 50 mm plate, 8 mm and 10 mm copies and reopening |
+| [WordCraft](https://github.com/CC-David-CC/wordcraft/blob/a6de87bc1fcc2012ad259b0f0c6dd8079bc0dba7/docs/browser-qcodex-179.md) | 20 | Live | Separate cursors, focused editing, preserved formatting, save, fresh download, reopening and personal Undo and Redo |
+| [GridCraft](https://github.com/CC-David-CC/gridcraft/blob/a21c05712240c7e2e2139aaeeefc18c00c5b410a/docs/browser-qcodex-179.md) | 23 | Live | Two saved XLSX versions with totals of $55.00 and $68.75. Verified the later file in a fresh browser. |
+| [DeckCraft](https://github.com/CC-David-CC/deckcraft/blob/1d4c91d86ab860c71001a024dcfb61c1923bf0df/docs/browser-qcodex-179.md) | 27 | Live | Two slides and a notes-only change. The second save returned an inconclusive result. The downloaded PPTX and fresh reopen were correct. |
+| [PdfCraft](https://github.com/CC-David-CC/pdfcraft/blob/76077d486a0c0ee8fb71869b949afa0a1172a33f/docs/browser-qcodex-179.md) | 150 | Live | Found the phrase on page 2 and rotated only that page. The original was unchanged. A fresh browser reopened the copy through Files. |
+| [SolidCraft](https://github.com/CC-David-CC/solidcraft/blob/1346b47ac333bac45882d8970d537ff1d48a6571/docs/browser-qcodex-179.md) | 8 | Live | Two closed solids measured 32,000 and 40,000 mm³. A fresh browser reopened both. The 8 mm original was unchanged. |
 | [FFmpeg](https://github.com/CC-David-CC/engine-ffmpeg/blob/4bfa65e45efffb84c7d5649feed394ba3a370ec2/docs/browser-qcodex-179.md) | Included in Files | Offered | WAV to FLAC through `mcp__files__convert_audio`. The conversion checks used isolated storage. |
 | [PhotoCraft](https://github.com/CC-David-CC/photocraft/blob/dd1d2983d1b3ed895c21dd9dcecaa2f6d592f03c/docs/browser-qcodex-179.md) | 27 | Isolated | Mirrored PNG, layers and saved projects |
 | [VectorCraft](https://github.com/CC-David-CC/vectorcraft/blob/85ce03cdc958608a619914ee14bd4ce01f7dccc5/docs/browser-qcodex-179.md) | 1 | Isolated | Mirrored SVG copy and source preservation |
@@ -68,7 +72,7 @@ The browser runs an ARM64 Linux guest. Desktop and the editors stay in the brows
 
 See the [media and CAD guide](browser-qcodex-media-cad.md) for exact file formats and build limitations. Phone-width results use touch emulation. Physical phones remain untested in these runs.
 
-## What changed on the live site
+## Earlier WordCraft results
 
 On the earlier `e53b1849` viewer, typing during a turn could leave the agent looking at an outdated revision. The new reader discards queued edits tied to that old selection. A fresh read of the same linked document gives the agent a current cursor. It must reselect the text before changing it.
 
