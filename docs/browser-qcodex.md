@@ -6,6 +6,10 @@ You can type in WordCraft while QCodex edits the same document. We verified both
 
 The signed browser offered **28 app functions across four namespaces**. The wider source review contains **274 functions across twelve namespaces**. An app can appear on the desktop before its editor tools are enabled for QCodex.
 
+## 21 December follow-up in review
+
+This branch pins the [browser changes](https://github.com/CC-David-CC/webos-qcodex/blob/02bad696bbde0a4a89db56ad9788a5ac0f1ed17453dee269a410ec6cb959a378/docs/browser-qcodex-179.md) for WordCraft’s `Documents/` spelling and the guest startup warning. The browser also exercises the PdfCraft revision callback in its tests. Isolated checks with the ARM64 guest and the WordCraft editor passed. The signed results on this page belong to [the previous edition](https://github.com/CC-David-CC/WebOS/blob/54ec791697d9499b888d4fa1e40925a5340156bf/docs/browser-qcodex.md). These changes still need their signed retest.
+
 ## Try it with a copy
 
 1. Sign in and open **Apps → Programming → qcodex**. Select a model and choose **Open terminal**. Bash is ready first. Run `qcodex` when it finishes loading. Check `/model` before starting paid work.

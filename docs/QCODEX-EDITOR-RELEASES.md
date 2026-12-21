@@ -1,5 +1,9 @@
 # Browser QCodex and WordCraft
 
+## Follow-up in review on 21 December 2026
+
+The [browser guide](https://github.com/CC-David-CC/webos-qcodex/blob/02bad696bbde0a4a89db56ad9788a5ac0f1ed17453dee269a410ec6cb959a378/docs/browser-qcodex-179.md) explains the WordCraft path aliases, browser profile and PdfCraft test fix. Repeat a new document, an occupied destination and a deliberate retry using `Documents/`. Compare the two originals and the new file after a fresh login. Open F2 immediately after a new guest starts. Check /model and the previous chat’s saved selection after a restart. Record billing and interruptions separately. This update leaves the editor profile, relay and native CLI unchanged.
+
 ## Signed results on 20 December 2026
 
 Viewer `e0108600` passed the joint edit that failed on `e53b1849`. In two independent R730 tests, the person typed a note during a model turn, changed workspaces and returned. QCodex changed one number and saved the copy. Ctrl+Z removed only the person’s note and Ctrl+Y restored it. Fresh downloads, direct inspection of the DOCX XML and reopened documents confirmed the bold title and all four paragraphs. One test on Intel UHD 620 cost 4,893 CC. Another on RTX 3070 cost 9,717 CC. The graphics adapters rendered the editors in the browser.
