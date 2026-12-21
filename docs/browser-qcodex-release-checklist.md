@@ -1,0 +1,36 @@
+# Browser QCodex release checklist
+
+Use this checklist for a change to Desktop, a guest, a tool, an editor, Files, the signed service or a viewer that packages them. Track one feature at a time. Keep a verified way back to the previous edition. The [edition and cache guide](../deploy/PUBLIC-APP-CACHE.md) covers public delivery.
+
+## Before building
+
+- [ ] Name the affected apps, the person responsible for the switch and the person testing the signed path. Coordinate the window with owners of shared services. Record the previous release identifier, the intended change and the success and rollback conditions.
+- [ ] Resolve the parent and component Git revisions, including the actual native CLI, Linux guest recipe, engine and browser wrappers. Verify content hashes, file counts, the guest byte length and all part digests. Compare the release inputs against [the component record](browser-qcodex-sources.md). Distinguish a test-only difference from a change in executable code.
+- [ ] Update the owning component first. Regenerate its tool catalog from the same registry used by the app where supported. Check the browser schema, the signed service allowlist and any packaged catalog against each other. Include shared writer and storage dependencies. Preserve existing app identity, pricing, default branches and unrelated work.
+- [ ] Set the intended editor list explicitly. Count the tools the model actually receives, by namespace. Keep terminal and built-in tools separate. Compare against [the tool inventory](browser-qcodex-tools.md). Check an absent or invalid catalog, another supported app, a closed window and a changed account.
+
+## Prove the candidate in isolation
+
+- [ ] Run component tests, integration tests and a fresh browser with the built assets. Record the renderer and whether a real device or emulation was used. Test keyboard and touch, resizing, focus, workspace changes and returning to the window. A simulated provider proves only that path.
+- [ ] Use synthetic files. Try an ordinary task, a multi-step goal and a recoverable failure. Type during a command. Verify the linked document, separate cursors and both history modes where implemented. After a conflict require a fresh read and selection. Check refusal after revocation or replacement. Ensure a retry cannot duplicate an edit.
+- [ ] Save a copy, test an existing destination and interrupt a request. Download and independently inspect the result. Verify the original remains intact. Reopen with a fresh browser and compare the result again. For a read-only tool, compare with its source and confirm no changes.
+- [ ] Reopen a paused goal with a fresh login. Blank Enter and bare `/goal` must leave it idle. Confirm `/goal resume` creates one continuation on the same chat. Check pause, a late result, clear, a second restart, saved model and reasoning. Confirm idle actions incur no inference charge.
+- [ ] Run regressions for shared dependencies and already enabled apps. Check the previous client against the new service and verify the rollback combination. Keep any untested combination out of the pass list.
+
+## Switch and verify
+
+- [ ] Before a live switch, confirm authorization and the maintenance window, hold the shared release locks, and check for active requests, streaming jobs and unsettled work. Defer on a conflict. Verify the expected previous edition again and prepare a tested rollback. Keep existing hashed assets available to open tabs.
+- [ ] Verify the public and signed-in asset trees, the manifest, profile, app and engine hashes, all referenced guest parts and HTTPS delivery. Check service health, normal login and an existing session. If a gate fails, stop, protect files in progress and recover the last verified combination under the same safeguards.
+- [ ] Repeat the intended task through the ordinary signed browser with an authorized test account. Keep real model testing separate from provider fixtures. Inspect the result independently. Reconcile visible charges, accepted work, title requests, cancellations, postings and pending balances. Check for duplicate or late requests after exit and restart.
+- [ ] End test sessions, remove temporary test data through the normal account lifecycle and hand back the shared window. Keep raw evidence in private storage. Publish only validated outcomes and non-sensitive reproduction steps.
+
+## After every batch
+
+- [ ] Update the affected repositories’ README links and guides with the release date, usage, inputs, controls, exact tool names, dependencies, renderer and device coverage, tests and limitations. For shared code, link each owning repository.
+- [ ] Update the [WebOS summary](browser-qcodex.md), [editor release notes](QCODEX-EDITOR-RELEASES.md) and [workflow review](browser-qcodex-179-review.md). Refresh the component and tool records when they change. Preserve earlier failures as dated history and link to the retest. Keep unresolved gaps visible.
+- [ ] Label results **live**, **offered**, **isolated** or **untested** per workflow. Give the signed release identifier, date, checks, counts and remaining gaps. Distinguish “opened the app”, “offered a tool”, “called it” and “verified the saved result”.
+- [ ] Review only the intended documentation diff. Exclude private transcripts, account data, service paths, secrets, generated assets and raw logs. Check links and headings against exact revisions. Publish component guides first, then the parent links. Verify GitHub tips, default branches, source pins and public links. Record the published revisions and follow-up owner.
+
+### Example of a useful result
+
+On 20 December 2026 viewer `e0108600` offered 28 app functions. In a signed R730 WordCraft test, a person typed a note while QCodex changed a number. Personal Undo removed only the note. Redo restored it. The saved DOCX retained its bold heading and all four paragraphs after a fresh login. Physical phone behavior still needs a separate test.

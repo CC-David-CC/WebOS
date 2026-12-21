@@ -1,12 +1,22 @@
 # Browser qcodex 0.179 source review
 
-This review pairs Desktop and the signed browser adapter with the
+## Current evidence on 20 December 2026
+
+The [WebOS status and guides](browser-qcodex.md) link the [component revisions](browser-qcodex-sources.md) and [MCP inventory](browser-qcodex-tools.md). Signed viewer `e0108600` used [Browser QCodex](https://github.com/CC-David-CC/webos-qcodex/blob/5cd4b76dadacdf63a1cb199c8b40bea426f22f8d1fbd4c8c8f2ae8412150fccd/docs/browser-qcodex-179.md), [Native QCodex](https://github.com/CC-David-CC/codex/blob/27faccc57ef346b32f8d7c526af4d10a99d31f8f/docs/browser-qcodex-179.md) at `3e0f7999`, and a 383,651,840-byte guest disk with digest `bf9bcefb`. The model received 28 app functions. The reviews below include work beyond that editor profile.
+
+The signed service keeps revisions of goal state in PostgreSQL for the selected chat. After a restart, check status with `/goal`. A paused goal waits for `/goal resume`. In a signed recovery test a confirmed pause survived a late result. Fresh sessions reopened the same goal, one explicit resume continued it, and a confirmed clear left it absent on the next restart. Inspecting status left the chat idle.
+
+The [WordCraft test results](QCODEX-EDITOR-RELEASES.md) include joint typing, personal Undo and Redo, direct file inspection and a fresh reopen. Use the [release checklist](browser-qcodex-release-checklist.md) to record the next set of results.
+
+## Earlier guest build
+
+The first review paired Desktop and the signed browser adapter with the
 [QCodex guest recipe](https://github.com/CC-David-CC/webos-qcodex/blob/d165bba2564499231ce445f161ff0333b7a122e8b640d55921dcea61d619e265/guest/GUEST.md)
 and the [0.179.0 native source](https://github.com/CC-David-CC/codex/tree/b3aa7ab058be7d3a3b7978c421dcc4cd25954d67).
 The browser builds its own Linux image on top of Terminal ARM64. It
 uses the signed-in account for Files and for billable model requests.
 
-The tested disk is 383,524,864 bytes with SHA-256
+The first disk was 383,524,864 bytes with SHA-256
 `d44e74c50a64e1055b8b08d7061922a63a33e2feefea5a30cad0dd96ec2c4262`.
 The hosted source includes both locks, the build recipe and tests.
 Build the disk separately and verify it before assembling the viewer.
@@ -39,7 +49,7 @@ service, recovery and backward compatibility before any live switch.
   generation with a single settled receipt. Include cancellation and
   concurrent requests.
 
-## Evidence and remaining work
+## Earlier scripted rehearsal
 
 Two independent disk assemblies matched. In a sandboxed Chromium tab
 the ARM64 shell created a temporary file in Documents during startup.
@@ -211,7 +221,7 @@ Existing shell controls remain available for compatibility.
 
 1. Build the pinned WordCraft web app, including `wordcraft/mcp-tools.json`.
    Compare the exact catalog digest with both the browser and signed
-   service. Run the [relay and integration checks](https://github.com/CC-David-CC/webos-qcodex/blob/webos/browser-179-wordcraft/server/README.md).
+   service. Run the [relay and integration checks](https://github.com/CC-David-CC/webos-qcodex/blob/de18716d6ec49d66dcc00c91184d7ac40e89d58c1914970efd3f06015f979597/server/README.md).
 2. Build the viewer with the pinned Desktop, QCodex and WordCraft host.
    Run `node --test tests/craft-chat-scope.test.mjs tests/wordcraft-mcp-save.test.mjs`
    from the parent and the Desktop browser test from its repository.
@@ -225,10 +235,12 @@ Existing shell controls remain available for compatibility.
    revision again on the next write. On a missing receipt, inspect the
    file before retrying.
 
-The isolated rehearsal uses a scripted provider and temporary storage.
-ARM64, signed-in human and model trials, real Ledger reconciliation and
-the long editing session remain release checks. No public model, rates,
-database schema or server-side document operations are part of this change.
+The first rehearsal used a scripted provider and temporary storage.
+Signed ARM64 tests with R730 on `e0108600` subsequently passed the joint
+edit and verified the saved DOCX and ledger entries. See [WordCraft](https://github.com/CC-David-CC/wordcraft/blob/faf29c1b4c1f91dc82b063f81518507b9f0e84d9/docs/browser-qcodex-179.md)
+for controls and the remaining tests. The published app list for this
+edition includes WordCraft as its only linked editor. The following
+editor reviews describe isolated work unless a dated result says otherwise.
 
 ## GridCraft workbook review
 

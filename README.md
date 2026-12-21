@@ -4,11 +4,15 @@ Use the [WebOS MCP tool standard](docs/mcp-tools.md) when connecting an app to a
 
 For releases, follow the [edition and browser cache checklist](deploy/PUBLIC-APP-CACHE.md). Changing an app changes its bundle address. Open desktops check for the new edition and let people save before reloading.
 
-## qcodex in the browser
+## QCodex in the browser
 
-Sign in to WebOS and open **Apps**, **Programming**, **qcodex**. Follow the [file, document and saved chat guide](https://github.com/CC-David-CC/webos-qcodex/blob/webos/qcodex-warm/README.md). Commands run automatically and can change your entire WebOS Files drive. The app shows model and chat naming charges separately. Opening the terminal and choosing a saved chat are free.
+Sign in and choose **Apps → Programming → qcodex**. Open the terminal and run `qcodex`. Try “Open WordCraft, write a short greeting in a new document and read it back.” Use **Apps → Edit together** to link a file that is already open. Start with a copy. Commands can change account files automatically, and local images may go to the model and into chat history. The **CC** display separates model and chat title charges.
 
-Try “Open WordCraft, write a short greeting in the new window and read it back.” qcodex can open an app and link one WordCraft, GridCraft, CADCraft or PdfCraft window automatically. Use **Apps** to choose an open document. [Type beside qcodex in WordCraft](deploy/QCODEX.md#write-together-in-wordcraft) or switch WebOS workspaces while it writes. To disconnect, choose **×** on the link bar or type `/exit` in qcodex. Esc and Ctrl+C stay in the terminal. Local images can go to the model and private chat history. For a picture, give its path in Files. WebOS does not fetch image URLs or capture the screen.
+On 20 December 2026, viewer `e0108600` offered **28 app functions** across WordCraft, Desktop, Files and Weather. Signed WordCraft tests preserved a human note and the agent’s edit after saving and reopening. The 274-function source review covers more editors. See [what works, example prompts and the app guides](docs/browser-qcodex.md) for the status of each workflow.
+
+- [Tool names and counts](docs/browser-qcodex-tools.md) and [source revisions](docs/browser-qcodex-sources.md)
+- [Browser QCodex](https://github.com/CC-David-CC/webos-qcodex/blob/5cd4b76dadacdf63a1cb199c8b40bea426f22f8d1fbd4c8c8f2ae8412150fccd/docs/browser-qcodex-179.md), [Native QCodex](https://github.com/CC-David-CC/codex/blob/27faccc57ef346b32f8d7c526af4d10a99d31f8f/docs/browser-qcodex-179.md) and [WordCraft](https://github.com/CC-David-CC/wordcraft/blob/faf29c1b4c1f91dc82b063f81518507b9f0e84d9/docs/browser-qcodex-179.md)
+- [Editor release notes](docs/QCODEX-EDITOR-RELEASES.md), [workflow review](docs/browser-qcodex-179-review.md) and [release checklist](docs/browser-qcodex-release-checklist.md)
 
 The [launcher catalog](apps/CATALOG.md) and [deployment guide](deploy/QCODEX.md) cover the separate ARM64 guest and account integration. The original Terminal (ARM64) remains available.
 

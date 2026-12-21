@@ -1,5 +1,15 @@
 # Browser QCodex and WordCraft
 
+## Signed results on 20 December 2026
+
+Viewer `e0108600` passed the joint edit that failed on `e53b1849`. In two independent R730 tests, the person typed a note during a model turn, changed workspaces and returned. QCodex changed one number and saved the copy. Ctrl+Z removed only the person’s note and Ctrl+Y restored it. Fresh downloads, direct inspection of the DOCX XML and reopened documents confirmed the bold title and all four paragraphs. One test on Intel UHD 620 cost 4,893 CC. Another on RTX 3070 cost 9,717 CC. The graphics adapters rendered the editors in the browser.
+
+A separate software-rendered test covered window controls, reconnecting and focus without generation. A later signed test detected an existing filename before writing, preserved the draft and saved under a new name on a second instruction. Esc stopped a read-only reply before any editor action. Interrupting an actual write and encountering a new file at the instant of saving remain separate checks.
+
+Read the [example prompts and results](browser-qcodex.md), the [28 observed and 274 reviewed app functions](browser-qcodex-tools.md) and the [source record](browser-qcodex-sources.md). See the component guides for [Browser QCodex](https://github.com/CC-David-CC/webos-qcodex/blob/5cd4b76dadacdf63a1cb199c8b40bea426f22f8d1fbd4c8c8f2ae8412150fccd/docs/browser-qcodex-179.md), [Desktop](https://github.com/CC-David-CC/desktop/blob/4c0513fc2aa65f7a539b4323a76184e9da2ff8f4/docs/browser-qcodex-179.md) and [WordCraft](https://github.com/CC-David-CC/wordcraft/blob/faf29c1b4c1f91dc82b063f81518507b9f0e84d9/docs/browser-qcodex-179.md). Use the [release checklist](browser-qcodex-release-checklist.md) after each batch.
+
+## Chat and guest startup
+
 The browser uses `qcodex resume` to open a saved chat. In the chat, use `/goal resume` to continue a paused goal. Choosing a chat or inspecting its goal should leave it idle.
 
 The WebOS terminal starts Bash while Python and the CLI warm up. Each VM receives one settings file before the first shell or a saved conversation opens. The file can include more than 65,535 bytes of tool definitions. The launcher sends UTF-8 data over standard input, verifies its digest in the disposable VM and replaces the settings file only after that check passes. It keeps the selected thread ID as a distinct validated argument. Returning to Bash preserves changes made through `/model`.
@@ -16,7 +26,7 @@ The fully qualified identity is `mcp__<app>__<function>`. For example, the wire 
 
 In the browser QCodex checkout, run `node --test tests/config-stream.test.mjs tests/desktop.test.mjs tests/saved-chat.test.mjs tests/warm.test.mjs`. In Desktop run `node --test tests/qcodex-editions.test.mjs`. Use an isolated account to create a DOCX with a bold title and two paragraphs, type an additional note in the editor, change workspaces, save, and inspect the downloaded DOCX after closing and reopening. Repeat with an existing filename and a cancelled save. The original and the human note must survive.
 
-The 20 December 2026 browser rehearsals covered a 28-tool WordCraft release profile and a 274-tool full configuration. The latter used fixtures for six catalogs. These are separate scopes. The full set of editors still needs independent verification with actual packaged assets.
+The 20 December 2026 browser rehearsals covered a 28-function release profile, including 20 WordCraft functions, and a 274-function full configuration. The latter used fixtures for six catalogs. These are separate scopes. The full set of editors still needs independent verification with actual packaged assets.
 
 This source review retains the existing public guest build inputs. The browser integration tests used a separately supplied pause-aware 0.179.0 runtime. Reproducing a deployed edition also requires its matching runtime locks, native source and guest build receipts.
 
@@ -24,13 +34,13 @@ This source review retains the existing public guest build inputs. The browser i
 
 A WordCraft selection stays active after formatting. Typing replaces the selection. For a new document, enter all paragraphs in one `type_text` call with `paragraphs` enabled. Select the unique heading and format it last. To append later, move the linked cursor to the end with `caret.docEnd` first. Recheck the selection after any unexpected edit. Read the document before saving and verify both text and formatting afterwards.
 
-The original R730 goal test on release `20fa10b5` successfully opened WordCraft, saved a DOCX and used Files to open it again. The model applied bold, then typed over the selected heading. Independent inspection of the downloaded file found two body paragraphs and no heading. The test runner interrupted recovery. The model also attempted an unsupported command and printed a tool tag as ordinary text. Only registered structured calls should run. The new examples in this review address these mistakes. Repeat the natural-language case on the integrated release before counting it as a pass.
+The original R730 goal test on release `20fa10b5` successfully opened WordCraft, saved a DOCX and used Files to open it again. The model applied bold, then typed over the selected heading. Independent inspection of the downloaded file found two body paragraphs and no heading. The test runner interrupted recovery. The model also attempted an unsupported command and printed a tool tag as ordinary text. Only registered structured calls should run. Updated examples demonstrate formatting a heading last. The later signed goal on `e53b1849` preserved the heading.
 
 A separate ARM64 test used the real browser editor with a scripted provider, a simulated workspace switch and temporary storage. A human entered a note from the keyboard while an agent had an edit prepared. The stale edit was refused. A fresh read and a new selection preserved the note and the agent's edit in the reopened document. All 15 WordCraft calls had one matching output in the saved goal.
 
 ## A slow first launch
 
-A delay of 52 seconds used to leave WordCraft open without a linked editor. Desktop now allows 90 seconds for that window. A pending blank editor prevents a duplicate blank launch from the same terminal in the same workspace. If loading outlasts the wait, the user can connect the original window from Apps once ready. Changing focus does not authorize a different editor. Manual launches stay independent.
+A 52-second delay once left WordCraft open without a link. An intermediate build waited 90 seconds. On `e0108600` the 90-second mark displays a progress message and the wait continues for the original editor. A pending blank editor prevents a duplicate blank launch from the same terminal in the same workspace. Changing focus cannot authorize a different editor. Manual launches stay independent.
 
 Run `node --test tests/qcodex-wordcraft-delay.test.mjs tests/qcodex-launcher.test.mjs` in Desktop and `node --test tests/wordcraft-guidance.test.mjs tests/desktop.test.mjs tests/config-stream.test.mjs` in the QCodex checkout. The delay tests simulate editor readiness. Repeat with an actual slow connection to check perceived latency.
 
@@ -40,7 +50,7 @@ Choose a model and reasoning level in QCodex with `/model`. Start a chat, send a
 
 With **Use saved model and reasoning on resume** enabled, the selected conversation should recover its recorded settings. A new chat still uses the selected starting model. If the saved model or reasoning setting is unavailable, choose a starting model and turn the option off explicitly. Verify that opening a conversation leaves any goal idle and incurs no model charge.
 
-On browser release `20fa10b5`, an ordinary R730 request created a WordCraft document, wrote its body first, and formatted the heading last. A separate signed browser downloaded the DOCX, checked all three paragraphs and bold formatting, reopened the file and confirmed it was unchanged. This ordinary request succeeded without assistance. The earlier multi-step goal lost the heading, so the revised guidance still needs its own live test.
+On browser release `20fa10b5`, an ordinary R730 request created a WordCraft document, wrote its body first, and formatted the heading last. A separate signed browser downloaded the DOCX, checked all three paragraphs and bold formatting, reopened the file and confirmed it was unchanged. This ordinary request succeeded without assistance. The multi-step goal failed on that edition. The retest on `e53b1849` passed.
 
 ## WordCraft on slow connections
 
@@ -58,9 +68,9 @@ The 20 December rehearsal with the previous viewer found a 90-second connection 
 
 WordCraft keeps the embedded editor inactive until startup succeeds. A person typing in another workspace should stay in the same field while the editor initializes. Verify this by typing before and after readiness without clicking back in the field. Check both new documents and existing files.
 
-A signed ARM64 browser test on the previous viewer completed a real R730 goal, saved a DOCX, reopened it and confirmed the three paragraphs and bold text against the saved XML. A cold resume kept the selected model without generating another reply. The editor loading checks use controlled network delays separately.
+A signed ARM64 browser test on `e53b1849` completed a real R730 goal, saved a DOCX, reopened it and confirmed the three paragraphs and bold text against the saved XML. A cold resume kept the selected model without generating another reply. The editor loading checks use controlled network delays separately.
 
-Concurrent typing still needs work. In a separate test a human edit changed the revision during a model turn. The editor rejected the subsequent commands until the agent refreshed its document list. The working copy on disk was unchanged and the model reported failure. Do not treat the single-author test as confirmation of collaborative editing.
+Earlier joint-edit failure on `e53b1849`. Human typing changed the revision mid-turn. The editor refused subsequent commands until the agent refreshed its document list. The file on disk remained unchanged and the agent reported failure. The fresh-read behavior below resolved this case in the signed tests on `e0108600`.
 
 ### Read again after a human edit
 
