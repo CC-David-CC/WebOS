@@ -30,9 +30,16 @@ Use this checklist for a change to Desktop, a guest, a tool, an editor, Files, t
 - [ ] Repeat the intended task through the ordinary signed browser with an authorized test account. Keep real model testing separate from provider fixtures. Inspect the result independently. Reconcile visible charges, accepted work, title requests, cancellations, postings and pending balances. Check for duplicate or late requests after exit and restart.
 - [ ] End test sessions, remove temporary test data through the normal account lifecycle and hand back the shared window. Keep raw evidence in private storage. Publish only validated outcomes and non-sensitive reproduction steps.
 
+## Verify the saved selection and native copy
+
+- [ ] In WordCraft put the human and agent selections in different paragraphs. Apply a style through the agent, inspect both selections and verify each participant’s Undo and Redo. Open the saved copy again and check both the heading and body with `select_text` and `execute` using `format.state`. Repeat in a fresh browser and an independent DOCX reader.
+- [ ] In a folder with more items than fit on screen, scroll to the requested file before checking its bytes. Record any failure in the original check. A read-only follow-up should need no new model requests.
+- [ ] For Linux PdfCraft compare the full and compact registries. Check an empty window and an explicit stale target. In compact mode, use `tool_search` and `tool_call` for page rotation and a copy save. Verify page angles and render every page independently. Keep the original file and compare its digest.
+- [ ] Separate tool registration, the user-visible result, retries and model adherence to the requested tools. A passing artifact does not prove compliance with a tools-only instruction.
+
 ## Fast checks before spending credits
 
-- [ ] Run the [menu tests](https://github.com/CC-David-CC/webos-qcodex/blob/4782d4877f2cda8b9488078f8eb313912220a1c556cc5f4f16fdaaafc5ebc248/docs/browser-qcodex-179.md#quick-check-without-inference) after a provider or editor change. Compare fully qualified names with the current browser registrations. Check a newly added definition, same-name commands in two apps, a switch between providers and a follow-up in the original app.
+- [ ] Run the [menu tests](https://github.com/CC-David-CC/webos-qcodex/blob/96e450b1f118459015ba2bdc2794a6f13e2a96a21e80d2a6d7b4785df61de6d6/docs/browser-qcodex-179.md#quick-check-without-inference) after a provider or editor change. Compare fully qualified names with the current browser registrations. Check a newly added definition, same-name commands in two apps, a switch between providers and a follow-up in the original app.
 - [ ] Use one signed model request for an operation and reopen the same saved output in a new browser without inference. If only the verification step failed, preserve the original receipt and recheck the file before repeating a write.
 - [ ] Keep one full-menu chat for the initial and follow-up questions. Use a separate fresh chat on the same worker for the cross-chat comparison. Keep title requests, extra tool calls and failed attempts in the ledger totals.
 - [ ] Record answers and instruction following separately. For example, an accurate answer after an unwanted directory call fails a request to answer from declarations alone.

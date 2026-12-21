@@ -1,5 +1,22 @@
 # Browser QCodex editor releases
 
+## WordCraft formatting on 21 December 2026
+
+[ksu.codes](https://ksu.codes/) · [viewer `91fb2f8d9600`](browser-qcodex-sources.md) · Chromium with GPU rendering · ARM64 QCodex 0.179.0 · Qwen4 on R730
+
+The [WordCraft update](https://github.com/CC-David-CC/wordcraft/commit/f55f762561cdc9efe24d5d7d2dcd27eff6d5cbf7) makes `para.style` and `format.state` follow the agent’s selection. We checked two independent cursors in a local fixture. In a separate signed goal, QCodex saved a new DOCX and opened the copy. It used `mcp__wordcraft__select_text` followed by `mcp__wordcraft__execute` on two selections.
+
+| Selection | Agent’s result | Saved DOCX |
+| --- | --- | --- |
+| Team Update | Heading 1, bold | Heading 1, bold |
+| 3 orders remain. | Normal, plain | Normal, plain |
+
+The middle paragraph also stayed plain. The download check initially stopped at a row outside the visible part of Files. After scrolling the list, two fresh Chromium sessions opened the document and downloaded identical bytes. They required no model calls. LibreOffice and python-docx independently confirmed the saved text and emphasis.
+
+**Tool use** fell short of the request to use only WordCraft tools. The agent made 17 WordCraft calls. It also ran two read-only shell checks and used `mcp__files__open_document` for the copy. All edits went through WordCraft.
+
+**Time and cost** were 1,029.67 seconds and 57,341 CC for 21 requests including the chat title. The other 20 requests each offered 45 tools. The first of those requests reused zero input tokens. Across all 20, PCC reused 517,718 of 543,826 cumulative input tokens. Prompt processing took 134.40 seconds. Saving model state at request boundaries took 283.18 seconds. These figures include repeated chat history. The model state saves are separate from the single DOCX save.
+
 ## Nine editors in browser QCodex
 
 Viewer `ef3230fe1e92` updated named copies at the start of a new browser goal. The nine editor builds stayed unchanged. The [source record](browser-qcodex-sources.md) identifies the tested client. The [tool comparison](browser-qcodex-tools.md#how-the-five-linux-tool-lists-compare) explains the differences from Linux.
@@ -44,7 +61,7 @@ Both full-menu questions in one chat cost 51,732 CC across 4 requests. The separ
 
 QCodex identified both `flip_copy` functions, all eight requested save commands and both `inspect_drawing` functions. The first question also triggered one unwanted `find_tools` lookup. The follow-up and fresh chat answered from the declarations alone. The editor tests used smaller menus where practical. A fresh browser can verify an existing file without sending any prompt.
 
-Two offline checks replayed 245 selection cases each against the signed names, including all 266 editor functions. They used the client’s serializer and local descriptors. The smaller [repository tests](https://github.com/CC-David-CC/webos-qcodex/blob/4782d4877f2cda8b9488078f8eb313912220a1c556cc5f4f16fdaaafc5ebc248/docs/browser-qcodex-179.md#quick-check-without-inference) use synthetic tools to check follow-ups, switching between nine editors and the arrival of a new tool. The JavaScript suite passed 312 tests and the Python suite passed 135, including two new menu tests.
+Two offline checks replayed 245 selection cases each against the signed names, including all 266 editor functions. They used the client’s serializer and local descriptors. The smaller [repository tests](https://github.com/CC-David-CC/webos-qcodex/blob/96e450b1f118459015ba2bdc2794a6f13e2a96a21e80d2a6d7b4785df61de6d6/docs/browser-qcodex-179.md#quick-check-without-inference) use synthetic tools to check follow-ups, switching between nine editors and the arrival of a new tool. The JavaScript suite passed 312 tests and the Python suite passed 135, including two new menu tests.
 
 ### New goals on saved files
 
@@ -91,6 +108,8 @@ One free reopen per editor recorded a background HTTP 403 while signing out, aft
 
 On 21 December 2026, QCodex 0.179.0 used Qwen4 on R730 to edit disposable files. Each run started a fresh Linux profile with one editor and a virtual display. The model could use the app’s MCP tools. Shell execution was disabled. Each window was still visible when the QCodex turn ended.
 
+For setup instructions, see [WordCraft](https://github.com/CC-David-CC/wordcraft/blob/ae74dc249cd313dd1699bd5ada171423672e31ba/docs/browser-qcodex-179.md), [GridCraft](https://github.com/CC-David-CC/gridcraft/blob/eebd45f37a5f1157c5f694e6a85e1a879d9c5ae6/docs/browser-qcodex-179.md), [DeckCraft](https://github.com/CC-David-CC/deckcraft/blob/5eda7f847a8936351ecb46c493062439fc268ed0/docs/browser-qcodex-179.md), [PdfCraft](https://github.com/CC-David-CC/pdfcraft/blob/38b95465a85d45eb5315a590a037b7285b456bc3/docs/browser-qcodex-179.md), [SolidCraft](https://github.com/CC-David-CC/solidcraft/blob/e4bb9249a6b49630f7491d412f2cce8ac7c6d2e7/docs/browser-qcodex-179.md). Browser acceptance and source pins are listed separately for each edition.
+
 | Editor | Tools at start | First window | Whole task | Completed calls | Refused calls | Input tokens | Cached tokens |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | WordCraft | 20 | 94.96 s | 316.19 s | 11 | 1 | 198,227 | 177,399 |
@@ -115,6 +134,15 @@ Each supplied original kept its digest. The Linux checks validate the listed tas
 ### Comparing PdfCraft menus
 
 The same PDF prompt and application binaries took **22 minutes 51 seconds** with all 233 definitions and **6 minutes 20 seconds** with the app’s `--compact` mode. Compact mode started with 23 core tools plus `tool_search` and `tool_call`. The model discovered `page_rotate` and `doc_save_copy` at runtime. Uncached input fell from 129,103 to 21,700 tokens. Both runs encountered a lookup before a PDF was open. The compact run also retried a relative path. The timings include those attempts and came from separate runs, so they do not isolate a cache effect.
+
+Two more compact runs used the [desktop lookup fix](https://github.com/CC-David-CC/pdfcraft/commit/38b95465a85d45eb5315a590a037b7285b456bc3). An unbound query can list an empty window. A request with a document ID or revision still requires a matching target.
+
+| Compact run | First window | Whole task | Completed calls | Refused calls | Uncached input |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Empty-window lookup fix | 27.89 s | 409.24 s | 22 | 1 | 7,321 |
+| Same fix and updated `ui_open` description | 96.60 s | 410.13 s | 16 | 2 | 20,955 |
+
+The first run tried to save the visible PDF through a separate headless session. The second tried the headless command dispatcher twice. Both recovered through `tool_call`. The copies from all four runs rendered identically. The latest run reported 333,961 cached input tokens out of 354,916. The description change alone did not show a speed improvement.
 
 For repeatable tests, check the complete menu locally, then exercise a small task-specific menu with inference. Keep the common prefix stable and measure reported cache hits. A new session may start cold.
 
@@ -150,7 +178,7 @@ The signed launcher listed 182 apps. Seven provided MCP tools, including the fiv
 
 A full-menu prompt took 368.7 seconds to process on its first request. The next request on the same worker reused 74,973 of 75,041 tokens, including conversation text. Prompt processing took 2.8 seconds. The full request took 75.7 seconds, including a 34.9-second checkpoint save. A new chat on that worker reused 67,736 of 70,845 tokens with the same menu. A later call spent 32.6 of 35.8 seconds saving state. Use a focused menu for ordinary editing.
 
-See [catalog and cache checks](https://github.com/CC-David-CC/webos-qcodex/blob/4782d4877f2cda8b9488078f8eb313912220a1c556cc5f4f16fdaaafc5ebc248/docs/browser-qcodex-179.md), [desktop discovery](https://github.com/CC-David-CC/desktop/blob/8ce4e332a32220481afa0c0bfe0de6b5e0229898/docs/browser-qcodex-179.md), [PDF copy verification](https://github.com/CC-David-CC/pdfcraft/blob/da54cac4480175364befe2aed1c590484a38eb49/docs/browser-qcodex-179.md) and [speaker note verification](https://github.com/CC-David-CC/deckcraft/blob/8f4f0ded2200fd1591b87f9dd2b4523058ea7e13/docs/browser-qcodex-179.md). The [build references](browser-qcodex-sources.md) identify the code used in these tests.
+See [catalog and cache checks](https://github.com/CC-David-CC/webos-qcodex/blob/96e450b1f118459015ba2bdc2794a6f13e2a96a21e80d2a6d7b4785df61de6d6/docs/browser-qcodex-179.md), [desktop discovery](https://github.com/CC-David-CC/desktop/blob/8ce4e332a32220481afa0c0bfe0de6b5e0229898/docs/browser-qcodex-179.md), [PDF copy verification](https://github.com/CC-David-CC/pdfcraft/blob/da54cac4480175364befe2aed1c590484a38eb49/docs/browser-qcodex-179.md) and [speaker note verification](https://github.com/CC-David-CC/deckcraft/blob/8f4f0ded2200fd1591b87f9dd2b4523058ea7e13/docs/browser-qcodex-179.md). The [build references](browser-qcodex-sources.md) identify the code used in these tests.
 
 ## Isolated catalog checks on 21 December 2026
 
@@ -179,6 +207,8 @@ The first two runs used earlier profiles on the same release line. The five-edit
 For a PDF copy, inspect the copy in Files without saving the original window. In DeckCraft, AutoSave may complete while the model is thinking. If Save is uncertain, inspect the notes and the downloaded file before retrying. These tests leave both confirmation paths open for improvement.
 
 ## Linux desktop checks
+
+These earlier checks used scripted calls. The [later Linux runs](#linux-desktop-checks-with-qcodex) used a real Qwen4 model to choose the tools. See that section for the current setup guides, per-run timings and file checks.
 
 The native app server launched or connected to a visible Linux window for each editor. The desktop tests used scripted MCP requests, independent from the signed browser model runs. Each native server was tested separately. Configuring one app does not register the others.
 

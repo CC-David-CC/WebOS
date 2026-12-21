@@ -1,12 +1,18 @@
 # Browser QCodex 0.179.0 sources
 
+## WordCraft selection on 21 December 2026
+
+Signed viewer `91fb2f8d9600132fe7644a5aafde229b59862fc051060dd0bb1d43edfe4e50e1` used the [WebOS source](https://github.com/CC-David-CC/WebOS/tree/c3b35415d26e7ba35bc918e69b18cafed5cfe88b) with [WordCraft `f55f762561cd`](https://github.com/CC-David-CC/wordcraft/commit/f55f762561cdc9efe24d5d7d2dcd27eff6d5cbf7) at `apps/wordcraft`. This Git submodule is separate from the [component list](https://github.com/CC-David-CC/WebOS/blob/c3b35415d26e7ba35bc918e69b18cafed5cfe88b/component-sources.json). The [browser client](https://github.com/CC-David-CC/webos-qcodex/tree/a17d08e9e452b0e14d689216e13a00fb0c6158282cc0d936e3d83180ad3d24f8) stayed at the preceding version, as did the ARM64 guest, signed service and eight other editors. The release check verified 1,118 HTTPS paths. The app exposed the same 20 WordCraft functions.
+
+The [model test](QCODEX-EDITOR-RELEASES.md#wordcraft-formatting-on-21-december-2026) checked the style at the agent’s selection after saving. The Linux guides cover separate native tests and may include newer desktop changes. See [WordCraft](https://github.com/CC-David-CC/wordcraft/blob/ae74dc249cd313dd1699bd5ada171423672e31ba/docs/browser-qcodex-179.md), [GridCraft](https://github.com/CC-David-CC/gridcraft/blob/eebd45f37a5f1157c5f694e6a85e1a879d9c5ae6/docs/browser-qcodex-179.md), [DeckCraft](https://github.com/CC-David-CC/deckcraft/blob/5eda7f847a8936351ecb46c493062439fc268ed0/docs/browser-qcodex-179.md), [PdfCraft](https://github.com/CC-David-CC/pdfcraft/blob/38b95465a85d45eb5315a590a037b7285b456bc3/docs/browser-qcodex-179.md), [SolidCraft](https://github.com/CC-David-CC/solidcraft/blob/e4bb9249a6b49630f7491d412f2cce8ac7c6d2e7/docs/browser-qcodex-179.md).
+
 ## Named artwork copies on 21 December 2026
 
 Signed viewer `d78b3f5937ca446635e9a23d960f4dcc6086c75d49e8dc9b5484dbbaae953ad3` uses [the WebOS component list](https://github.com/CC-David-CC/WebOS/blob/b12339ab1fb5fcc5c516cd336b260c5f9b25ed89/component-sources.json) and [the QCodex client](https://github.com/CC-David-CC/webos-qcodex/tree/a17d08e9e452b0e14d689216e13a00fb0c6158282cc0d936e3d83180ad3d24f8). This build asks QCodex to create the copy directly and treats the editor’s verified path and size as evidence. When there is no linked canvas, the PhotoCraft adapter explains which operations are available. The [preceding client](https://github.com/CC-David-CC/webos-qcodex/tree/aea70be059d175d92befaa57839ceb868ccbe4b8e2166308f80114cb24804238) in [the previous WebOS pin](https://github.com/CC-David-CC/WebOS/blob/d2ecdd20528546c4eaf8ac90aedfaf49670e65b4/component-sources.json) paired named copies with the initial goal and request. Only the QCodex launcher changed. All editor builds, the guest and the server package stayed at their previous versions. The public and signed viewer hashes matched, and we checked 1,091 runtime paths after activation.
 
 ## Graphics and DXF viewers on 21 December 2026
 
-Signed viewer `68b3a3382c01cc9fa19d7997c5a09ad9316974bc9481b6008cde4c505a750cbe` used ARM64 QCodex 0.179.0. The earlier graphics viewer was `7780806335e75b7074185de895dec83284f0392c3dc58c2beea87df0d63082d3`. The later edition added both DXF editors and a PhotoCraft startup fallback. The signed service and ARM64 guest were unchanged. The [WebOS source](https://github.com/CC-David-CC/WebOS/tree/e83bc3cb1c8773a1fab2549524a351f76ed7b6c9) includes the viewer fix. The [client source](https://github.com/CC-David-CC/webos-qcodex/tree/1e02122944d0be52568eac90230e95078f833d7c6c116ea99db30b36ea5e180b) includes the read queue. The [updated tests and guide](https://github.com/CC-David-CC/webos-qcodex/blob/4782d4877f2cda8b9488078f8eb313912220a1c556cc5f4f16fdaaafc5ebc248/docs/browser-qcodex-179.md) describe the same client.
+Signed viewer `68b3a3382c01cc9fa19d7997c5a09ad9316974bc9481b6008cde4c505a750cbe` used ARM64 QCodex 0.179.0. The earlier graphics viewer was `7780806335e75b7074185de895dec83284f0392c3dc58c2beea87df0d63082d3`. The later edition added both DXF editors and a PhotoCraft startup fallback. The signed service and ARM64 guest were unchanged. The [WebOS source](https://github.com/CC-David-CC/WebOS/tree/e83bc3cb1c8773a1fab2549524a351f76ed7b6c9) includes the viewer fix. The [client source](https://github.com/CC-David-CC/webos-qcodex/tree/1e02122944d0be52568eac90230e95078f833d7c6c116ea99db30b36ea5e180b) includes the read queue. The [updated tests and guide](https://github.com/CC-David-CC/webos-qcodex/blob/96e450b1f118459015ba2bdc2794a6f13e2a96a21e80d2a6d7b4785df61de6d6/docs/browser-qcodex-179.md) describe the same client.
 
 | Editor | Engine used by the viewer | Signed workflow guide |
 | --- | --- | --- |
@@ -51,6 +57,8 @@ The following historical inventory describes viewer `e01086009270fe78d1c32171024
 - The earlier `b3aa7ab0` native build and `d44e74c5` disk are retained in the [historical review](browser-qcodex-179-review.md). Use the matching guest, service and profile for a retest.
 
 ## Component pins
+
+This table records the earlier build. For subsequent versions, follow the dated entries at the top, including the WordCraft engine change.
 
 Follow a guide for usage and test coverage or the revision link for source. The guest row records the CLI dependency of the QCodex image. The SolidCraft and PhotoCraft guides also include later graphics reports. Those reports changed only README files.
 

@@ -1,10 +1,12 @@
 # Browser QCodex app tools
 
+Viewer `91fb2f8d9600` kept the same menu. In a [signed WordCraft goal](QCODEX-EDITOR-RELEASES.md#wordcraft-formatting-on-21-december-2026) each model call after the title received 45 tools, including 20 from WordCraft. The browser adapter calls the linked editor in its workspace. Linux QCodex discovers tools from each registered app’s MCP server.
+
 Browser versions `ef3230fe1e92` and `d78b3f5937ca` kept the nine-editor menu from `68b3a3382c01`. The first recognizes named copies in new PhotoCraft and VectorCraft goals. The second tells the model to use the editor first and finish with the path and dimensions it returns. See [the signed tests](QCODEX-EDITOR-RELEASES.md) and [the Linux comparison](#how-the-five-linux-tool-lists-compare).
 
 ## Menu selection on the signed desktop
 
-Viewer `68b3a3382c01` on 21 December 2026 offered 278 app and service functions across 13 namespaces, plus 13 terminal functions. The [client](https://github.com/CC-David-CC/webos-qcodex/blob/4782d4877f2cda8b9488078f8eb313912220a1c556cc5f4f16fdaaafc5ebc248/docs/browser-qcodex-179.md) loads whole groups as needed. A file extension may select several editors. For example, `.dxf` selects CADCraft and OpenCADStudio.
+Viewer `68b3a3382c01` on 21 December 2026 offered 278 app and service functions across 13 namespaces, plus 13 terminal functions. The [client](https://github.com/CC-David-CC/webos-qcodex/blob/96e450b1f118459015ba2bdc2794a6f13e2a96a21e80d2a6d7b4785df61de6d6/docs/browser-qcodex-179.md) loads whole groups as needed. A file extension may select several editors. For example, `.dxf` selects CADCraft and OpenCADStudio.
 
 | Request example | App and service functions | Including the terminal |
 | --- | ---: | ---: |
@@ -45,14 +47,14 @@ The [signed service](https://github.com/CC-David-CC/webos-qcodex/blob/bdaf1f20dc
 
 | Component guide | Namespace | In review | Offered on `44d8252d` |
 | --- | --- | ---: | ---: |
-| [WordCraft](https://github.com/CC-David-CC/wordcraft/blob/a6de87bc1fcc2012ad259b0f0c6dd8079bc0dba7/docs/browser-qcodex-179.md) | `mcp__wordcraft` | 20 | 20 |
+| [WordCraft](https://github.com/CC-David-CC/wordcraft/blob/ae74dc249cd313dd1699bd5ada171423672e31ba/docs/browser-qcodex-179.md) | `mcp__wordcraft` | 20 | 20 |
 | [Desktop](https://github.com/CC-David-CC/desktop/blob/4c0513fc2aa65f7a539b4323a76184e9da2ff8f4/docs/browser-qcodex-179.md) | `mcp__desktop` | 5 | 5 |
 | [Files](https://github.com/CC-David-CC/files/blob/d7e52d407e3b671b99112ab63e547950bdeee6c0/docs/browser-qcodex-179.md) | `mcp__files` | 2 | 2 |
 | [Weather](https://github.com/CC-David-CC/pohoda/blob/9bfed0f1cabb172b922a9c6a0a4d156d658f4b28/docs/browser-qcodex-179.md) | `mcp__weather` | 1 | 1 |
-| [GridCraft](https://github.com/CC-David-CC/gridcraft/blob/a21c05712240c7e2e2139aaeeefc18c00c5b410a/docs/browser-qcodex-179.md) | `mcp__gridcraft` | 23 | 23 |
-| [DeckCraft](https://github.com/CC-David-CC/deckcraft/blob/1d4c91d86ab860c71001a024dcfb61c1923bf0df/docs/browser-qcodex-179.md) | `mcp__deckcraft` | 27 | 27 |
-| [PdfCraft](https://github.com/CC-David-CC/pdfcraft/blob/76077d486a0c0ee8fb71869b949afa0a1172a33f/docs/browser-qcodex-179.md) | `mcp__pdfcraft` | 150 | 150 |
-| [SolidCraft](https://github.com/CC-David-CC/solidcraft/blob/1346b47ac333bac45882d8970d537ff1d48a6571/docs/browser-qcodex-179.md) | `mcp__solidcraft` | 8 | 8 |
+| [GridCraft](https://github.com/CC-David-CC/gridcraft/blob/eebd45f37a5f1157c5f694e6a85e1a879d9c5ae6/docs/browser-qcodex-179.md) | `mcp__gridcraft` | 23 | 23 |
+| [DeckCraft](https://github.com/CC-David-CC/deckcraft/blob/5eda7f847a8936351ecb46c493062439fc268ed0/docs/browser-qcodex-179.md) | `mcp__deckcraft` | 27 | 27 |
+| [PdfCraft](https://github.com/CC-David-CC/pdfcraft/blob/38b95465a85d45eb5315a590a037b7285b456bc3/docs/browser-qcodex-179.md) | `mcp__pdfcraft` | 150 | 150 |
+| [SolidCraft](https://github.com/CC-David-CC/solidcraft/blob/e4bb9249a6b49630f7491d412f2cce8ac7c6d2e7/docs/browser-qcodex-179.md) | `mcp__solidcraft` | 8 | 8 |
 | [PhotoCraft](https://github.com/CC-David-CC/photocraft/blob/4bf8af9814c6b4ae7d1e6dfaacc837f398514086/docs/browser-qcodex-179.md) | `mcp__photocraft` | 27 | 0 |
 | [VectorCraft](https://github.com/CC-David-CC/vectorcraft/blob/d0526a18261be53809ad9d8e7c80b922be564302/docs/browser-qcodex-179.md) | `mcp__vectorcraft` | 1 | 0 |
 | [CADCraft](https://github.com/CC-David-CC/cadcraft/blob/780dc72f142873c43241f1c473c0bb176eeb3b77/docs/browser-qcodex-179.md) | `mcp__cadcraft` | 5 | 0 |
@@ -76,11 +78,13 @@ Every one of the 228 browser names occurs in the Linux lists. We compared the br
 
 The other four browser editors contributed another 38 functions. We did not compare Linux servers for those editors.
 
+Linux PdfCraft can start with `--compact` to advertise 23 core tools, `tool_search` and `tool_call`. Its complete registry still has 233 entries. To edit the visible window, use `ui_open` and the linked document ID. For a discovered tool, pass its name and arguments to `tool_call`. The [four-run check](QCODEX-EDITOR-RELEASES.md#comparing-pdfcraft-menus) compares startup times, cache use and the resulting files.
+
 ## Tools in the earlier five-editor profile
 
 ### `mcp__wordcraft`
 
-[WordCraft](https://github.com/CC-David-CC/wordcraft/blob/a6de87bc1fcc2012ad259b0f0c6dd8079bc0dba7/docs/browser-qcodex-179.md) has 20 functions in this namespace.
+[WordCraft](https://github.com/CC-David-CC/wordcraft/blob/ae74dc249cd313dd1699bd5ada171423672e31ba/docs/browser-qcodex-179.md) has 20 functions in this namespace.
 
 - `agent_folders`, `batch`, `click`, `execute`, `get_text`
 - `insert_table`, `inspect_document`, `key`, `list_commands`, `list_documents`
@@ -107,7 +111,7 @@ The other four browser editors contributed another 38 functions. We did not comp
 
 ### `mcp__gridcraft`
 
-[GridCraft](https://github.com/CC-David-CC/gridcraft/blob/a21c05712240c7e2e2139aaeeefc18c00c5b410a/docs/browser-qcodex-179.md) has 23 functions in this namespace.
+[GridCraft](https://github.com/CC-David-CC/gridcraft/blob/eebd45f37a5f1157c5f694e6a85e1a879d9c5ae6/docs/browser-qcodex-179.md) has 23 functions in this namespace.
 
 - `agent_folders`, `create_table`, `evaluate_formula`, `execute_command`, `filter`
 - `format_range`, `get_cell`, `insert_chart`, `inspect_workbook`, `list_commands`
@@ -117,7 +121,7 @@ The other four browser editors contributed another 38 functions. We did not comp
 
 ### `mcp__deckcraft`
 
-[DeckCraft](https://github.com/CC-David-CC/deckcraft/blob/1d4c91d86ab860c71001a024dcfb61c1923bf0df/docs/browser-qcodex-179.md) has 27 functions in this namespace.
+[DeckCraft](https://github.com/CC-David-CC/deckcraft/blob/5eda7f847a8936351ecb46c493062439fc268ed0/docs/browser-qcodex-179.md) has 27 functions in this namespace.
 
 - `add_shape`, `add_slide`, `add_text_box`, `agent_folders`, `batch`
 - `call_app`, `export`, `go_to_slide`, `insert_chart`, `insert_picture`
@@ -128,7 +132,7 @@ The other four browser editors contributed another 38 functions. We did not comp
 
 ### `mcp__pdfcraft`
 
-[PdfCraft](https://github.com/CC-David-CC/pdfcraft/blob/76077d486a0c0ee8fb71869b949afa0a1172a33f/docs/browser-qcodex-179.md) has 150 functions in this namespace.
+[PdfCraft](https://github.com/CC-David-CC/pdfcraft/blob/38b95465a85d45eb5315a590a037b7285b456bc3/docs/browser-qcodex-179.md) has 150 functions in this namespace.
 
 - `accessibility_autotag_apply`, `accessibility_autotag_form_fields`, `accessibility_autotag_preview`, `accessibility_check`, `accessibility_figures`
 - `accessibility_find_untagged`, `accessibility_fix`, `accessibility_layout_table_to_blocks`, `accessibility_mark_tag_artifact`, `accessibility_move_tag`
@@ -163,7 +167,7 @@ The other four browser editors contributed another 38 functions. We did not comp
 
 ### `mcp__solidcraft`
 
-[SolidCraft](https://github.com/CC-David-CC/solidcraft/blob/1346b47ac333bac45882d8970d537ff1d48a6571/docs/browser-qcodex-179.md) has 8 functions in this namespace.
+[SolidCraft](https://github.com/CC-David-CC/solidcraft/blob/e4bb9249a6b49630f7491d412f2cce8ac7c6d2e7/docs/browser-qcodex-179.md) has 8 functions in this namespace.
 
 - `execute`, `inspect_design`, `measure`, `new_design`, `open`
 - `redo`, `save`, `undo`

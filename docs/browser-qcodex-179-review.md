@@ -1,12 +1,18 @@
 # Browser qcodex 0.179 source review
 
+## WordCraft selection and desktop coverage
+
+[Viewer `91fb2f8d9600`](browser-qcodex-sources.md) changed only the WordCraft engine among the nine editors. The agent can apply a paragraph style and inspect formatting at its own selection. An empty window can return an empty document list. A scripted check kept separate selections for the human and the agent. A signed goal then saved and checked a three-paragraph document. Read the [result and tool-use limits](QCODEX-EDITOR-RELEASES.md#wordcraft-formatting-on-21-december-2026).
+
+Linux checks used native QCodex with one app per disposable profile. The [five workflows](QCODEX-EDITOR-RELEASES.md#linux-desktop-checks-with-qcodex) cover visible windows, original files and saved copies. The browser and Linux use the same MCP names with different transports. [Compare their tool lists](browser-qcodex-tools.md#how-the-five-linux-tool-lists-compare).
+
 ## Signed graphics and drawing checks on 21 December 2026
 
-Viewer `d78b3f5937ca` exposes all nine editor groups. [The live results](QCODEX-EDITOR-RELEASES.md) cover representative tasks across successive editions. Use [the media and CAD guide](browser-qcodex-media-cad.md) for the verified formats and [the directory](browser-qcodex-tools.md) for current menu sizes. The earlier component tests below retain their original scope.
+Viewer `91fb2f8d9600` exposes all nine editor groups. [The live results](QCODEX-EDITOR-RELEASES.md) cover representative tasks across successive editions. Use [the media and CAD guide](browser-qcodex-media-cad.md) for the verified formats and [the directory](browser-qcodex-tools.md) for current menu sizes. The earlier component tests below retain their original scope.
 
 ## Shared catalog and two terminals
 
-Use the [shared app directory](https://github.com/CC-David-CC/webos-qcodex/blob/4782d4877f2cda8b9488078f8eb313912220a1c556cc5f4f16fdaaafc5ebc248/docs/browser-qcodex-179.md) in browser QCodex. Ask **Which apps can edit this document?** or **Compare all available app tools.** Each terminal sees the tools for its current task and keeps its own editor connection. Two terminals can work in parallel on different apps. Files still belong to the signed-in account.
+Use the [shared app directory](https://github.com/CC-David-CC/webos-qcodex/blob/96e450b1f118459015ba2bdc2794a6f13e2a96a21e80d2a6d7b4785df61de6d6/docs/browser-qcodex-179.md) in browser QCodex. Ask **Which apps can edit this document?** or **Compare all available app tools.** Each terminal sees the tools for its current task and keeps its own editor connection. Two terminals can work in parallel on different apps. Files still belong to the signed-in account.
 
 [See the verification record](QCODEX-EDITOR-RELEASES.md).
 
@@ -20,7 +26,7 @@ Use the [signed release record](QCODEX-EDITOR-RELEASES.md) for current results, 
 
 ## Evidence on 20 December 2026
 
-The [WebOS status and guides](browser-qcodex.md) link the [component revisions](browser-qcodex-sources.md) and [MCP inventory](browser-qcodex-tools.md). Signed viewer `e0108600` used [Browser QCodex](https://github.com/CC-David-CC/webos-qcodex/blob/4782d4877f2cda8b9488078f8eb313912220a1c556cc5f4f16fdaaafc5ebc248/docs/browser-qcodex-179.md), [Native QCodex](https://github.com/CC-David-CC/codex/blob/27faccc57ef346b32f8d7c526af4d10a99d31f8f/docs/browser-qcodex-179.md) at `3e0f7999`, and a 383,651,840-byte guest disk with digest `bf9bcefb`. The model received 28 app functions. The reviews below include work beyond that editor profile.
+The [WebOS status and guides](browser-qcodex.md) link the [component revisions](browser-qcodex-sources.md) and [MCP inventory](browser-qcodex-tools.md). Signed viewer `e0108600` used [Browser QCodex](https://github.com/CC-David-CC/webos-qcodex/blob/96e450b1f118459015ba2bdc2794a6f13e2a96a21e80d2a6d7b4785df61de6d6/docs/browser-qcodex-179.md), [Native QCodex](https://github.com/CC-David-CC/codex/blob/27faccc57ef346b32f8d7c526af4d10a99d31f8f/docs/browser-qcodex-179.md) at `3e0f7999`, and a 383,651,840-byte guest disk with digest `bf9bcefb`. The model received 28 app functions. The reviews below include work beyond that editor profile.
 
 The signed service keeps revisions of goal state in PostgreSQL for the selected chat. After a restart, check status with `/goal`. A paused goal waits for `/goal resume`. In a signed recovery test a confirmed pause survived a late result. Fresh sessions reopened the same goal, one explicit resume continued it, and a confirmed clear left it absent on the next restart. Inspecting status left the chat idle.
 
