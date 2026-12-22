@@ -17,8 +17,10 @@ An isolated browser-Python test confirmed that an agent-run cell displays a PNG
 plot. On the live site, QCodex wrote and ran the graph cell, and a separate
 browser test of the deployed output filter confirmed the image rendered.
 The `mcp__notebook__read_plot` function shares a selected PNG with a vision-capable
-model. `read_output` remains plain text. The image-inspection update is live,
-and model-driven live visual interpretation remains under test.
+model. `read_output` remains plain text. A live synthetic session using
+`qwen4-llm-49-gpu` created a graph, called `read_plot` and correctly read a
+randomly selected value from the image. This is one test, not a guarantee
+of accuracy for every graph or model.
 
 On December 22, 2026 a registered synthetic QCodex session used eight paired
 Notebook calls and read back `24` from a two-cell calculation. A separate
