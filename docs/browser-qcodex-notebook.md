@@ -16,9 +16,9 @@ A graph teaching example uses Matplotlib to plot plant height against time.
 An isolated browser-Python test confirmed that an agent-run cell displays a PNG
 plot. On the live site, QCodex wrote and ran the graph cell, and a separate
 browser test of the deployed output filter confirmed the image rendered.
-The proposed `read_plot` function shares a selected PNG with a vision-capable
-model. `read_output` remains plain text. The image-inspection update still
-requires live qualification.
+The `mcp__notebook__read_plot` function shares a selected PNG with a vision-capable
+model. `read_output` remains plain text. The image-inspection update is live,
+and model-driven live visual interpretation remains under test.
 
 On December 22, 2026 a registered synthetic QCodex session used eight paired
 Notebook calls and read back `24` from a two-cell calculation. A separate
@@ -28,7 +28,7 @@ not saved in that test. Notebook startup also emitted a nonfatal unhandled
 `undefined` rejection; the editor and the tested workflow continued.
 
 The tested viewer is
-`c0e11604efafc85c2bb134204c6909094f576f40d4424f7313bf8f1dc094227a`.
+`617134d65db1e56d10acab1f309d40b6fc387628a4752a76f871d01a59c10a8d`.
 The API test account's charges reconciled, but an earlier fixed 400,000-token
 combined-grant assertion did not pass. Grant limits need separate qualification.
 Two later synthetic graph-test requests had completed worker execution but
