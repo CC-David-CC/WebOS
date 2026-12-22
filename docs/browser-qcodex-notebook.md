@@ -15,8 +15,10 @@ The browser MCP provider does not yet expose a save-copy function.
 A graph teaching example uses Matplotlib to plot plant height against time.
 An isolated browser-Python test confirmed that an agent-run cell displays a PNG
 plot. On the live site, QCodex wrote and ran the graph cell, and a separate
-browser test of the deployed output filter confirmed the image rendered. The
-agent's `read_output` is plain text and does not let it see the image.
+browser test of the deployed output filter confirmed the image rendered.
+The proposed `read_plot` function shares a selected PNG with a vision-capable
+model. `read_output` remains plain text. The image-inspection update still
+requires live qualification.
 
 On December 22, 2026 a registered synthetic QCodex session used eight paired
 Notebook calls and read back `24` from a two-cell calculation. A separate
