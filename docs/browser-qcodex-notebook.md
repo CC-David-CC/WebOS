@@ -12,6 +12,12 @@ running Python kernel. Use **File → Save to My files** in Notebook to save a
 new notebook. An already linked notebook uses its existing autosave behavior.
 The browser MCP provider does not yet expose a save-copy function.
 
+A graph teaching example uses Matplotlib to plot plant height against time.
+An isolated browser-Python test confirmed that an agent-run cell can display
+the PNG plot after the graph update. The agent's `read_output` is plain text
+and does not let it see the image. Live qualification of the graph update is
+still pending.
+
 On December 22, 2026 a registered synthetic QCodex session used eight paired
 Notebook calls and read back `24` from a two-cell calculation. A separate
 synthetic notebook was saved to Files, downloaded and reopened. A fresh guest
