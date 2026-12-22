@@ -13,10 +13,10 @@ new notebook. An already linked notebook uses its existing autosave behavior.
 The browser MCP provider does not yet expose a save-copy function.
 
 A graph teaching example uses Matplotlib to plot plant height against time.
-An isolated browser-Python test confirmed that an agent-run cell can display
-the PNG plot after the graph update. The agent's `read_output` is plain text
-and does not let it see the image. Live qualification of the graph update is
-still pending.
+An isolated browser-Python test confirmed that an agent-run cell displays a PNG
+plot. On the live site, QCodex wrote and ran the graph cell, and a separate
+browser test of the deployed output filter confirmed the image rendered. The
+agent's `read_output` is plain text and does not let it see the image.
 
 On December 22, 2026 a registered synthetic QCodex session used eight paired
 Notebook calls and read back `24` from a two-cell calculation. A separate
@@ -26,9 +26,12 @@ not saved in that test. Notebook startup also emitted a nonfatal unhandled
 `undefined` rejection; the editor and the tested workflow continued.
 
 The tested viewer is
-`ddabd9a622567f15da12b69fef0821ae1208c49ddd70544e1ad1479f69b4fc87`.
+`c0e11604efafc85c2bb134204c6909094f576f40d4424f7313bf8f1dc094227a`.
 The API test account's charges reconciled, but an earlier fixed 400,000-token
 combined-grant assertion did not pass. Grant limits need separate qualification.
+Two later synthetic graph-test requests had completed worker execution but
+were still awaiting worker receipts and settlement when checked. The service
+owner has been notified.
 
 See the [browser integration and worked calls](https://github.com/CC-David-CC/webos-qcodex/blob/webos/browser-179-notebook-live-base/docs/notebook-integration.md)
 and the separate [native desktop prototype](https://github.com/CC-David-CC/codex/tree/qcodex/notebook-mcp/qcodex/examples/notebook).
