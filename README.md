@@ -4,21 +4,11 @@ Use the [WebOS MCP tool standard](docs/mcp-tools.md) when connecting an app to a
 
 For releases, follow the [edition and browser cache checklist](deploy/PUBLIC-APP-CACHE.md). Changing an app changes its bundle address. Open desktops check for the new edition and let people save before reloading.
 
-## QCodex in the browser
+## qcodex in the browser
 
-Sign in and choose **Apps → Programming → qcodex**. Open the terminal and run `qcodex`. Try “Open WordCraft, write a short greeting in a new document and read it back.” Use **Apps → Edit together** to link a file that is already open. Start with a copy. Commands can change account files automatically, and local images may go to the model and into chat history. The **CC** display separates model and chat title charges.
+Sign in to WebOS and open **Apps**, **Programming**, **qcodex**. Follow the [file, document and saved chat guide](https://github.com/CC-David-CC/webos-qcodex/blob/webos/qcodex-warm/README.md). Commands run automatically and can change your entire WebOS Files drive. The app shows model and chat naming charges separately. Opening the terminal and choosing a saved chat are free.
 
-Use the [shared app directory](https://github.com/CC-David-CC/webos-qcodex/blob/96e450b1f118459015ba2bdc2794a6f13e2a96a21e80d2a6d7b4785df61de6d6/docs/browser-qcodex-179.md) in browser QCodex. Ask **Which apps can edit this document?** or **Compare all available app tools.** Each terminal sees the tools for its current task and keeps its own editor connection. Two terminals can work in parallel on different apps. Files still belong to the signed-in account.
-
-On 21 December 2026, [ksu.codes](https://ksu.codes/) viewer `91fb2f8d9600` offered **nine editors** through browser QCodex. An ordinary chat starts with 25 tools. A full comparison can load 278 app and service functions plus 13 terminal functions. The directory listed 182 launchable apps. Eleven had tools, including Files and Weather.
-
-Signed Qwen4 runs across successive editions saved and reopened a DOCX, recalculated an XLSX, edited PPTX speaker notes, rotated a PDF page and measured two solid models. Later checks mirrored PNG and SVG copies, saved a two-layer PhotoCraft project and measured DXFs in both CAD editors. [See the results and limits for each edition](docs/QCODEX-EDITOR-RELEASES.md).
-
-Ask QCodex to reopen a saved WordCraft document and check the title and body separately. The [signed test](docs/QCODEX-EDITOR-RELEASES.md#wordcraft-formatting-on-21-december-2026) verified both styles and recorded the extra tools the model used. For Linux, see the [five desktop workflows](docs/QCODEX-EDITOR-RELEASES.md#linux-desktop-checks-with-qcodex).
-
-- [Tool names and counts](docs/browser-qcodex-tools.md) and [source revisions](docs/browser-qcodex-sources.md)
-- [Browser QCodex](https://github.com/CC-David-CC/webos-qcodex/blob/96e450b1f118459015ba2bdc2794a6f13e2a96a21e80d2a6d7b4785df61de6d6/docs/browser-qcodex-179.md), [Native QCodex](https://github.com/CC-David-CC/codex/blob/27faccc57ef346b32f8d7c526af4d10a99d31f8f/docs/browser-qcodex-179.md) and [WordCraft](https://github.com/CC-David-CC/wordcraft/blob/ae74dc249cd313dd1699bd5ada171423672e31ba/docs/browser-qcodex-179.md)
-- [Editor release notes](docs/QCODEX-EDITOR-RELEASES.md), [workflow review](docs/browser-qcodex-179-review.md) and [release checklist](docs/browser-qcodex-release-checklist.md)
+Try “Open WordCraft, write a short greeting in the new window and read it back.” qcodex can open an app and link one WordCraft, GridCraft, CADCraft or PdfCraft window automatically. Use **Apps** to choose an open document. [Type beside qcodex in WordCraft](deploy/QCODEX.md#write-together-in-wordcraft) or switch WebOS workspaces while it writes. To disconnect, choose **×** on the link bar or type `/exit` in qcodex. Esc and Ctrl+C stay in the terminal. Local images can go to the model and private chat history. For a picture, give its path in Files. WebOS does not fetch image URLs or capture the screen.
 
 The [launcher catalog](apps/CATALOG.md) and [deployment guide](deploy/QCODEX.md) cover the separate ARM64 guest and account integration. The original Terminal (ARM64) remains available.
 

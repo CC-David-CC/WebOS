@@ -1,7 +1,5 @@
 # How to publish a WebOS edition
 
-For browser QCodex releases, also use the [app and guest release checklist](../docs/browser-qcodex-release-checklist.md). After every batch, update the affected component guides and [WebOS status](../docs/browser-qcodex.md) with dated results and remaining checks.
-
 A browser keeps the public parts of an app it has used. A changed app gets a new address. A person with WebOS open sees **Update** when a new edition is available. Save work and wait for active tasks to finish before choosing to reload. **Later** keeps the current desktop. Tabs opened before the update checker shipped need one normal reopening.
 
 ## What counts as a new edition?
