@@ -5,6 +5,12 @@ WITH receipts AS (
   SELECT r.id, r.owner, r.status, r.cc, o.tariff, o.settled_at, o.receipt, m.ceiling,
     CASE WHEN o.request_id IS NULL THEN (r.status='completed')::integer
          WHEN o.settled_at IS NULL THEN NULL
+         WHEN a.policy='waive_v1' THEN 0
+         WHEN a.policy='highest_input_v1' THEN
+             (m.host_ram::bigint*t.ram + m.local_disk::bigint*t.disk
+              +m.evaluated::bigint*(t.fresh+t.input_premium)
+              +a.unknown_tokens::bigint*greatest(0,t.ram,t.disk,t.fresh+t.input_premium)
+              +m.accepted::bigint*(t.accepted+t.output_premium)+999)/1000
          WHEN m.receipt_group IS NULL THEN 0
          ELSE (m.host_ram::bigint*t.ram + m.local_disk::bigint*t.disk
               +m.evaluated::bigint*(t.fresh+t.input_premium)
@@ -12,7 +18,8 @@ WITH receipts AS (
     END AS expected
   FROM webos_inference.request r LEFT JOIN webos_inference.meter_order o ON o.request_id=r.id
   LEFT JOIN webos_inference.meter m ON m.request_id=r.id
-  LEFT JOIN webos_inference.token_rate t ON (t.tariff,t.worker_group)=(m.tariff,m.receipt_group)
+  LEFT JOIN webos_inference.assessed_usage a ON a.request_id=m.assessment_request
+  LEFT JOIN webos_inference.token_rate t ON (t.tariff,t.worker_group)=(m.tariff,coalesce(m.receipt_group,o.worker_group))
 ), payments AS (
   SELECT o.subject, o.reference, o.amount, o.transfer_fee, o.seq,
     (SELECT count(*)=1 AND count(*) FILTER (WHERE w.subject=o.subject AND m.destination='treasury'

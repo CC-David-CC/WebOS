@@ -334,6 +334,14 @@ class Metering:
         db.execute("UPDATE meter_order SET settled_at=now() WHERE request_id=%s", (job,))
 
 
+def _include_assessments(row):
+    """Preserve the existing JSON contract for entirely worker-settled usage."""
+    if not row["assessments"]:
+        for field in ("assessments", "assessed_cc", "unknown", "waivers", "assessment_reviews"):
+            row.pop(field)
+    return row
+
+
 def goal_usage(store, owner, goal, thread=None, turn=None):
     """Report verified work and actual charges, including work waived after a service failure."""
     with store.transaction() as db:
@@ -350,6 +358,11 @@ def goal_usage(store, owner, goal, thread=None, turn=None):
             SELECT o.codex_goal::text AS goal, count(*) AS requests,
                    count(*) FILTER (WHERE o.settled_at IS NULL) AS pending,
                    coalesce(sum(r.cc) FILTER (WHERE o.settled_at IS NOT NULL),0)::bigint AS cc,
+                   count(a.request_id) AS assessments,
+                   coalesce(sum(a.cc),0)::bigint AS assessed_cc,
+                   coalesce(sum(a.unknown_tokens),0)::bigint AS unknown,
+                   count(*) FILTER (WHERE a.policy='waive_v1') AS waivers,
+                   count(*) FILTER (WHERE a.review_required) AS assessment_reviews,
                    coalesce(sum(coalesce(verified.resident,m.resident)),0)::bigint AS resident,
                    coalesce(sum(coalesce(verified.host_ram,m.host_ram)),0)::bigint AS host_ram,
                    coalesce(sum(coalesce(verified.local_disk,m.local_disk)),0)::bigint AS local_disk,
@@ -357,14 +370,15 @@ def goal_usage(store, owner, goal, thread=None, turn=None):
                    coalesce(sum(coalesce(verified.accepted,m.accepted)),0)::bigint AS accepted
             FROM meter_order o JOIN request r ON r.id=o.request_id
             LEFT JOIN meter m ON m.request_id=r.id AND o.settled_at IS NOT NULL
+            LEFT JOIN assessed_usage a ON a.request_id=m.assessment_request
             LEFT JOIN LATERAL jsonb_to_record(o.receipt->'counters') AS verified(
                 resident integer, host_ram integer, local_disk integer, evaluated integer, accepted integer
-            ) ON o.settled_at IS NOT NULL AND NOT (o.receipt @> '{"execution_retired":true}')
+            ) ON o.settled_at IS NOT NULL AND a.request_id IS NULL AND NOT (o.receipt @> '{"execution_retired":true}')
             WHERE r.owner=%s AND o.codex_goal=%s GROUP BY o.codex_goal
             """,(owner,goal)).fetchone()
         if row is None:
             raise InferenceError(404,"goal_usage_unknown","No usage was recorded for this goal.")
-        return row
+        return _include_assessments(row)
 
 
 def turn_usage(store, owner, thread, turn):
@@ -377,6 +391,11 @@ def turn_usage(store, owner, thread, turn):
                    array_agg(DISTINCT coalesce(o.worker_group, r.model)) AS workers,
                    round(1000 * extract(epoch from max(o.settled_at)-min(r.started_at)))::bigint AS elapsed_ms,
                    coalesce(sum(r.cc) FILTER (WHERE o.settled_at IS NOT NULL),0)::bigint AS cc,
+                   count(a.request_id) AS assessments,
+                   coalesce(sum(a.cc),0)::bigint AS assessed_cc,
+                   coalesce(sum(a.unknown_tokens),0)::bigint AS unknown,
+                   count(*) FILTER (WHERE a.policy='waive_v1') AS waivers,
+                   count(*) FILTER (WHERE a.review_required) AS assessment_reviews,
                    coalesce(sum(coalesce(verified.resident,m.resident)),0)::bigint AS resident,
                    coalesce(sum(coalesce(verified.host_ram,m.host_ram)),0)::bigint AS host_ram,
                    coalesce(sum(coalesce(verified.local_disk,m.local_disk)),0)::bigint AS local_disk,
@@ -384,13 +403,14 @@ def turn_usage(store, owner, thread, turn):
                    coalesce(sum(coalesce(verified.accepted,m.accepted)),0)::bigint AS accepted
             FROM request r JOIN meter_order o ON r.id=o.request_id
             LEFT JOIN meter m ON m.request_id=r.id AND o.settled_at IS NOT NULL
+            LEFT JOIN assessed_usage a ON a.request_id=m.assessment_request
             LEFT JOIN LATERAL jsonb_to_record(o.receipt->'counters') AS verified(
                 resident integer, host_ram integer, local_disk integer, evaluated integer, accepted integer
-            ) ON o.settled_at IS NOT NULL AND NOT (o.receipt @> '{"execution_retired":true}')
+            ) ON o.settled_at IS NOT NULL AND a.request_id IS NULL AND NOT (o.receipt @> '{"execution_retired":true}')
             WHERE r.owner=%s AND r.codex_thread=%s AND r.codex_turn=%s
             """, (owner, thread, turn)).fetchone()
     if not row["requests"]:
         raise InferenceError(404, "turn_usage_unknown", "No receipt is available for this turn.")
     if row["pending"]:
         row["elapsed_ms"] = None
-    return dict(row, scope="turn", thread=str(thread), turn=str(turn))
+    return dict(_include_assessments(row), scope="turn", thread=str(thread), turn=str(turn))

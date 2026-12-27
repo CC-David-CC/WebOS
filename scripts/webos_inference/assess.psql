@@ -1,0 +1,13 @@
+-- Required variables: job, policy and reason. Apply requires both digest and operation.
+\set ON_ERROR_STOP on
+\pset pager off
+BEGIN;
+SET LOCAL lock_timeout='3s';
+SET LOCAL statement_timeout='12s';
+\if :{?digest}
+    SELECT webos_inference.apply_assessment(:'job', :'policy', :'reason', :'digest', :'operation') AS cc;
+\else
+    SET TRANSACTION READ ONLY;
+    SELECT jsonb_pretty(webos_inference.preview_assessment(:'job', :'policy', :'reason')) AS preview;
+\endif
+COMMIT;

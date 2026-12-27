@@ -1,0 +1,17 @@
+--- a/bootstrap.cpp
++++ b/bootstrap.cpp
+@@ -2,2 +2,3 @@
+ #include "grammar_channel.hpp"
++#include "parked_source.hpp"
+ #include "strata/core/logit_bias.hpp"
+@@ -20162,9 +20163,3 @@
+             const char* kv_source = "resident";
+-            // A VRAM-tagged parked image may have lost its device mirror before
+-            // restoration. Charge host RAM only for proven host-only images.
+-            auto parked_source = [](const strata::core::SavedConversation& image) {
+-                return image.stage_images.empty() && !image.kv.empty() &&
+-                    std::none_of(image.kv.begin(), image.kv.end(), [](const auto& layer) { return layer.dev_tag != 0; })
+-                    ? "host_ram" : "unknown";
+-            };
++            using webos_meter::parked_source;
+             strata::core::ConversationCache::Match taken = parked;   // the match whose image is restored: RAM's, or the SSD tier's

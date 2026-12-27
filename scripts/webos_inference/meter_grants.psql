@@ -8,4 +8,5 @@ GRANT SELECT, INSERT ON webos_inference.meter_diagnostic TO :"role";
 GRANT SELECT, INSERT, UPDATE ON webos_inference.meter_order TO :"role";
 GRANT EXECUTE ON FUNCTION webos_inference.reserve_meter(uuid,text,text[],integer,integer),
   webos_inference.settle_meter(uuid,text,text,bytea,integer,integer,integer,integer,integer) TO :"role";
+GRANT SELECT ON webos_inference.assessed_usage TO :"role";
 COMMIT;
