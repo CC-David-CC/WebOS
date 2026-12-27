@@ -342,7 +342,28 @@ def compute_gateway_type(directory, monitor, chat=None, mail=None, management=No
             if resource == 'account-management' and management is not None:
                 from webos_accounts.management import ManagementError
                 try:
+                    if request.get('operation') == 'billing-review':
+                        if set(request) != {'resource', 'operation', 'review'} or not isinstance(request['review'], dict):
+                            raise web.HTTPBadRequest(text='Invalid billing request.')
+                        if not hasattr(management, 'service'):
+                            raise web.HTTPServiceUnavailable(text='Billing review is unavailable.')
+                        import psycopg
+                        try:
+                            with management.transaction() as db:
+                                management.authorize(db, principal)
+                                return db.execute(
+                                    'SELECT webos_management.billing_review(?,?::uuid,?::jsonb)',
+                                    (principal.sub, principal.sid, json.dumps(request['review'], allow_nan=False))
+                                ).fetchone()[0]
+                        except psycopg.errors.InsufficientPrivilege:
+                            raise web.HTTPForbidden(text='Permission denied') from None
+                        except psycopg.Error as exc:
+                            if exc.sqlstate in {'P0001', 'P0002', 'P0003', 'P4801', 'P4802', '23505', '22P02', '22003'}:
+                                raise web.HTTPConflict(text='This bill cannot be changed with that decision. Refresh and review the evidence.') from None
+                            raise web.HTTPServiceUnavailable(text='Billing review is unavailable.') from None
                     result = management.dispatch(principal, request)
+                    if request.get('operation') == 'self' and hasattr(management, 'service'):
+                        result['billingReview'] = True
                     if request.get('operation') == 'mail' and mail_control:
                         if mail_control.try_reconcile(force=True):
                             return management.dispatch(principal, {
