@@ -39,7 +39,7 @@ SELECT h.seq,h.subject,h.reference,h.amount,h.created_at,h.status,h.finished_at,
   d.token IS NOT NULL AND decision.token IS NULL AND rev.seq IS NULL AS contested,
   h.status='held' AND h.created_at <= extract(epoch FROM statement_timestamp())-1800 AS aged
 FROM webos_ledger.operations h
-LEFT JOIN webos_inference.request r ON r.owner=h.subject AND r.id=CASE
+LEFT JOIN webos_inference.request r ON (r.owner=h.subject OR r.owner IS NULL) AND r.id=CASE
   WHEN h.reference ~ '^(gpu|inference-hold):[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$'
   THEN split_part(h.reference,':',2)::uuid END
 LEFT JOIN webos_inference.assessed_usage a ON a.request_id=r.id
