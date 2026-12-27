@@ -20,23 +20,35 @@ WITH receipts AS (
   LEFT JOIN webos_inference.meter m ON m.request_id=r.id
   LEFT JOIN webos_inference.assessed_usage a ON a.request_id=m.assessment_request
   LEFT JOIN webos_inference.token_rate t ON (t.tariff,t.worker_group)=(m.tariff,coalesce(m.receipt_group,o.worker_group))
+), funding AS (
+  -- A single charge can spend both regular and trial balances. Match each
+  -- movement to its reserved wallet and amount, including missing/extra legs.
+  SELECT coalesce(a.operation,m.operation) AS operation,
+         count(m.operation)=count(DISTINCT a.wallet)
+         AND bool_and((a.amount=m.amount AND m.destination='treasury') IS TRUE) AS allocated,
+         sum(m.amount) AS paid, min(w.subject) AS first_owner, max(w.subject) AS last_owner,
+         count(w.subject)=count(*) AS owned
+  FROM webos_ledger.allocations a FULL JOIN webos_ledger.movements m
+    ON m.operation=a.operation AND m.source=a.wallet
+  LEFT JOIN webos_ledger.wallet w ON w.id=m.source
+  GROUP BY coalesce(a.operation,m.operation)
 ), payments AS (
-  SELECT o.subject, o.reference, o.amount, o.transfer_fee, o.seq,
-    (SELECT count(*)=1 AND count(*) FILTER (WHERE w.subject=o.subject AND m.destination='treasury'
-               AND m.amount=o.amount)=1
-     FROM webos_ledger.movements m LEFT JOIN webos_ledger.wallet w ON w.id=m.source
-     WHERE m.operation=o.seq) AS matched
-  FROM webos_ledger.operations o WHERE o.status='posted' AND o.reference LIKE 'gpu:%'
+  SELECT o.reference, o.subject, o.amount, o.transfer_fee,
+         f.allocated AND f.paid=o.amount AND f.owned AND f.first_owner=o.subject
+            AND f.last_owner=o.subject AND o.kind='hold' AS matched
+  FROM webos_ledger.operations o LEFT JOIN funding f ON f.operation=o.seq
+  WHERE o.status='posted' AND o.reference LIKE 'gpu:%'
 ), audit AS (
-  SELECT r.*,
-    (SELECT count(*) FROM payments p WHERE p.reference='gpu:'||r.id) AS posts,
-    (SELECT count(*) FROM payments p WHERE p.reference='gpu:'||r.id AND p.amount=r.cc
-      AND p.transfer_fee=0 AND p.matched AND (p.subject=r.owner OR (r.owner IS NULL
-          AND EXISTS (SELECT FROM webos_management.retirement_complete a WHERE a.subject=p.subject)))) AS exact,
-    (SELECT count(*) FROM webos_ledger.operations p WHERE p.reference='inference-hold:'||r.id AND p.status='held') AS holds,
-    (SELECT count(*) FROM webos_ledger.operations p WHERE p.reference='inference-hold:'||r.id AND p.status='released'
-         AND p.amount=r.ceiling AND p.transfer_fee=0) AS released
+  -- The unique operation reference gives each request at most one hold and one posting.
+  SELECT r.*, (p.reference IS NOT NULL)::int AS posts,
+    CASE WHEN p.amount=r.cc AND p.transfer_fee=0 AND p.matched AND (p.subject=r.owner OR
+       (r.owner IS NULL AND EXISTS (SELECT FROM webos_management.retirement_complete a
+                                      WHERE a.subject=p.subject))) THEN 1 ELSE 0 END AS exact,
+    CASE WHEN h.status='held' THEN 1 ELSE 0 END AS holds,
+    CASE WHEN h.status='released' AND h.amount=r.ceiling AND h.transfer_fee=0 THEN 1 ELSE 0 END AS released
   FROM receipts r
+  LEFT JOIN payments p ON p.reference='gpu:'||r.id
+  LEFT JOIN webos_ledger.operations h ON h.reference='inference-hold:'||r.id
 )
 SELECT json_build_object('tariff',coalesce(tariff,'flat'),'requests',count(*),'checked_at',now(),
   'settled_cc',coalesce(sum(cc),0),'posted_operations',sum(posts),'open_holds',sum(holds),
