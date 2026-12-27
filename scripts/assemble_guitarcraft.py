@@ -1,4 +1,4 @@
-"""Create an additive WebOS edition for the first GuitarCraft launcher.
+"""Create an additive edition for GuitarCraft or refresh its browser tool selection.
 
 Run after build_guitarcraft_edition.mjs. The output contains only new or
 changed public files. Apply it with new inodes over a copy of the old viewer.
@@ -45,7 +45,7 @@ def git(repo, *args):
     return subprocess.check_output(['git', '-C', repo, *args])
 
 
-def assemble(previous, expected, compiled, output, desktop):
+def assemble(previous, expected, compiled, output, desktop, profile_only=False):
     release_bytes = (previous / RELEASE).read_bytes()
     require(digest(release_bytes) == expected, 'Selected release changed')
     release = json.loads(release_bytes)
@@ -71,7 +71,8 @@ def assemble(previous, expected, compiled, output, desktop):
     require(marker['id'] == digest(bootstrap + read(PROFILE) + read(CATALOG)), 'Old edition marker')
     require(build['appOverlays'] == release['appOverlays'], 'Edition history mismatch')
     require(build['apps'] == profile['apps'] == release['apps'], 'Old launcher order')
-    require('guitarcraft' not in profile['apps'] + profile['qcodexEditors'], 'GuitarCraft already installed')
+    for key in ('apps', 'qcodexEditors'):
+        require(profile[key].count('guitarcraft') == int(profile_only), 'Unexpected GuitarCraft status in ' + key)
     parent = git(ROOT, 'rev-parse', 'HEAD').decode().strip()
     pins = read_pins(ROOT)
     selected = {p: pins[p]['commit'] for p in AFFECTED}
@@ -104,14 +105,22 @@ def assemble(previous, expected, compiled, output, desktop):
             changes[path] = value
         else:
             raise ValueError('Unreviewed build input ' + path)
-    for name in ('apps/guitarcraft/webos/native-catalog.json', 'apps/qcodex/guitarcraft-mcp.mjs',
-                 'apps/files/src/open-document.mjs', 'assembly/viewer/file-associations.mjs'):
-        require(name in changes, 'Missing input ' + name)
+    if profile_only:
+        require(set(changes) == {'apps/qcodex/catalog-profile.mjs'}, 'Only the catalog selector may change')
+        require({p for p in selected if selected[p] != release['components'].get(p)} == {'apps/qcodex'},
+                'Unexpected component changes')
+        selected = {'apps/qcodex': selected['apps/qcodex']}
+    else:
+        for name in ('apps/guitarcraft/webos/native-catalog.json', 'apps/qcodex/guitarcraft-mcp.mjs',
+                     'apps/files/src/open-document.mjs', 'assembly/viewer/file-associations.mjs'):
+            require(name in changes, 'Missing input ' + name)
     for path in ('scripts/build_guitarcraft_edition.mjs', 'scripts/assemble_guitarcraft.py'):
-        changes[path] = digest(git(ROOT, 'show', 'HEAD:' + path))
+        revision = digest(git(ROOT, 'show', 'HEAD:' + path))
+        if sources.get(path) != revision:
+            changes[path] = revision
 
     shell = {}
-    for name in SOURCE_FILES:
+    for name in (() if profile_only else SOURCE_FILES):
         path = 'active-system/' + name
         old = git(desktop, 'show', old_desktop + ':' + path)
         data = git(desktop, 'show', selected[DESKTOP] + ':' + path)
@@ -128,11 +137,15 @@ def assemble(previous, expected, compiled, output, desktop):
     bundles = {}
     for name in ('files', 'qcodex', 'guitarcraft'):
         old = installed.get(name)
-        require((old is None) == (name == 'guitarcraft'), 'Unexpected prior app ' + name)
+        require((old is None) == (name == 'guitarcraft' and not profile_only), 'Unexpected prior app ' + name)
         directory = compiled / name
-        required = {'index.mjs', 'studio_bg.wasm', 'NOTICE.txt'} if not old else {'index.css', 'index.mjs'}
+        required = {'index.mjs', 'studio_bg.wasm', 'NOTICE.txt'} if name == 'guitarcraft' else {'index.css', 'index.mjs'}
         require({p.name for p in directory.iterdir()} == required, 'Unexpected files for ' + name)
         payload = {key: (directory / key).read_bytes() for key in sorted(required, key=str.casefold)}
+        if profile_only and name != 'qcodex':
+            require(old['files'] == {key: info(value) for key, value in payload.items()},
+                    'Unrelated bundle changed ' + name)
+            continue
         if old:
             require(old['styles'] == ['index.css'] and old['files']['index.css'] == info(payload['index.css']),
                     'Review changed style ' + name)
@@ -154,14 +167,19 @@ def assemble(previous, expected, compiled, output, desktop):
         installed[name] = dict(id=name, kind='browser', path=prefix + 'index.mjs', **inventory['index.mjs'],
                                bundleSHA256=bundle, files=inventory, styles=old['styles'] if old else [])
     catalog['apps'] = list(installed.values())
-    profile['apps'].insert(profile['apps'].index('oxiguitar') + 1, 'guitarcraft')
-    build['apps'] = release['apps'] = profile['apps']
-    profile['qcodexEditors'].append('guitarcraft')
-    shell[PROFILE] = encode(profile) + b'\n'
+    if profile_only:
+        # Include this unchanged input so the standalone output can be verified.
+        shell[PROFILE] = read(PROFILE)
+    else:
+        profile['apps'].insert(profile['apps'].index('oxiguitar') + 1, 'guitarcraft')
+        build['apps'] = release['apps'] = profile['apps']
+        profile['qcodexEditors'].append('guitarcraft')
+        shell[PROFILE] = encode(profile) + b'\n'
     shell[CATALOG] = encode(catalog) + b'\n'
     marker.update(release=parent, id=digest(bootstrap + shell[PROFILE] + shell[CATALOG]))
     shell[MARKER] = encode(marker) + b'\n'
-    overlay = dict(stage='guitarcraft-webos', parentCommit=parent, previousRelease=expected, components=selected,
+    stage = 'guitarcraft-score-exports' if profile_only else 'guitarcraft-webos'
+    overlay = dict(stage=stage, parentCommit=parent, previousRelease=expected, components=selected,
                    catalogSHA256=digest(shell[CATALOG]), bundles=bundles,
                    runtime={p: {'previous': rows[p]['sha256'], 'current': digest(data)} for p, data in shell.items()},
                    sourceInputs={p: {'previous': sources.get(p), 'current': h} for p, h in sorted(changes.items())},
@@ -193,4 +211,6 @@ if __name__ == '__main__':
     parser.add_argument('compiled', type=Path)
     parser.add_argument('output', type=Path)
     parser.add_argument('--desktop', type=Path, default=ROOT / DESKTOP)
+    parser.add_argument('--profile-only', action='store_true',
+                        help='Update the browser catalog selector on an existing GuitarCraft edition')
     assemble(**vars(parser.parse_args()))

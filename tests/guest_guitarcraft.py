@@ -27,14 +27,22 @@ def check(page, *, touch=False, open_with=True):
             else:
                 item.press('Enter')
 
-    page.wait_for_function("""typeof currentSession === 'object' &&
+    # Wait on the UI. Production CSP disallows Playwright's in-page eval polling.
+    expect(page.locator('.account-label:visible').first).to_have_text('Anon', timeout=35000)
+    expect(page.locator('.panel .app-menu-button').first).to_be_enabled(timeout=35000)
+    if not page.evaluate("""() => typeof currentSession === 'object' &&
         currentSession?.public?.kind === 'anonymous' &&
-        !document.documentElement.classList.contains('login-required')""")
+        !document.documentElement.classList.contains('login-required')"""):
+        raise RuntimeError('Expected a fresh anonymous WebOS desktop')
     launch('Audio Tools', 'GuitarCraft')
     editor = page.locator('.window[data-app-id="guitarcraft"]').last
     score = editor.locator('.book img').first
     score.evaluate('e => e.decode()')
     press(editor.locator('.fret[data-fret="3"]').first)
+    expect(editor.locator('.location')).to_contain_text('Fret 3')
+    press(button(editor, 'Undo'))
+    expect(editor.locator('.location')).not_to_contain_text('Fret 3')
+    press(button(editor, 'Redo'))
     expect(editor.locator('.location')).to_contain_text('Fret 3')
     press(button(editor, 'Save'))
     press(button(page, 'Use this folder'))
@@ -47,6 +55,9 @@ def check(page, *, touch=False, open_with=True):
     press(page.get_by_role('dialog').get_by_text('Practice.gp').first)
     expect(editor.locator('.editor')).to_have_attribute('aria-busy', 'false')
     expect(editor.locator('.location')).to_contain_text('Fret 3')
+    press(button(editor, 'Play'))
+    press(button(editor, 'Stop'))
+    expect(button(editor, 'Play')).to_be_enabled()
     expect(editor.locator('[role=alert]:visible')).to_have_count(0)
     if open_with:
         page.evaluate("""async () => {
