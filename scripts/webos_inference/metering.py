@@ -28,6 +28,13 @@ def invalid(message):
     return InferenceError(409, "usage_conflict", message)
 
 
+LONG_CONTEXT = frozenset(['qwen4-r730-gpu', 'qwen4-llm-49-gpu', 'qwen4-llm-60-gpu'])
+
+
+def input_window(group):
+    return 800000 if group in LONG_CONTEXT else 400000
+
+
 def counter(value, high):
     if type(value) is not int or not 0 <= value <= high:
         raise invalid("Invalid worker token count.")
@@ -53,6 +60,42 @@ def record_diagnostic(db, job, reason, payload, digest, signature):
                "VALUES (%s,%s,%s,%s,%s) ON CONFLICT DO NOTHING",
                (job,reason,digest,signature,Jsonb(evidence)))
     return {"acknowledged":True,"review":reason}
+
+
+def reported_output(receipt):
+    """Reconstruct the server's output budget from a signed worker receipt.
+
+    A forced tool opening or a reasoning wrap can resume an intact prefix.
+    The server counts its own inserted tokens and any dropped stop in usage.
+    Only engine tokens retained in the output are billable. No other retry
+    or replacement may use this evidence.
+    """
+    accepted = receipt["counters"]["accepted"]
+    if "append_only" not in receipt:
+        return accepted if receipt.get("single_leg") is True else None
+    proof = receipt["append_only"]
+    if (receipt.get("single_leg") is not False or not isinstance(proof, dict)
+            or set(proof) != {"v", "steps", "tail", "reported"}
+            or type(proof["v"]) is not int or proof["v"] != 1
+            or not isinstance(proof["steps"], list) or not 1 <= len(proof["steps"]) <= 3
+            or type(proof["tail"]) is not int or not 0 <= proof["tail"] <= 400000
+            or type(proof["reported"]) is not int or not 1 <= proof["reported"] <= 400000):
+        return None
+    kept = proof["tail"]
+    excluded = 0
+    for step in proof["steps"]:
+        if (not isinstance(step, dict) or set(step) != {"kind", "kept", "inserted", "dropped"}
+                or step["kind"] not in ("tool_choice", "budget")
+                or any(type(step[k]) is not int or not 0 <= step[k] <= 400000
+                       for k in ("kept", "inserted", "dropped"))
+                or not step["inserted"] or step["dropped"] > 1
+                or (step["dropped"] and step["kind"] != "tool_choice")):
+            return None
+        kept += step["kept"]
+        excluded += step["inserted"] + step["dropped"]
+    if kept != accepted or kept + excluded != proof["reported"]:
+        return None
+    return proof["reported"]
 
 
 def contradicts_worker_checkpoint(db, job, receipt):
@@ -82,6 +125,20 @@ def contradicts_worker_checkpoint(db, job, receipt):
     return False
 
 
+class CeilingExceeded(Exception):
+    """Abort the reservation savepoint before authorizing the worker."""
+
+
+def request_ceiling(body, metered_models):
+    if not isinstance(body, dict) or "webos_max_cc" not in body:
+        return None
+    limit = body["webos_max_cc"]
+    if (type(limit) is not int or not 1 <= limit <= 2400000 or
+            not isinstance(body.get("model"), str) or body["model"] not in metered_models):
+        raise invalid("webos_max_cc requires a metered model and an integer from 1 to 2400000.")
+    return limit
+
+
 class Metering:
     def __init__(self, tariff, dispatch_key, slots):
         if not tariff or len(dispatch_key) < 32 or not slots:
@@ -107,9 +164,11 @@ class Metering:
         return group
 
     @staticmethod
-    def order(db, request_id, tariff, groups, outputs, thread=None, turn=None, goal=None):
+    def order(db, request_id, tariff, groups, outputs, thread=None, turn=None, goal=None, client_ceiling=None):
         db.execute("INSERT INTO meter_order(request_id,tariff,max_output,codex_goal) VALUES (%s,%s,%s,%s)",
                    (request_id, tariff, outputs, goal))
+        if client_ceiling is not None:
+            db.execute("UPDATE meter_order SET client_ceiling=%s WHERE request_id=%s", (client_ceiling,request_id))
         if thread is not None:
             db.execute("UPDATE request SET codex_thread=%s,codex_turn=%s WHERE id=%s",(thread,turn,request_id))
         db.execute("INSERT INTO meter_eligible(request_id,tariff,worker_group) SELECT %s,%s,unnest(%s::text[])",
@@ -118,12 +177,15 @@ class Metering:
     @staticmethod
     def lock(db, job):
         # All worker callbacks, cancel, and recovery take the request lock first.
-        request = db.execute("SELECT id,owner,status,cc,input_tokens,output_tokens FROM request "
+        request = db.execute("SELECT id,owner,status,cc,input_tokens,output_tokens,codex_thread FROM request "
                              "WHERE id=%s FOR UPDATE", (job,)).fetchone()
         order = db.execute("SELECT * FROM meter_order WHERE request_id=%s FOR UPDATE", (job,)).fetchone()
         if not request or not order:
             raise InferenceError(404, "usage_unknown", "Unknown metered request.")
         return request, order
+
+    def cache_scope(self, owner, thread, slot):
+        return sign(self.dispatch_key, "auto-chat-v1", [owner, str(thread), slot])
 
     def event(self, store, operation, payload, signature):
         group = self.authenticated(operation, payload, signature)
@@ -132,7 +194,10 @@ class Metering:
         with store.transaction() as db:
             request, order = self.lock(db, job)
             if operation == "authorize":
-                return self.authorize(db, request, order, group, slot, execution, payload)
+                grant = self.authorize(db, request, order, group, slot, execution, payload)
+                if grant["granted"] and request["codex_thread"] and slot in getattr(self, "cache_slots", ()):
+                    grant["cache_scope"] = self.cache_scope(request["owner"], request["codex_thread"], slot)
+                return grant
             if operation != "receipt":
                 raise invalid("Unknown meter operation.")
             if (order["worker_group"], order["worker_slot"], order["execution"]) != (group, slot, execution):
@@ -141,7 +206,7 @@ class Metering:
             credential = bytes.fromhex(signature)
             counts = payload.get("counters")
             if (not isinstance(counts, dict) or set(counts) != {*COUNTERS, "unknown"} or
-                    any(type(counts[k]) is not int or not 0 <= counts[k] <= (32768 if k=="accepted" else 400000)
+                    any(type(counts[k]) is not int or not 0 <= counts[k] <= (400000 if k == "accepted" else input_window(group))
                         for k in (*COUNTERS,"unknown"))):
                 return record_diagnostic(db,job,"counter_shape",payload,digest,credential)
             identified = all(isinstance(payload.get(k),str) and 0 < len(payload[k]) <= 128
@@ -150,7 +215,8 @@ class Metering:
                        and payload.get("final_counts") is False
                        and isinstance(payload.get("native_instance"), str) and 0 < len(payload["native_instance"]) <= 128
                        and (identified or not any(counts.values())))
-            if not retired and ("execution_retired" in payload or counts["unknown"] or payload.get("single_leg") is not True or
+            reported = reported_output(payload)
+            if not retired and ("execution_retired" in payload or counts["unknown"] or reported is None or
                     payload.get("final_counts",True) is not True or (any(counts.values()) and not identified) or
                     payload.get("outcome") not in ("stop","length","tool_calls","cancelled","failed","interrupted")):
                 review = record_diagnostic(db,job,"unclassified",payload,digest,credential)
@@ -165,7 +231,9 @@ class Metering:
                                    "WHERE request_id=%s", (job,))
                 return review
             quote = db.execute("SELECT max_input,max_output FROM meter WHERE request_id=%s", (job,)).fetchone()
-            if sum(counts[k] for k in COUNTERS[:4]) + counts["unknown"] > quote["max_input"] or counts["accepted"] > quote["max_output"]:
+            if (sum(counts[k] for k in COUNTERS[:4]) + counts["unknown"] > quote["max_input"]
+                    or counts["accepted"] > quote["max_output"]
+                    or (reported is not None and reported > quote["max_output"])):
                 return record_diagnostic(db,job,"limit_mismatch",payload,digest,credential)
             # A final receipt that arrived before recovery is still usable. A
             # delayed retirement notice cannot undo a payment or downgrade it.
@@ -183,8 +251,8 @@ class Metering:
     @staticmethod
     def authorize(db, request, order, group, slot, execution, payload):
         job = request["id"]
-        inputs, outputs = counter(payload.get("inputs"), 400000), counter(payload.get("outputs"), 32768)
-        if outputs == 0 or outputs > order["max_output"] or inputs + outputs > 400000:
+        inputs, outputs = counter(payload.get("inputs"), input_window(group)), counter(payload.get("outputs"), 400000)
+        if outputs == 0 or outputs > order["max_output"] or inputs + outputs > input_window(group):
             raise invalid("Invalid worker spending limit.")
         if request["status"] != "running" or order["terminal"] is not None or not request["owner"]:
             raise invalid("Request is no longer available for execution.")
@@ -196,22 +264,28 @@ class Metering:
             if (order["worker_group"],order["worker_slot"],order["execution"]) != (group,slot,execution):
                 raise invalid("Another execution owns this request.")
             quote = db.execute("SELECT max_input,max_output,ceiling FROM meter WHERE request_id=%s", (job,)).fetchone()
-            if (inputs,outputs) != (quote["max_input"],quote["max_output"]):
+            if (inputs,outputs) != (quote["max_input"],order.get("requested_output") or quote["max_output"]):
                 raise invalid("The granted token limits cannot change.")
-            return {"granted":True, "ceiling_cc":quote["ceiling"]}
+            return {"granted":True, "ceiling_cc":quote["ceiling"], "granted_outputs":quote["max_output"]}
         try:
             with db.transaction():
+                db.execute("UPDATE meter_order SET requested_output=%s WHERE request_id=%s",(outputs,job))
                 price = db.execute("SELECT reserve_meter(%s,%s,%s,%s,%s) AS ceiling",
                                    (job,order["tariff"],groups,inputs,outputs)).fetchone()["ceiling"]
-        except psycopg.Error as exc:
-            if exc.sqlstate != "P4803":
+                if order.get("client_ceiling") is not None and price > order["client_ceiling"]:
+                    raise CeilingExceeded
+        except (CeilingExceeded, psycopg.Error) as exc:
+            if not isinstance(exc, CeilingExceeded) and exc.sqlstate != "P4803":
                 raise
             db.execute("UPDATE request SET status='insufficient_cc' WHERE id=%s", (job,))
             db.execute("UPDATE meter_order SET settled_at=now() WHERE request_id=%s", (job,))
             return {"granted":False, "reason":"insufficient_cc"}
         db.execute("UPDATE meter_order SET worker_group=%s,worker_slot=%s,execution=%s WHERE request_id=%s",
                    (group,slot,execution,job))
-        return {"granted":True,"ceiling_cc":price}
+        grant = db.execute("SELECT max_output FROM meter WHERE request_id=%s",(job,)).fetchone()["max_output"]
+        if not 1 <= grant <= outputs:
+            raise invalid("Invalid output allowance.")
+        return {"granted":True,"ceiling_cc":price,"granted_outputs":grant}
 
     @staticmethod
     def finish(db, job, terminal):
@@ -241,7 +315,7 @@ class Metering:
             retired = receipt.get("execution_retired") is True
             if terminal == "completed" and not retired:
                 if (receipt["outcome"] not in {"stop","length","tool_calls"}
-                        or (sum(counts[:4]),counts[4]) != (request["input_tokens"],request["output_tokens"])):
+                        or (sum(counts[:4]), reported_output(receipt)) != (request["input_tokens"], request["output_tokens"])):
                     record_diagnostic(db,job,"completion_mismatch",receipt,order["receipt_hash"],
                                       order["receipt_signature"])
                     return
@@ -291,3 +365,32 @@ def goal_usage(store, owner, goal, thread=None, turn=None):
         if row is None:
             raise InferenceError(404,"goal_usage_unknown","No usage was recorded for this goal.")
         return row
+
+
+def turn_usage(store, owner, thread, turn):
+    """Sum only this owner's requests for a single turn, including any tool rounds."""
+    with store.transaction() as db:
+        row = db.execute("""
+            SELECT count(*) AS requests,
+                   count(*) FILTER (WHERE o.settled_at IS NOT NULL AND r.status='completed') AS completed,
+                   count(*) FILTER (WHERE o.settled_at IS NULL) AS pending,
+                   array_agg(DISTINCT coalesce(o.worker_group, r.model)) AS workers,
+                   round(1000 * extract(epoch from max(o.settled_at)-min(r.started_at)))::bigint AS elapsed_ms,
+                   coalesce(sum(r.cc) FILTER (WHERE o.settled_at IS NOT NULL),0)::bigint AS cc,
+                   coalesce(sum(coalesce(verified.resident,m.resident)),0)::bigint AS resident,
+                   coalesce(sum(coalesce(verified.host_ram,m.host_ram)),0)::bigint AS host_ram,
+                   coalesce(sum(coalesce(verified.local_disk,m.local_disk)),0)::bigint AS local_disk,
+                   coalesce(sum(coalesce(verified.evaluated,m.evaluated)),0)::bigint AS evaluated,
+                   coalesce(sum(coalesce(verified.accepted,m.accepted)),0)::bigint AS accepted
+            FROM request r JOIN meter_order o ON r.id=o.request_id
+            LEFT JOIN meter m ON m.request_id=r.id AND o.settled_at IS NOT NULL
+            LEFT JOIN LATERAL jsonb_to_record(o.receipt->'counters') AS verified(
+                resident integer, host_ram integer, local_disk integer, evaluated integer, accepted integer
+            ) ON o.settled_at IS NOT NULL AND NOT (o.receipt @> '{"execution_retired":true}')
+            WHERE r.owner=%s AND r.codex_thread=%s AND r.codex_turn=%s
+            """, (owner, thread, turn)).fetchone()
+    if not row["requests"]:
+        raise InferenceError(404, "turn_usage_unknown", "No receipt is available for this turn.")
+    if row["pending"]:
+        row["elapsed_ms"] = None
+    return dict(row, scope="turn", thread=str(thread), turn=str(turn))
