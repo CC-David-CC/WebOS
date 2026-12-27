@@ -98,6 +98,10 @@ const robotWorkbench = {id:'robot-workbench',label:'Robot Workbench'};
 
 /** Alternatives exposed by Files in their usual order. */
 export function accountFileOpenChoices(path, data) {
+  if (/[.](?:gp|gpx|gp[345])$/i.test(path))
+    return [{id:'oxiguitar',label:'OxiGuitar'},{id:'guitarcraft',label:'GuitarCraft'}];
+  if (/[.](?:musicxml|mxl)$/i.test(path))
+    return [{id:'guitarcraft',label:'GuitarCraft'}];
   if (/[.]motion[.]json$/i.test(path)) return [{id:'motion-studio',label:'Motion Studio'},{id:'text',label:'Text Editor'}];
   if (/[.]glb$/i.test(path)) return [sceneViewer, robotWorkbench];
   if (/[.]gltf$/i.test(path)) return [sceneViewer, {id:'text',label:'Text Editor'}];
@@ -247,6 +251,7 @@ export function accountFileApp(path, sourceApp, data) {
       }
     }
     if (/[.](?:gp|gpx|gp[345])$/i.test(path)) return 'oxiguitar';
+    if (/[.](?:musicxml|mxl)$/i.test(path)) return 'guitarcraft';
     if (/[.]codisheet$/i.test(path)) return 'spreadsheet';
     if (/[.]codi-data[.]json$/i.test(path)) return 'data-explorer';
     if (/[.]codidoc$/i.test(path)) return 'document-editor';

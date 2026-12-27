@@ -47,7 +47,7 @@ const editorSilos = {
 };
 const browserProjects = ['accounting','expenses','invoicing','contracts','help-desk','crm','inventory','time-tracking','point-of-sale','cap-table','field-service','legal-case-management','childcare','property-management','asset-register','fleet','shifts','hiring','workspace-wiki','surveys','records'];
 const filesPreview = flags['--profile'] === 'files-preview';
-const knownFlags = ['--weather','--assistant','--motion-studio','--glbs-source','--moodle','--ai-chat','--open-webui',...threeDApps.map(id=>'--'+id+'-site'),'--analog-workbench-site','--town-clerk','--earthcraft-site','--turnover','--bimcraft-site','--profile', ...browserProjects.map(id => '--'+id+'-site'), ...Object.keys(editorSilos).map(id => '--' + id + '-site'), '--account-management','--ledger','--image-studio','--gpu-text','--freedawm-site','--lovecraft-site','--owner-monitor','--rustirc-demo','--webos-chat','--webos-chat-demo','--gpu-monitor','--hdl-workbench-site','--tracedraw-site','--scriobh-site','--mathcraft2-site','--subcraft-site','--transit-site','--matcraft-site','--wordcraft-latex-runtime','--cuepool-site','--clothcraft-site','--paintcraft-site','--paint-rs-site','--learning-games','--notebook-site','--notecraft-site','--i-success-site','--acad-site','--speech-inputs','--output','--wordcraft-site','--pdfcraft-site','--gridcraft-site','--deckcraft-site','--terminal','--terminal-x86-inputs','--terminal-arm64-inputs','--qcodex-inputs','--linux-x11-arm64-inputs','--linux-x11-packages','--linux-x11-chromium-inputs',
+const knownFlags = ['--guitarcraft-core','--weather','--assistant','--motion-studio','--glbs-source','--moodle','--ai-chat','--open-webui',...threeDApps.map(id=>'--'+id+'-site'),'--analog-workbench-site','--town-clerk','--earthcraft-site','--turnover','--bimcraft-site','--profile', ...browserProjects.map(id => '--'+id+'-site'), ...Object.keys(editorSilos).map(id => '--' + id + '-site'), '--account-management','--ledger','--image-studio','--gpu-text','--freedawm-site','--lovecraft-site','--owner-monitor','--rustirc-demo','--webos-chat','--webos-chat-demo','--gpu-monitor','--hdl-workbench-site','--tracedraw-site','--scriobh-site','--mathcraft2-site','--subcraft-site','--transit-site','--matcraft-site','--wordcraft-latex-runtime','--cuepool-site','--clothcraft-site','--paintcraft-site','--paint-rs-site','--learning-games','--notebook-site','--notecraft-site','--i-success-site','--acad-site','--speech-inputs','--output','--wordcraft-site','--pdfcraft-site','--gridcraft-site','--deckcraft-site','--terminal','--terminal-x86-inputs','--terminal-arm64-inputs','--qcodex-inputs','--linux-x11-arm64-inputs','--linux-x11-packages','--linux-x11-chromium-inputs',
   '--photocraft-site','--test-photocraft-site',
   ...['vectorcraft','figcraft','anicraft','lightcraft','designcraft','soundcraft','filmcraft','effectcraft','cadcraft','texturecraft','materialcraft','sketchcraft','solidcraft','pcbcraft','fieldcraft'].flatMap(id=>['--'+id+'-site','--test-'+id+'-site'])];
 if(!flags['--output']||(!flags['--wordcraft-site'] && !filesPreview)||(flags['--profile'] && !filesPreview)||Object.keys(flags).some(k=>!knownFlags.includes(k))) {
@@ -201,6 +201,17 @@ await emitBuild({...servicesSource,outdir:path.join(output,'.virtual-services'),
   for(const file of files)await put('assets/desktop/'+file.name.replace(/^stdin[.]/,'account-services.'),file.bytes);
 });
 const apps=[];
+if(Object.hasOwn(flags,'--guitarcraft-core')){
+  if(!flags['--guitarcraft-core'])throw Error('Use --guitarcraft-core DIRECTORY after building the Rust browser engine');
+  const dir='apps/guitarcraft/webos';
+  const {buildGuitarCraft}=await import(pathToFileURL(path.join(root,dir,'build.mjs')));
+  const files=await buildGuitarCraft({build},path.resolve(flags['--guitarcraft-core']));
+  for(const name of await readdir(path.join(root,dir))){
+    if(!/\.(?:mjs|css|sh)$/.test(name)&&name!=='native-catalog.json')continue;
+    sourceInputs.set(dir+'/'+name,hash(await readFile(path.join(root,dir,name))));
+  }
+  await registerFiles('guitarcraft',files);
+}
 for(const id of ['calculator','files','text',...(engine?['wordcraft']:[]),...(pdfEngine?['pdfcraft']:[]),...additionalEngines.map(engine=>engine.id),'help']){
   if (id === 'calculator') {
     const graphing = 'apps/calculator/graphing';

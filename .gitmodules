@@ -487,6 +487,9 @@
 [submodule "apps/mixstudio"]
 	path = apps/mixstudio
 	url = ../MixStudio.git
+[submodule "apps/guitarcraft"]
+	path = apps/guitarcraft
+	url = ../GuitarCraft.git
 [submodule "apps/oxiguitar"]
 	path = apps/oxiguitar
 	url = ../oxiguitar.git

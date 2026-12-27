@@ -3,7 +3,7 @@
  * The editor's credentials, binding, selections and review snapshots never
  * enter a command list. Only Desktop can supply a confirmed, one-use request.
  */
-export function bindCraftChat({editor,view,host,context,valid,invocations,input}) {
+export function bindCraftChat({editor,view,host,context,valid,invocations,input,notifyFolder}) {
   const stale = () => { throw new DOMException('Review the current document again.', 'AbortError'); };
   const binding = () => view.fileBinding.snapshot();
   let token, identity, resourceKey, resource, previous, working=false, disposed=false;
@@ -46,7 +46,11 @@ export function bindCraftChat({editor,view,host,context,valid,invocations,input}
        file.documentId!==offer.documentId||(file.path||'draft:'+file.documentId)!==offer.resourceId)stale();
     return file;
   }
-  let writer;
+  // Only the mounted editor determines the scope of this private call.
+  const saveTools={wordcraft:'save_document',gridcraft:'save_workbook',deckcraft:'save_presentation',pdfcraft:null,solidcraft:'save',photocraft:'doc_save',cadcraft:'save',opencadstudio:'save'};
+  const writerMethod=Object.hasOwn(saveTools,host.w.app)?host.w.app+'-mcp':null;
+  const saveTool=writerMethod&&saveTools[host.w.app];
+  let writer, adopting;
   // Only Desktop holds the private bridge. This writer is never listed as a
   // command and cannot be selected by a chat argument or an untrusted event.
   async function openWriter(offer,session,signal) {
@@ -67,7 +71,12 @@ export function bindCraftChat({editor,view,host,context,valid,invocations,input}
   }
   const bridge=Object.freeze({
     stamp,
-    ...(typeof editor.openWriter==='function'?{openWriter}:{}),
+    ...(typeof editor.openWriter==='function'?{
+      openWriter,
+      // Only the terminal writer has this endpoint. A guest argument cannot
+      // select it in the generic Desktop action registry.
+      ...(writerMethod?{mcp:(args,signal)=>perform(writerMethod,args,signal)}:{})
+    }:{}),
     holdStep:()=>editor.holdStep?.(),
     async afterAutosave(offer) {
       const saved=previous, before=state();
@@ -144,25 +153,105 @@ export function bindCraftChat({editor,view,host,context,valid,invocations,input}
     };
     check();
     const file=binding(), candidate=Object.freeze({});
+    // GridCraft takes its native input snapshot after the asynchronous Files
+    // check. Include the time spent waiting for that check in this call only.
+    const gridInput=writerMethod==='gridcraft-mcp'?input:null;
+    let interrupted=false;
+    const interrupt=()=>{interrupted=true;};
+    gridInput?.addEventListener('change',interrupt);
     working=true;
     try {
       await verifyFile(file,signal,check);
+      if(interrupted){
+        grant.finish();
+        return {applied:false,status:'document-changed'};
+      }
       const request={command:id,documentId:file.documentId,resourceId:file.path||'draft:'+file.documentId};
-      invocations.set(candidate,{request,check});
-      const result=await active.native.write(id,args,candidate,check);
+      // Keep the same proof function for other writers. GridCraft also
+      // checks input at the one-use claim, just before native dispatch.
+      const authorize=gridInput?()=>{check();if(interrupted)stale();}:check;
+      invocations.set(candidate,{request,check:authorize});
+      // A PDF copy never replaces the resource in the connected window.
+      const save=!!saveTool&&id===writerMethod&&args.name===saveTool;
+      if(save){
+        const destination=args.arguments?.path;
+        const path=typeof destination==='string'?destination.replace(/^\/workspace\//,''):file.path;
+        adopting={candidate,original:file,path};
+      }
+      // Pass the individual operation lifetime through to cancellable Files
+      // requests. Cancelling a call does not close the shared editor.
+      const result=['opencadstudio-mcp','solidcraft-mcp','photocraft-mcp'].includes(writerMethod)?
+        await active.native.write(id,args,candidate,check,signal):
+        await active.native.write(id,args,candidate,check);
+      // The acknowledged save rotates the file token. Save As also retires
+      // the link. Never transfer a pending action to the new resource.
+      if(save&&result?.status==='saved'){
+        const now=binding();
+        check();
+        if(result.isError!==false||!adopted(now)||now.path!==result.savedPath)stale();
+        grant.saved();
+        return result;
+      }
       check();
       if(invocations.has(candidate)||!result)stale();
+      if(writerMethod==='pdfcraft-mcp'&&id===writerMethod&&args.name==='doc_save_copy'&&
+         !result.isError&&result.applied!==false){
+        // A create-only copy leaves fileBinding untouched. Verify the receipt
+        // before notifying Files. Never adopt the copy or switch the writer.
+        const path=args.arguments?.path, block=result.content?.[0];
+        if(result.isError!==false||result.status!=='copied'||result.content?.length!==1||
+           block?.type!=='text'||typeof block.text!=='string'||typeof path!=='string'||
+           !path.startsWith('/workspace/')||path.slice(11)===file.path)stale();
+        const receipt=JSON.parse(block.text);
+        if(receipt?.savedCopy!==true||receipt.path!==path||receipt.doc!==Number(file.documentId)||
+           !Number.isSafeInteger(receipt.bytes)||receipt.bytes<=0)stale();
+        grant.finish();
+        notifyFolder?.(path.slice(11));
+        return result;
+      }
       grant.finish();
       return result;
     } finally {
+      gridInput?.removeEventListener('change',interrupt);
       invocations.delete(candidate);
+      if(adopting?.candidate===candidate){
+        adopting=null;
+        if(!disposed)changed();
+      }
       working=false;
     }
+  }
+
+  // The storage callback can precede the native receipt. Defer only the
+  // exact destination of this in-flight save, never a different document
+  // or a session change. Refresh the binding even on rejection or Stop.
+  function adopted(file){
+    if(!adopting||!working||invocations.has(adopting.candidate))return false;
+    const {original,path,observed}=adopting;
+    const pin=file.acceptedRevision;
+    if(!file.loaded||file.documentId!==original.documentId||!path||file.path!==path||
+       typeof pin!=='string'||!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}\.[1-9][0-9]{0,18}$/.test(pin)||
+       !/^[a-f0-9]{64}$/.test(file.revision))return false;
+    // A no-op may retain the current revision. A new version cannot
+    // replace the storage object or change bytes under the old revision.
+    if(original.path===path){
+      const [id,ordinal]=pin.split('.');
+      const [previous,before]=original.acceptedRevision?.split('.')??[];
+      if(id!==previous||!before||BigInt(ordinal)<BigInt(before)||
+         ordinal===before&&file.revision!==original.revision)return false;
+    }
+    // A second adoption during a save must not confirm the first file.
+    if(observed)return observed.pin===pin&&observed.revision===file.revision;
+    // An unchanged notification may precede the first actual write.
+    if(original.path===path&&pin===original.acceptedRevision)return true;
+    adopting.observed={pin,revision:file.revision};
+    return true;
   }
 
   async function perform(id,args,signal) {
     const grant=host.claimCraftReview(signal,id,args);
     if(!grant||working)stale();
+    if(id.endsWith('-mcp')&&(!grant.writer||id!==writerMethod))stale();
     if(grant.writer)return performWriter(id,args,signal,grant);
     const {offer}=grant;
     const check=()=>{
@@ -205,7 +294,9 @@ export function bindCraftChat({editor,view,host,context,valid,invocations,input}
   }
   try {
     changed();
-    removers.push(view.fileBinding.subscribe(changed));
+    removers.push(view.fileBinding.subscribe(()=>{
+      if(!adopted(binding()))changed();
+    }));
     removers.push(host.commands.bindDocument(()=>live()?token?.signal:null));
     for(const descriptor of editor.commands) {
       removers.push(host.commands.register(descriptor,(args,{signal})=>perform(descriptor.id,args,signal)));

@@ -2,6 +2,12 @@
 
 For releases, follow the [edition and browser cache checklist](deploy/PUBLIC-APP-CACHE.md). Changing an app changes its bundle address. Open desktops check for the new edition and let people save before reloading.
 
+## GuitarCraft
+
+Open **Apps → Audio Tools → GuitarCraft** to edit guitar tablature, see the score, play it back or export a copy. Guest Files last for the current session. Sign in to use account storage and browser QCodex. In Files, select a Guitar Pro project and choose **Open With → GuitarCraft**.
+
+To try automation, open **Programming → qcodex → Open terminal**, enter `qcodex` and ask “In GuitarCraft make a blank nine-bar score called Practice at 98 BPM. Save Practice.gp, reopen it and export Proof.pdf.” Choose unused file names. See the [score editor and MCP guide](https://github.com/CC-David-CC/GuitarCraft/tree/06cb97e49c80744351ec9e8576a99abfe8e1c71f/webos) and [build and test instructions](deploy/GUITARCRAFT.md).
+
 ## qcodex in the browser
 
 Sign in to WebOS and open **Apps**, **Programming**, **qcodex**. Follow the [file, document and saved chat guide](https://github.com/CC-David-CC/webos-qcodex/blob/webos/qcodex-warm/README.md). Commands run automatically and can change your entire WebOS Files drive. The app shows model and chat naming charges separately. Opening the terminal and choosing a saved chat are free.

@@ -1,8 +1,12 @@
 # Component and launcher matrix
 
+## GuitarCraft
+
+The [GuitarCraft edition](../deploy/GUITARCRAFT.md) adds the **Audio Tools → GuitarCraft** launcher with temporary guest Files, signed-in project saves and seven signed QCodex functions. It brings the catalog to 184 launchers. Guests see 152 of them.
+
 ## Signed-in qcodex launcher
 
-This branch adds **qcodex** under **Programming** next to Terminal (ARM64). This brings the catalog to 183 launchers, 151 visible to guests. The dated observations below describe earlier releases.
+Signed-in users can open **qcodex** under **Programming** next to Terminal (ARM64). The dated observations below describe earlier releases.
 
 Sign in and choose **qcodex**. Read the Files and credit notice, then choose **Open terminal**. Bash opens in `/workspace`, where commands can read, replace or delete files in your WebOS account. While Python and qcodex load, you can run shell commands. Change to your project folder. When qcodex is ready, type `qcodex` for a new conversation or `qcodex resume` to choose a saved one. The assistant can open apps and connect one editor automatically. Choose **×** on the link bar to disconnect the editor. Model calls use WebOS credits. Wait for the saved message before closing.
 
@@ -272,6 +276,7 @@ screen readers and worker lookup still need separate checks. Run
 | Lemon Studio | `lemon-studio` | Shown | [apps/lemon-studio](https://github.com/CC-David-CC/Lemon-Studio/tree/53d734362494414e38756b50e8a0c139fb04d38a) | Matches |
 | MixStudio | `mixstudio` | Shown | [apps/mixstudio](https://github.com/CC-David-CC/MixStudio/tree/e2b2cb7a4924de41b7b6f526770fe16821ca6feb) | Matches |
 | Narrator | `narrator` | Shown | [apps/narrator](https://github.com/CC-David-CC/webos-narrator/tree/6d35e7adf773d654a9281a44d2b141259f39ed4e) | Matches |
+| GuitarCraft | `guitarcraft` | Shown | [apps/guitarcraft](https://github.com/CC-David-CC/GuitarCraft/tree/06cb97e49c80744351ec9e8576a99abfe8e1c71f) | WebAssembly score editor with Files and browser QCodex |
 | OxiGuitar | `oxiguitar` | Shown | [apps/oxiguitar](https://github.com/CC-David-CC/oxiguitar/tree/4ee1dbeeedbae58f72d7ba7684abb8d5bbe0a616) | Matches |
 | Pro Wave | `pro-wave` | Shown | [apps/pro-wave](https://github.com/CC-David-CC/Pro-Wave/tree/49bac4be9d55325bb4fed62a0e743f634e54fb0a) | Matches |
 | Retake | `retake` | Shown | [apps/retake](https://github.com/CC-David-CC/altered-audio-editor/tree/10cc7ec471b1a99cfaea3590cf16afdad7685c21) | Matches |
