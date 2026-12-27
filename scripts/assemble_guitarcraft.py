@@ -1,4 +1,4 @@
-"""Create an additive edition for GuitarCraft or refresh its browser tool selection.
+"""Create an additive GuitarCraft edition or update the tool selector or guest recovery.
 
 Run after build_guitarcraft_edition.mjs. The output contains only new or
 changed public files. Apply it with new inodes over a copy of the old viewer.
@@ -45,7 +45,16 @@ def git(repo, *args):
     return subprocess.check_output(['git', '-C', repo, *args])
 
 
-def assemble(previous, expected, compiled, output, desktop, profile_only=False):
+def outside_recovery(source):
+    prefix, entry, rest = source.partition(b'async function recoverDesktopSession(){')
+    _, end, suffix = rest.partition(b'function loadAccountPanelPins(){')
+    require(entry and end, 'Unknown desktop recovery boundaries')
+    return prefix, suffix
+
+
+def assemble(previous, expected, compiled, output, desktop, profile_only=False, recovery_only=False):
+    refresh = profile_only or recovery_only
+    require(not (profile_only and recovery_only), 'Choose one incremental update')
     release_bytes = (previous / RELEASE).read_bytes()
     require(digest(release_bytes) == expected, 'Selected release changed')
     release = json.loads(release_bytes)
@@ -72,7 +81,7 @@ def assemble(previous, expected, compiled, output, desktop, profile_only=False):
     require(build['appOverlays'] == release['appOverlays'], 'Edition history mismatch')
     require(build['apps'] == profile['apps'] == release['apps'], 'Old launcher order')
     for key in ('apps', 'qcodexEditors'):
-        require(profile[key].count('guitarcraft') == int(profile_only), 'Unexpected GuitarCraft status in ' + key)
+        require(profile[key].count('guitarcraft') == int(refresh), 'Unexpected GuitarCraft status in ' + key)
     parent = git(ROOT, 'rev-parse', 'HEAD').decode().strip()
     pins = read_pins(ROOT)
     selected = {p: pins[p]['commit'] for p in AFFECTED}
@@ -105,11 +114,15 @@ def assemble(previous, expected, compiled, output, desktop, profile_only=False):
             changes[path] = value
         else:
             raise ValueError('Unreviewed build input ' + path)
-    if profile_only:
-        require(set(changes) == {'apps/qcodex/catalog-profile.mjs'}, 'Only the catalog selector may change')
-        require({p for p in selected if selected[p] != release['components'].get(p)} == {'apps/qcodex'},
+    if refresh:
+        if profile_only:
+            require(set(changes) == {'apps/qcodex/catalog-profile.mjs'}, 'Only the catalog selector may change')
+        else:
+            require(not changes, 'Application inputs changed during guest recovery update')
+        component = 'apps/qcodex' if profile_only else DESKTOP
+        require({p for p in selected if selected[p] != release['components'].get(p)} == {component},
                 'Unexpected component changes')
-        selected = {'apps/qcodex': selected['apps/qcodex']}
+        selected = {component: selected[component]}
     else:
         for name in ('apps/guitarcraft/webos/native-catalog.json', 'apps/qcodex/guitarcraft-mcp.mjs',
                      'apps/files/src/open-document.mjs', 'assembly/viewer/file-associations.mjs'):
@@ -125,6 +138,12 @@ def assemble(previous, expected, compiled, output, desktop, profile_only=False):
         old = git(desktop, 'show', old_desktop + ':' + path)
         data = git(desktop, 'show', selected[DESKTOP] + ':' + path)
         require(sources[DESKTOP + '/' + path] == digest(old), 'Desktop source drift')
+        if recovery_only:
+            if name != 'app.js':
+                require(old == data == read(name), 'Only desktop session recovery may change')
+                continue
+            require(old != data and outside_recovery(old) == outside_recovery(data),
+                    'Unexpected changes outside desktop session recovery')
         changes[DESKTOP + '/' + path] = digest(data)
         if name == 'app.js':
             data = retain_menu(old, read(name), data)
@@ -137,12 +156,12 @@ def assemble(previous, expected, compiled, output, desktop, profile_only=False):
     bundles = {}
     for name in ('files', 'qcodex', 'guitarcraft'):
         old = installed.get(name)
-        require((old is None) == (name == 'guitarcraft' and not profile_only), 'Unexpected prior app ' + name)
+        require((old is None) == (name == 'guitarcraft' and not refresh), 'Unexpected prior app ' + name)
         directory = compiled / name
         required = {'index.mjs', 'studio_bg.wasm', 'NOTICE.txt'} if name == 'guitarcraft' else {'index.css', 'index.mjs'}
         require({p.name for p in directory.iterdir()} == required, 'Unexpected files for ' + name)
         payload = {key: (directory / key).read_bytes() for key in sorted(required, key=str.casefold)}
-        if profile_only and name != 'qcodex':
+        if refresh and name != 'qcodex':
             require(old['files'] == {key: info(value) for key, value in payload.items()},
                     'Unrelated bundle changed ' + name)
             continue
@@ -158,6 +177,9 @@ def assemble(previous, expected, compiled, output, desktop, profile_only=False):
                 require(info(data) == desc, 'License drift')
                 payload[key] = data
         inventory = {key: info(value) for key, value in payload.items()}
+        if recovery_only:
+            require(old['files'] == inventory, 'QCodex must remain unchanged')
+            continue
         bundle = digest(encode(inventory))
         prefix = f'assets/desktop/apps/{name}/{bundle}/'
         for key, value in payload.items():
@@ -167,7 +189,7 @@ def assemble(previous, expected, compiled, output, desktop, profile_only=False):
         installed[name] = dict(id=name, kind='browser', path=prefix + 'index.mjs', **inventory['index.mjs'],
                                bundleSHA256=bundle, files=inventory, styles=old['styles'] if old else [])
     catalog['apps'] = list(installed.values())
-    if profile_only:
+    if refresh:
         # Include this unchanged input so the standalone output can be verified.
         shell[PROFILE] = read(PROFILE)
     else:
@@ -176,9 +198,13 @@ def assemble(previous, expected, compiled, output, desktop, profile_only=False):
         profile['qcodexEditors'].append('guitarcraft')
         shell[PROFILE] = encode(profile) + b'\n'
     shell[CATALOG] = encode(catalog) + b'\n'
+    if recovery_only:
+        require(shell[CATALOG] == read(CATALOG), 'Catalog must remain unchanged')
     marker.update(release=parent, id=digest(bootstrap + shell[PROFILE] + shell[CATALOG]))
     shell[MARKER] = encode(marker) + b'\n'
     stage = 'guitarcraft-score-exports' if profile_only else 'guitarcraft-webos'
+    if recovery_only:
+        stage = 'guitarcraft-guest-recovery'
     overlay = dict(stage=stage, parentCommit=parent, previousRelease=expected, components=selected,
                    catalogSHA256=digest(shell[CATALOG]), bundles=bundles,
                    runtime={p: {'previous': rows[p]['sha256'], 'current': digest(data)} for p, data in shell.items()},
@@ -211,6 +237,9 @@ if __name__ == '__main__':
     parser.add_argument('compiled', type=Path)
     parser.add_argument('output', type=Path)
     parser.add_argument('--desktop', type=Path, default=ROOT / DESKTOP)
-    parser.add_argument('--profile-only', action='store_true',
-                        help='Update the browser catalog selector on an existing GuitarCraft edition')
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--profile-only', action='store_true',
+                      help='Update the browser catalog selector on an existing GuitarCraft edition')
+    mode.add_argument('--recovery-only', action='store_true',
+                      help='Update guest recovery without changing any application bundle')
     assemble(**vars(parser.parse_args()))
