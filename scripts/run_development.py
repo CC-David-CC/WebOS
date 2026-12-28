@@ -1132,6 +1132,18 @@ async def create_application(public_root, private_root, origin, *, account_trans
             if name == 'index.html':
                 csp = csp.replace("connect-src 'self'", "connect-src 'self' https://noaa-gfs-bdp-pds.s3.amazonaws.com https://noaa-gefs-pds.s3.amazonaws.com https://noaa-cfs-pds.s3.amazonaws.com https://data.ecmwf.int https://opengeo.ncep.noaa.gov https://nowcoast.noaa.gov https://mapservices.weather.noaa.gov https://gibs.earthdata.nasa.gov https://api.weather.gov https://tiles.openfreemap.org https://www.gdacs.org https://mesonet.agron.iastate.edu https://eonet.gsfc.nasa.gov").replace("img-src 'self' data: blob:", "img-src 'self' data: blob: https://radar.weather.gov https://opengeo.ncep.noaa.gov https://nowcoast.noaa.gov https://tiles.openfreemap.org https://gibs.earthdata.nasa.gov https://mapservices.weather.noaa.gov")
             preview_headers = {'Referrer-Policy': 'no-referrer'} if request.path.startswith('/app-previews/') else {}
+            # Only this edition can be embedded by the stateless Cardboard
+            # site. Its two document frames also check the entire ancestor chain.
+            if name in ('cardboard.html', 'vectorcraft/index.html') or re.fullmatch(
+                    r'assets/desktop/apps/cardboard-studio/[0-9a-f]{64}/workshop/index\.html', name):
+                if name == 'cardboard.html':
+                    preview_headers['Cross-Origin-Resource-Policy'] = ('cross-origin' if address.hostname == '127.0.0.1' else 'same-site')
+                ancestors = "'self'"
+                if origin == 'https://ksu.codes':
+                    ancestors += ' https://cardboard.ksu.codes'
+                elif address.hostname == '127.0.0.1' and address.scheme == 'http' and address.port and address.port < 65535:
+                    ancestors += f' http://127.0.0.1:{address.port + 1}'
+                csp += '; frame-ancestors ' + ancestors
             return web.FileResponse(current, headers={**preview_headers, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff',
                 'Cross-Origin-Opener-Policy': 'same-origin', 'Cross-Origin-Embedder-Policy': 'require-corp',
                 'Content-Security-Policy': csp.replace("frame-src 'self'", "frame-src 'self' blob:") if name == 'wordcraft/index.html' else csp})
