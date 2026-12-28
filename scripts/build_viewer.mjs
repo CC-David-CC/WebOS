@@ -47,7 +47,7 @@ const editorSilos = {
 };
 const browserProjects = ['accounting','expenses','invoicing','contracts','help-desk','crm','inventory','time-tracking','point-of-sale','cap-table','field-service','legal-case-management','childcare','property-management','asset-register','fleet','shifts','hiring','workspace-wiki','surveys','records'];
 const filesPreview = flags['--profile'] === 'files-preview';
-const knownFlags = ['--guitarcraft-core','--weather','--assistant','--motion-studio','--glbs-source','--moodle','--ai-chat','--open-webui',...threeDApps.map(id=>'--'+id+'-site'),'--analog-workbench-site','--town-clerk','--earthcraft-site','--turnover','--bimcraft-site','--profile', ...browserProjects.map(id => '--'+id+'-site'), ...Object.keys(editorSilos).map(id => '--' + id + '-site'), '--account-management','--ledger','--image-studio','--gpu-text','--freedawm-site','--lovecraft-site','--owner-monitor','--rustirc-demo','--webos-chat','--webos-chat-demo','--gpu-monitor','--hdl-workbench-site','--tracedraw-site','--scriobh-site','--mathcraft2-site','--subcraft-site','--transit-site','--matcraft-site','--wordcraft-latex-runtime','--cuepool-site','--clothcraft-site','--paintcraft-site','--paint-rs-site','--learning-games','--notebook-site','--notecraft-site','--i-success-site','--acad-site','--speech-inputs','--output','--wordcraft-site','--pdfcraft-site','--gridcraft-site','--deckcraft-site','--terminal','--terminal-x86-inputs','--terminal-arm64-inputs','--qcodex-inputs','--linux-x11-arm64-inputs','--linux-x11-packages','--linux-x11-chromium-inputs',
+const knownFlags = ['--cardboard-studio','--guitarcraft-core','--weather','--assistant','--motion-studio','--glbs-source','--moodle','--ai-chat','--open-webui',...threeDApps.map(id=>'--'+id+'-site'),'--analog-workbench-site','--town-clerk','--earthcraft-site','--turnover','--bimcraft-site','--profile', ...browserProjects.map(id => '--'+id+'-site'), ...Object.keys(editorSilos).map(id => '--' + id + '-site'), '--account-management','--ledger','--image-studio','--gpu-text','--freedawm-site','--lovecraft-site','--owner-monitor','--rustirc-demo','--webos-chat','--webos-chat-demo','--gpu-monitor','--hdl-workbench-site','--tracedraw-site','--scriobh-site','--mathcraft2-site','--subcraft-site','--transit-site','--matcraft-site','--wordcraft-latex-runtime','--cuepool-site','--clothcraft-site','--paintcraft-site','--paint-rs-site','--learning-games','--notebook-site','--notecraft-site','--i-success-site','--acad-site','--speech-inputs','--output','--wordcraft-site','--pdfcraft-site','--gridcraft-site','--deckcraft-site','--terminal','--terminal-x86-inputs','--terminal-arm64-inputs','--qcodex-inputs','--linux-x11-arm64-inputs','--linux-x11-packages','--linux-x11-chromium-inputs',
   '--photocraft-site','--test-photocraft-site',
   ...['vectorcraft','figcraft','anicraft','lightcraft','designcraft','soundcraft','filmcraft','effectcraft','cadcraft','texturecraft','materialcraft','sketchcraft','solidcraft','pcbcraft','fieldcraft'].flatMap(id=>['--'+id+'-site','--test-'+id+'-site'])];
 if(!flags['--output']||(!flags['--wordcraft-site'] && !filesPreview)||(flags['--profile'] && !filesPreview)||Object.keys(flags).some(k=>!knownFlags.includes(k))) {
@@ -372,6 +372,29 @@ if (flags['--motion-studio'] !== undefined) {
   motionStudio = {sourceCommit:pin, lockSHA256:hash(lock), toolCommit:toolPin,
     editorBundle:apps.find(app=>app.id==='motion-studio').bundleSHA256,
     toolBundle:apps.find(app=>app.id==='ffmpeg').bundleSHA256};
+}
+if (flags['--cardboard-studio'] !== undefined) {
+  if (flags['--cardboard-studio'] !== 'enabled') throw Error('Use --cardboard-studio enabled');
+  const owner = 'apps/cardboard-studio';
+  const pin = componentCommit(root, owner, filesPreview ? ':' : 'HEAD');
+  const git = (...args) => execFileSync('git', ['-C',path.join(root,owner),...args], {maxBuffer:8*1024*1024});
+  if (git('rev-parse','HEAD').toString().trim() !== pin) throw Error('Cardboard pin mismatch');
+  const files = [];
+  for (const relative of git('ls-tree','-r','--name-only',pin,'--','webos','app/static/vendor',
+      'app/static/geometry.js','app/static/pieces.js','app/static/tiled-viewer.js','app/static/viewer.js','LICENSE')
+      .toString().trim().split('\n')) {
+    const bytes = git('show',pin+':'+relative);
+    if (!safe(relative) || !bytes.equals(await readFile(path.join(root,owner,relative)))) {
+      throw Error('Changed Cardboard asset '+relative);
+    }
+    sourceInputs.set(owner+'/'+relative,hash(bytes));
+    files.push({name:relative.replace(/^webos\//,'').replace(/^app\/static\//,'workshop/'),bytes});
+  }
+  const bridge = 'assembly/viewer/binary-studio.mjs';
+  const bytes = await readFile(path.join(root,bridge));
+  sourceInputs.set(bridge,hash(bytes));
+  files.push({name:'binary-studio.mjs',bytes});
+  await registerFiles('cardboard-studio', files);
 }
 
 for (const id of browserProjects) {

@@ -1,5 +1,9 @@
 # Component and launcher matrix
 
+## Cardboard Studio
+
+Sign in and choose **Apps → CAD → Cardboard Studio** to create and reopen private designs. The [workshop guide](../deploy/CARDBOARD.md) covers printing, Illustrator sheets, and the separate standalone site. This edition has 185 launchers, including 152 visible to guests.
+
 ## GuitarCraft
 
 The [GuitarCraft edition](../deploy/GUITARCRAFT.md) adds the **Audio Tools → GuitarCraft** launcher with temporary guest Files, signed-in project saves and seven signed QCodex functions. It brings the catalog to 184 launchers. Guests see 152 of them.

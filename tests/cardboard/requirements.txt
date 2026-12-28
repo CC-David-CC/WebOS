@@ -1,0 +1,5 @@
+# Separate QA interpreter. Install the gateway in a different environment.
+playwright==1.66.0
+psycopg[binary]==3.3.10
+PyMuPDF==2.2
+imageio-ffmpeg==0.8.2

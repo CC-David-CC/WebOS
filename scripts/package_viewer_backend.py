@@ -158,6 +158,9 @@ def main():
             target = out / 'migrations/storage' / Path(source).relative_to('migrations')
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(git('platform/storage', 'show', storage_pin + ':' + source))
+        from package_cardboard import APP as cardboard_app, package as package_cardboard
+        versions[cardboard_app] = pins[cardboard_app]['commit']
+        package_cardboard(out / 'webos_cardboard_backend', versions[cardboard_app])
         for app, package in (
             ('contracts', 'webos_contracts_backend'),
             ('accounting', 'webos_accounting_backend'),

@@ -691,3 +691,7 @@
 [submodule "platform/openviking"]
 	path = platform/openviking
 	url = ../OpenViking.git
+[submodule "cardboard-studio"]
+	path = apps/cardboard-studio
+	url = ../cardboard.ksu.codes.git
+	branch = webos/cardboard-dual-site
