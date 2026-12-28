@@ -1,4 +1,4 @@
-"""Create an additive GuitarCraft edition or update the tool selector or guest recovery.
+"""Create an additive GuitarCraft edition or update the tool selector, guest recovery or QCodex notes.
 
 Run after build_guitarcraft_edition.mjs. The output contains only new or
 changed public files. Apply it with new inodes over a copy of the old viewer.
@@ -52,9 +52,10 @@ def outside_recovery(source):
     return prefix, suffix
 
 
-def assemble(previous, expected, compiled, output, desktop, profile_only=False, recovery_only=False):
-    refresh = profile_only or recovery_only
-    require(not (profile_only and recovery_only), 'Choose one incremental update')
+def assemble(previous, expected, compiled, output, desktop, profile_only=False, recovery_only=False, memory_only=False):
+    app_only = profile_only or memory_only
+    refresh = app_only or recovery_only
+    require(sum((profile_only, recovery_only, memory_only)) <= 1, 'Choose one incremental update')
     release_bytes = (previous / RELEASE).read_bytes()
     require(digest(release_bytes) == expected, 'Selected release changed')
     release = json.loads(release_bytes)
@@ -115,11 +116,19 @@ def assemble(previous, expected, compiled, output, desktop, profile_only=False, 
         else:
             raise ValueError('Unreviewed build input ' + path)
     if refresh:
-        if profile_only:
+        if memory_only:
+            expected_inputs = {'apps/qcodex/' + name for name in (
+                'catalog-profile.mjs', 'desktop.mjs', 'index.mjs', 'openviking-mcp.mjs')}
+            require(set(changes) == expected_inputs, 'Unexpected QCodex memory inputs')
+            for path in expected_inputs:
+                pinned = git(ROOT / 'apps/qcodex', 'show',
+                             selected['apps/qcodex'] + ':' + path.removeprefix('apps/qcodex/'))
+                require(digest(pinned) == changes[path], 'QCodex source mismatch at ' + path)
+        elif profile_only:
             require(set(changes) == {'apps/qcodex/catalog-profile.mjs'}, 'Only the catalog selector may change')
         else:
             require(not changes, 'Application inputs changed during guest recovery update')
-        component = 'apps/qcodex' if profile_only else DESKTOP
+        component = 'apps/qcodex' if app_only else DESKTOP
         require({p for p in selected if selected[p] != release['components'].get(p)} == {component},
                 'Unexpected component changes')
         selected = {component: selected[component]}
@@ -133,7 +142,7 @@ def assemble(previous, expected, compiled, output, desktop, profile_only=False, 
             changes[path] = revision
 
     shell = {}
-    for name in (() if profile_only else SOURCE_FILES):
+    for name in (() if app_only else SOURCE_FILES):
         path = 'active-system/' + name
         old = git(desktop, 'show', old_desktop + ':' + path)
         data = git(desktop, 'show', selected[DESKTOP] + ':' + path)
@@ -203,7 +212,9 @@ def assemble(previous, expected, compiled, output, desktop, profile_only=False, 
     marker.update(release=parent, id=digest(bootstrap + shell[PROFILE] + shell[CATALOG]))
     shell[MARKER] = encode(marker) + b'\n'
     stage = 'guitarcraft-score-exports' if profile_only else 'guitarcraft-webos'
-    if recovery_only:
+    if memory_only:
+        stage = 'qcodex-openviking-notes'
+    elif recovery_only:
         stage = 'guitarcraft-guest-recovery'
     overlay = dict(stage=stage, parentCommit=parent, previousRelease=expected, components=selected,
                    catalogSHA256=digest(shell[CATALOG]), bundles=bundles,
@@ -240,6 +251,8 @@ if __name__ == '__main__':
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument('--profile-only', action='store_true',
                       help='Update the browser catalog selector on an existing GuitarCraft edition')
+    mode.add_argument('--memory-only', action='store_true',
+                      help='Add signed OpenViking notes without changing editors or the guest')
     mode.add_argument('--recovery-only', action='store_true',
                       help='Update guest recovery without changing any application bundle')
     assemble(**vars(parser.parse_args()))

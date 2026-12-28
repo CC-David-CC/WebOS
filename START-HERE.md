@@ -1,3 +1,7 @@
+## Browser QCodex account notes
+
+See [the OpenViking release and validation steps](deploy/QCODEX-MEMORY.md) for the optional signed memory tools. Use `qcodex` in WebOS and ask it to remember a short note. A desktop memory store stays on its original computer.
+
 ## GuitarCraft browser integration
 
 Choose **Apps → Audio Tools → GuitarCraft**. See [Build and verify GuitarCraft](deploy/GUITARCRAFT.md) for the Files and browser QCodex integration, component versions and release checks.
