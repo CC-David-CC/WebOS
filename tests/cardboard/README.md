@@ -46,3 +46,21 @@ The edition test uses two loopback ports. It checks the four-item menu, signed-i
 - Only the recorded demonstration has a cursor ring. It follows actual pointer input. The recording runs in one Chromium page through sign-out and the backend restart, then signs in again. A second student opens the study library, inspects Hilltop Cottage and discards an unsaved copy, ending with the same empty shelf. Independent fresh-process restarts are covered by the five student journeys. The recording receipt includes timestamps for optional instructional captions without capturing any field values. The MP4 is transcoded from the entire browser WebM and the decoded frame counts and elapsed times must match. The registration setup, deliberate failure tests, file inspectors and database probes are separate from the demonstration.
 
 The separate Cardboard repository contains the unchanged standalone acceptance tests and the app-specific contract in `WEBOS.md`. These checks do not certify a physical laser, an Illustrator installation, a lab template, a production rollout, or simultaneous audience capacity.
+
+### Graphics recovery
+
+Use a fresh work directory and the same desktop `edition.py` command for
+each of these flags. Leave the original WebGL and phone runs in the suite.
+
+| Option | Browser behavior under test |
+| --- | --- |
+| `--graphics blocked` | Chromium disables WebGL throughout the session. The Cardboard desktop offers both alternate actions when VectorCraft is selected. |
+| `--graphics denied` | The two model canvases throw a browser permission error for WebGL 2. |
+| `--graphics partial` | Only the expanded viewer is denied WebGL 2. The tiled view still uses WebGL. |
+| `--graphics loss` | The WebGL loss extension drops and restores both contexts while a document is open. |
+| `--graphics unavailable` | Both context types return null on the model canvases. The project grid and file operations must still work. |
+
+These checks exercise synthetic projects in a disposable stack. Where a
+picture is available, they check pixels and pick a physical part on the top
+layer. Each run continues through file validation, reopening on the other
+desktop and signing out. The browser tests do not measure physical output.

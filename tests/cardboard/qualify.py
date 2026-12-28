@@ -95,7 +95,21 @@ def check_release(backend, site):
     root = Path(entry["path"]).parent
     assert root.parent == Path("assets/desktop/apps") / APP
     public = {str(root / n) for n in entry["files"]}
-    assert {n for n in web if n.startswith(str(root.parent) + "/")} == public
+    # The current registry names one bundle. Older, immutable bundles stay
+    # available to open tabs. Require an unbroken history and valid member hashes.
+    history = [o["bundles"][APP] for o in v["appOverlays"] if APP in o.get("bundles", {})]
+    previous = None
+    retained = set()
+    for link in history:
+        assert link["previous"] == previous
+        previous = link["current"]
+        assert previous not in retained
+        retained.add(previous)
+    assert previous == entry["bundleSHA256"]
+    prefix = str(root.parent) + "/"
+    assert {n for n in web if n.startswith(str(root) + "/")} == public
+    assert {n[len(prefix):].split("/")[0] for n in web if n.startswith(prefix)} == retained
+    assert all(name in local for name in web if name.startswith(prefix))
     assert public <= local.keys()
     assert all(web[str(root / n)]["sha256"] == f["sha256"] for n, f in entry["files"].items())
     assert all(Path(n).suffix in ("", ".js", ".mjs", ".html", ".css") for n in public)

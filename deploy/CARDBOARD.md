@@ -44,3 +44,20 @@ Apply `001_projects.psql` followed by `002_review.psql` with the normal PostgreS
 Only the edition entry, the matching workshop document and `/vectorcraft/index.html` allow `https://cardboard.ksu.codes` alongside self in the frame ancestor list. The edition entry uses same-site resource policy. Keep all other policies scoped as before. Retain previous immutable cache paths and add the new hashed workshop directory. The managed subdomain serves the [stateless shell](https://github.com/CC-David-CC/cardboard.ksu.codes/blob/webos/cardboard-dual-site/deploy/EDITION.md) with its exact frame policy. The browser signs in directly on the WebOS origin. The outer shell has no credential processing or database.
 
 Check both public addresses, the restricted menu, sign-in, create, save, import, download, approve, reopen and cross-site draft edits. Use a dedicated test account. Keep browser profiles, downloaded projects and operator receipts private.
+
+## Updating an installed workshop
+
+When the input viewer already has Cardboard Studio, pass its exact
+`viewer-release.json` SHA-256 to `scripts/assemble_cardboard_viewer.py`.
+The assembler authenticates the prior bundle, updates the existing registry
+slot, and leaves the launch order, profile and old content-addressed files
+intact. A desktop change in this mode is limited to `active-system/app.js`.
+Verify the merged release, including every retained bundle. Add the new
+workshop document and immutable assets to the same host rules as their
+predecessors while retaining the old paths for existing tabs.
+
+The workshop falls back to a CPU preview when WebGL 2 is blocked or lost.
+The separate VectorCraft editor still needs WebGL 2. Its entry on the small
+desktop offers a return to the project or Files if the browser denies
+graphics access. Run the [graphics checks](../tests/cardboard/README.md#graphics-recovery)
+on a disposable stack, then repeat the flow on the affected browser.

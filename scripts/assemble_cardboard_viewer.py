@@ -12,7 +12,7 @@ from assemble_guitarcraft import (BUILD, CATALOG, DESKTOP, MARKER, PROFILE, RELE
                                  ROOT, digest, encode, git, info, require)
 from assemble_public_safety import retain_menu
 from component_sources import read_pins, verify_release, verify_checkout
-from verify_viewer_apps import verify_site
+from verify_viewer_apps import check_apps, verify_site
 
 ID = 'cardboard-studio'
 APP = 'apps/' + ID
@@ -49,10 +49,29 @@ def assemble(previous, expected, output, desktop, app):
     require(marker['id'] == digest(read('bootstrap.js') + read(PROFILE) + read(CATALOG)), 'Old marker')
     require(build['appOverlays'] == release['appOverlays'], 'Overlay history')
     require(build['apps'] == profile['apps'] == release['apps'], 'Launcher order')
-    require(ID not in profile['apps'] and APP not in release['components'], 'Already installed')
+    refresh = ID in profile['apps']
+    require(refresh == (APP in release['components']), 'Unpaired component and launcher')
     require({'files', 'account-management', 'vectorcraft', 'chiralcraft'} <= set(profile['apps']),
             'Incomplete desktop')
-    require(all(a['id'] != ID for a in catalog['apps']), 'Duplicate Cardboard bundle')
+    entries = [i for i, a in enumerate(catalog['apps']) if a['id'] == ID]
+    require(len(entries) == int(refresh), 'Unpaired Cardboard registry')
+    previous_bundle = None
+    if refresh:
+        # Keep previous content-addressed files intact for existing browser tabs.
+        # Authenticate all members before carrying the prior entry forward.
+        entry = catalog['apps'][entries[0]]
+        previous_bundle = entry['bundleSHA256']
+        old_base = 'assets/desktop/apps/' + ID + '/' + previous_bundle + '/'
+        require(digest(encode(entry['files'])) == previous_bundle, 'Existing bundle digest')
+        require(entry['path'] == old_base + 'index.mjs' and entry['kind'] == 'browser',
+                'Existing Cardboard entry')
+        require({p.removeprefix(old_base) for p in rows if p.startswith(old_base)}
+                == set(entry['files']), 'Existing bundle inventory')
+        for path, details in entry['files'].items():
+            require(re.fullmatch(r'[a-zA-Z0-9_@+./-]+', path) and '..' not in path
+                    and not path.startswith('/'), 'Unexpected existing asset')
+            require(info(read(old_base + path)) == details, 'Existing asset changed ' + path)
+        read('cardboard.html')
     parent = git(ROOT, 'rev-parse', 'HEAD').decode().strip()
     pins = read_pins(ROOT)
     verify_checkout(desktop, pins[DESKTOP])
@@ -66,8 +85,11 @@ def assemble(previous, expected, output, desktop, app):
     updated = git(desktop, 'diff', '--name-only', old_desktop, selected[DESKTOP],
                   '--', 'active-system').decode().splitlines()
     public_paths = {'active-system/app.js', 'active-system/bootstrap.js', 'active-system/cardboard.html'}
-    require(public_paths <= set(updated) <= public_paths | {'active-system/assets/desktop/panel-pins.mjs'},
-            'Unexpected desktop inputs')
+    if refresh:
+        require(set(updated) <= {'active-system/app.js'}, 'Unexpected desktop refresh inputs')
+    else:
+        require(public_paths <= set(updated) <= public_paths | {'active-system/assets/desktop/panel-pins.mjs'},
+                'Unexpected desktop inputs')
     for path in updated:
         name = path.removeprefix('active-system/')
         source = DESKTOP + '/' + path
@@ -105,18 +127,24 @@ def assemble(previous, expected, output, desktop, app):
     for name, data in payload.items():
         require(base + name not in rows, 'Unexpected previous bundle member')
         put(base + name, data)
-    catalog['apps'].append(dict(id=ID, kind='browser', path=base+'index.mjs', **inventory['index.mjs'],
-                                bundleSHA256=bundle, files=inventory, styles=[]))
-    profile['apps'].insert(profile['apps'].index('chiralcraft'), ID)
-    build['apps'] = release['apps'] = profile['apps']
-    shell[PROFILE] = encode(profile) + b'\n'
+    current_entry = dict(id=ID, kind='browser', path=base+'index.mjs', **inventory['index.mjs'],
+                         bundleSHA256=bundle, files=inventory, styles=[])
+    if refresh:
+        catalog['apps'][entries[0]] = current_entry
+    else:
+        catalog['apps'].append(current_entry)
+        profile['apps'].insert(profile['apps'].index('chiralcraft'), ID)
+        build['apps'] = release['apps'] = profile['apps']
+        shell[PROFILE] = encode(profile) + b'\n'
     shell[CATALOG] = encode(catalog) + b'\n'
-    marker.update(release=parent, id=digest(shell['bootstrap.js'] + shell[PROFILE] + shell[CATALOG]))
+    bootstrap = read('bootstrap.js') if refresh else shell['bootstrap.js']
+    selection = read(PROFILE) if refresh else shell[PROFILE]
+    marker.update(release=parent, id=digest(bootstrap + selection + shell[CATALOG]))
     shell[MARKER] = encode(marker) + b'\n'
     step = dict(stage='cardboard-studio', parentCommit=parent, previousRelease=expected, components=selected,
                 appCommit=selected[APP], desktopCommit=selected[DESKTOP], bundleSHA256=bundle,
                 vectorcraftEncoderSource=git(app, 'show', selected[APP] + ':laser/vectorcraft.rev').decode().strip(),
-                catalogSHA256=digest(shell[CATALOG]), bundles={ID: dict(previous=None, current=bundle)},
+                catalogSHA256=digest(shell[CATALOG]), bundles={ID: dict(previous=previous_bundle, current=bundle)},
                 runtime={n: dict(previous=rows.get(n, {}).get('sha256'), current=digest(data))
                          for n, data in shell.items()},
                 sourceInputs={n: dict(previous=sources.get(n), current=v) for n, v in sorted(changes.items())},
@@ -138,7 +166,8 @@ def assemble(previous, expected, output, desktop, app):
     launcher_catalog = json.loads(git(ROOT, 'show', 'HEAD:apps/launchers.json'))
     entry, = (a for a in launcher_catalog['apps'] if a['id'] == ID)
     require(entry == dict(id=ID, guest=False, path=['CAD', 'Cardboard Studio'], source=APP), 'Launcher')
-    counts = verify_site(output, launcher_catalog)
+    counts = (check_apps(release, build, profile, catalog, launcher_catalog) if refresh
+              else verify_site(output, launcher_catalog))
     print(json.dumps(dict(previous=expected, candidate=digest(result), parent=parent,
                           marker=marker['id'], bundles=step['bundles'], counts=counts)))
 

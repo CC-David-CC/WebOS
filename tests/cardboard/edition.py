@@ -14,6 +14,7 @@ from urllib.parse import urlsplit
 from zipfile import ZipFile
 
 from playwright.sync_api import expect, sync_playwright
+import preview
 from stack import Stack
 from verify_exports import verify_kit
 
@@ -25,6 +26,7 @@ def options():
     parser.add_argument(
         "--app", type=Path, default=Path(__file__).resolve().parents[2] / "apps/cardboard-studio"
     )
+    parser.add_argument("--graphics", choices=preview.MODES, help="exercise desktop preview fallback")
     parser.add_argument("--phone", action="store_true")
     parser.add_argument("--port", default=18482, type=int)
     return parser.parse_args()
@@ -199,6 +201,8 @@ def design(p, ui):
         ui.get_by_test_id("cell-4-2").click()
         cells = 82
     expect(ui.locator("#tile-total")).to_have_text(str(cells))
+    if args.graphics:
+        preview.check(ui, args.graphics, cells)
     ui.locator("#save-button").click()
     expect(ui.locator("#save-status")).to_have_text("Saved", timeout=16000)
     shot(p, "design")
@@ -298,6 +302,19 @@ def menu_tools(p, d):
         print("Opening", appname, flush=True)
         d.get_by_role("button", name="Applications").click()
         d.get_by_role("menuitem", name=appname, exact=True).click()
+        if appid == "vectorcraft" and args.graphics == "blocked":
+            notice = d.get_by_role("dialog", name="VectorCraft needs WebGL 2")
+            expect(notice).to_contain_text("export the PDF, AI or ZIP")
+            expect(d.locator('.window[data-app-id="vectorcraft"]')).to_have_count(0)
+            notice.get_by_role("button", name="Back to Cardboard").click()
+            expect(notice).to_have_count(0)
+            expect(app(d).locator("#project-title")).to_have_text(title)
+            d.get_by_role("button", name="Applications").click()
+            d.get_by_role("menuitem", name="VectorCraft", exact=True).click()
+            notice.get_by_role("button", name="Open Files").click()
+            expect(notice).to_have_count(0)
+            print("VectorCraft unavailable. Verified Cardboard and Files alternatives", flush=True)
+            appid, appname = "files", "Files"
         win = d.locator('.window[data-app-id="' + appid + '"].focused')
         win.wait_for(timeout=24000)
         win.locator(".window-content").wait_for(timeout=36000)
@@ -332,8 +349,7 @@ def run_check():
     with sync_playwright() as pw:
         browser = pw.chromium.launch(
             args=[
-                "--enable-unsafe-swiftshader",
-                "--use-angle=swiftshader",
+                *preview.flags(args.graphics),
                 "--disable-dev-shm-usage",
                 "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1",
             ]
@@ -344,6 +360,7 @@ def run_check():
             has_touch=phone,
             is_mobile=phone,
         )
+        preview.restrict(ctx, args.graphics)
         p = ctx.new_page()
         wire(p)
         try:
@@ -443,6 +460,8 @@ if __name__ == "__main__":
         raise SystemExit("Use Python with assertions enabled")
     os.umask(0o077)
     args = options()
+    if args.graphics and args.phone:
+        raise SystemExit("Use a desktop viewport for --graphics checks")
     if not 1024 <= args.port < 65535:
         raise SystemExit("Choose two adjacent unprivileged loopback ports")
     C = args.app.resolve(strict=True)
