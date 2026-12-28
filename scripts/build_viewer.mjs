@@ -381,7 +381,8 @@ if (flags['--cardboard-studio'] !== undefined) {
   if (git('rev-parse','HEAD').toString().trim() !== pin) throw Error('Cardboard pin mismatch');
   const files = [];
   for (const relative of git('ls-tree','-r','--name-only',pin,'--','webos','app/static/vendor',
-      'app/static/geometry.js','app/static/pieces.js','app/static/tiled-viewer.js','app/static/viewer.js','LICENSE')
+      'app/static/geometry.js','app/static/pieces.js','app/static/canvas-preview.js','app/static/preview-renderer.js',
+      'app/static/tiled-viewer.js','app/static/viewer.js','LICENSE')
       .toString().trim().split('\n')) {
     const bytes = git('show',pin+':'+relative);
     if (!safe(relative) || !bytes.equals(await readFile(path.join(root,owner,relative)))) {

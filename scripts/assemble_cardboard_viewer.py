@@ -18,6 +18,7 @@ ID = 'cardboard-studio'
 APP = 'apps/' + ID
 BRIDGE = 'assembly/viewer/binary-studio.mjs'
 SOURCE = ('webos', 'app/static/vendor', 'app/static/geometry.js', 'app/static/pieces.js',
+          'app/static/canvas-preview.js', 'app/static/preview-renderer.js',
           'app/static/tiled-viewer.js', 'app/static/viewer.js', 'LICENSE')
 
 
