@@ -1,6 +1,7 @@
 """Conversation file grants and confirmed WordCraft results on the chat database."""
 from contextlib import contextmanager
 import hashlib
+import json
 import uuid
 
 from .wordcraft_reference import MAX_FILE, edit, extract
@@ -42,6 +43,13 @@ class DocumentAccess:
         thread = 'draft/'+str(uuid.UUID(raw[6:])) if raw.startswith('draft/') else str(uuid.UUID(raw))
         owner = principal.sub
         action = request['operation']
+        if action == 'list-chat-note-pages':
+            from .notecraft_pages import list_pages
+            path = request.get('path')
+            if not isinstance(path, str) or not path.lower().endswith('.notecraft'):
+                raise ValueError('Choose a NoteCraft notebook in Files.')
+            snapshot = store.read(principal, path, maximum_bytes=MAX_FILE)
+            return {'pages': list_pages(snapshot['bytes']), 'digest': snapshot['sha256']}
         if action == 'open-chat-source' and self.retrieval:
             from .retrieval import chat_sources
             label = request.get('label')
@@ -62,23 +70,35 @@ class DocumentAccess:
                     raise ValueError('The selected file changed. Select it again.')
                 revision = version['acceptedRevision']
                 file_id = revision.split('.')[0]
-                extract(path,version['bytes'])
+                pages = request.get('notePages')
+                if path.lower().endswith('.notecraft'):
+                    from .notecraft_pages import selected_pages
+                    if request.get('expectedDigest') != version['sha256']:
+                        raise ValueError('The selected notebook changed. Select its pages again.')
+                    selected_pages(version['bytes'], pages)
+                else:
+                    if pages is not None:
+                        raise ValueError('Choose pages from a NoteCraft notebook.')
+                    pages = []
+                    extract(path,version['bytes'])
                 db.execute("""INSERT INTO webos_chat_files.file_grant
-                    (owner,thread,file_id,path,mode,revision,digest) VALUES (%s,%s,%s,%s,'read',%s,%s)
+                    (owner,thread,file_id,path,mode,revision,digest,note_pages) VALUES (%s,%s,%s,%s,'read',%s,%s,%s::jsonb)
                     ON CONFLICT(owner,thread,file_id) DO UPDATE SET path=excluded.path,
                     revision=excluded.revision,digest=excluded.digest,permission_id=gen_random_uuid(),
-                    mode=CASE WHEN file_grant.mode='off' THEN 'read' ELSE file_grant.mode END""",
-                    (owner,thread,file_id,path,revision,version['sha256']))
+                    note_pages=excluded.note_pages,
+                    mode=CASE WHEN jsonb_array_length(excluded.note_pages)>0 THEN 'read'
+                              WHEN file_grant.mode='off' THEN 'read' ELSE file_grant.mode END""",
+                    (owner,thread,file_id,path,revision,version['sha256'],json.dumps(pages)))
             elif action == 'change-chat-access':
                 key = owner,thread,str(uuid.UUID(request['fileId']))
                 mode = request['mode']
                 if mode == 'remove':
                     db.execute('DELETE FROM webos_chat_files.file_grant WHERE owner=%s AND thread=%s AND file_id=%s',key)
                 elif mode in ('off','read','edit'):
-                    changed = db.execute('UPDATE webos_chat_files.file_grant SET mode=%s,permission_id=gen_random_uuid() WHERE owner=%s AND thread=%s AND file_id=%s',
-                               (mode,*key))
+                    changed = db.execute("UPDATE webos_chat_files.file_grant SET mode=%s,permission_id=gen_random_uuid() WHERE owner=%s AND thread=%s AND file_id=%s AND (%s <> 'edit' OR jsonb_array_length(note_pages)=0)",
+                               (mode,*key,mode))
                     if not changed.rowcount:
-                        raise ValueError('This file has been removed from the chat.')
+                        raise ValueError('This file was removed or does not support that permission.')
                 else:
                     raise ValueError('Choose a file permission.')
             elif action == 'open-chat-report':
@@ -92,7 +112,8 @@ class DocumentAccess:
                 return dict(version,path=row[1])
             if self.retrieval and action in ('share-chat-file','change-chat-access','pause-chat-files'):
                 self.retrieval.invalidate(db, owner, 'ai-chat', thread)
-            return {'files':[{'fileId':str(r['file_id']),'path':r['path'],'mode':r['mode']}
+            return {'files':[{'fileId':str(r['file_id']),'path':r['path'],'mode':r['mode'],
+                              'notePages':r.get('note_pages', [])}
                              for r in self.rows(db,owner,thread)]}
 
     def context(self, actor):
@@ -112,7 +133,12 @@ class DocumentAccess:
             revision = snapshot['acceptedRevision']
             if revision.split('.')[0] != str(row['file_id']):
                 raise ValueError('A shared file was replaced. Remove it and choose the new file.')
-            row['excerpt'] = extract(row['path'],snapshot['bytes'])
+            if row.get('note_pages'):
+                from .notecraft_pages import selected_pages
+                row['selected_notes'] = selected_pages(snapshot['bytes'], row['note_pages'])
+                row['excerpt'] = '\n\n'.join(page['text'] for page in row['selected_notes'])
+            else:
+                row['excerpt'] = extract(row['path'],snapshot['bytes'])
             row['digest'],row['revision'] = snapshot['sha256'],revision
         return rows
 

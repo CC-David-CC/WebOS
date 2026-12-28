@@ -8,6 +8,10 @@ CREATE TABLE IF NOT EXISTS webos_chat_files.file_grant (
     created_here boolean NOT NULL DEFAULT false,
     PRIMARY KEY (owner, thread, file_id), UNIQUE(owner, thread, path)
 );
+-- Existing installations gain the page selection without changing their grants.
+ALTER TABLE webos_chat_files.file_grant
+    ADD COLUMN IF NOT EXISTS note_pages jsonb NOT NULL DEFAULT '[]'::jsonb
+    CHECK (jsonb_typeof(note_pages) = 'array' AND jsonb_array_length(note_pages) <= 12);
 CREATE TABLE IF NOT EXISTS webos_chat_files.saved_reply (
     owner text NOT NULL, thread uuid NOT NULL, turn uuid NOT NULL,
     file_id uuid NOT NULL, path text NOT NULL, revision text NOT NULL,

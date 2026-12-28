@@ -222,8 +222,20 @@ class Retrieval:
 
 
 def chat_sources(rows):
-    return [Source(str(r['file_id']), str(r['permission_id']), r['revision'], r['path'], r['excerpt'])
-            for r in rows if r['mode'] != 'off']
+    import uuid
+    sources = []
+    for row in rows:
+        if row['mode'] == 'off':
+            continue
+        if row.get('selected_notes') is not None:
+            for page in row['selected_notes']:
+                page_id = str(uuid.uuid5(uuid.UUID(str(row['file_id'])), page['page']))
+                sources.append(Source(page_id, str(row['permission_id']), row['revision'],
+                                      row['path'] + ' · ' + page['name'], page['text']))
+        else:
+            sources.append(Source(str(row['file_id']), str(row['permission_id']), row['revision'],
+                                  row['path'], row['excerpt']))
+    return sources
 
 
 def answer_labels(hits, key):
