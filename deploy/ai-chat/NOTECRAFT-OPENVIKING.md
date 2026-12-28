@@ -35,3 +35,10 @@ unselected private page, fresh indexing after an edit, refusal of stale
 citations and refusal when an edit or revocation occurs during search. The
 existing assistant integration and citation suites should pass with the
 matching pinned dependencies. These checks do not constitute a live rollout.
+
+On 27 December 2026 an isolated local run passed 23 backend tests, including
+real OpenViking retrieval and the saved Open WebUI guide fixtures. The matching
+AI Chat component and viewer registration passed 63 Node tests. A separate
+check extracted only the chosen page from a synthetic notebook written by the
+native NoteCraft CLI. These are local tests. A signed-in browser and production
+rollout have not been exercised for this candidate.
