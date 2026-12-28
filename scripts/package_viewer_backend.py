@@ -18,6 +18,22 @@ def git(owner, *args):
     return subprocess.check_output(['git', '--no-optional-locks', '-c', 'core.hooksPath=/dev/null', '-C', str(ROOT / owner), *args])
 
 
+def qcodex_files(pin):
+    """Resolve the reviewed backend files from the selected component, never the working tree."""
+    required = ('__init__.py', 'identity.py', 'history_store.py', 'schema.sql', 'identity.sql', 'install.sql',
+                'wordcraft_catalog.py', 'gridcraft_catalog.py', 'deckcraft_catalog.py', 'pdfcraft_catalog.py',
+                'solidcraft_catalog.py', 'photocraft_catalog.py')
+    memory = ('openviking.py', 'memory.py')
+    paths = git('apps/qcodex', 'ls-tree', '--name-only', pin + ':server').decode().splitlines()
+    if not set(required) <= set(paths):
+        raise ValueError('The pinned QCodex service is missing a required backend file.')
+    if set(memory).isdisjoint(paths):
+        return required
+    if not set(memory) <= set(paths):
+        raise ValueError('The QCodex memory package must include both service and adapter.')
+    return required + memory
+
+
 def main():
     os.umask(0o077)
     parser = argparse.ArgumentParser(description=__doc__)
@@ -218,7 +234,7 @@ def main():
         ('apps/gpu-monitor', 'gpu_monitor_backend', ('__init__.py', 'fleet.py')),
         ('apps/image-studio', 'image_studio_backend', ('__init__.py', 'gateway.py', 'render.py')),
         ('apps/remote-desktop', 'remote_desktop_backend', ('__init__.py', 'relay.py', 'sessions.py')),
-        ('apps/qcodex', 'webos_qcodex', ('__init__.py', 'identity.py', 'history_store.py', 'schema.sql', 'identity.sql', 'install.sql')),
+        ('apps/qcodex', 'webos_qcodex', qcodex_files(pins['apps/qcodex']['commit'])),
         ('apps/webos-chat', 'webos_chat_backend', ('__init__.py', 'chat.py', 'live.py')),
     ):
         pin = pins[owner]['commit']

@@ -973,9 +973,14 @@ async def create_application(public_root, private_root, origin, *, account_trans
                 raise ValueError('qcodex requires registered PostgreSQL accounts and metered inference.')
             load_app('webos_qcodex','qcodex')
             from webos_qcodex import Qcodex
+            qcodex_options = {}
+            if os.environ.get('WEBOS_QCODEX_MEMORY') == '1':
+                from webos_qcodex.openviking import configured_memory
+                qcodex_options['memory'] = configured_memory()
             gateway.qcodex = Qcodex(relay_sessions(accounts), origin, inference.store,
                                      (Path(os.environ['CREDENTIALS_DIRECTORY']) / 'qcodex-key').read_bytes(),
-                                     statement=ledger.ledger.statement if ledger and ledger.ledger else None)
+                                     statement=ledger.ledger.statement if ledger and ledger.ledger else None,
+                                     **qcodex_options)
             await asyncio.to_thread(gateway.qcodex.check_ready)
             gateway.qcodex.register(app)
         install_weather(app)
