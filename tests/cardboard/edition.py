@@ -32,6 +32,8 @@ def options():
 
 def on_response(response):
     path = urlsplit(response.url).path
+    if path == "/api/v1/guest-network/status":
+        errors.append(["unexpected guest network request", path])
     if response.status >= 400:
         errors.append(["http", path[:181], response.status])
     if path.endswith("/gateway/use"):
@@ -358,6 +360,22 @@ def run_check():
             print("r2 visible on Cardboard desktop", flush=True)
             if not phone:
                 menu_tools(p, d)
+            if phone:
+                d.locator('.window[data-app-id="cardboard-studio"] .window-controls').get_by_role(
+                    "button", name="Minimize", exact=True
+                ).tap()
+                d.get_by_role("button", name="Applications").wait_for()
+            d.get_by_role("button", name="Session: " + who, exact=True).click()
+            expect(d.get_by_text("Guest networking", exact=False)).to_have_count(0)
+            d.get_by_role("button", name="Sign out", exact=True).click()
+            d.get_by_role("button", name="Session: Anon", exact=True).wait_for()
+            expect(d.locator('iframe[title="Cardboard Studio"]')).to_have_count(0)
+            p.wait_for_load_state("networkidle")
+            p.reload()
+            p.frame_locator('iframe[title="Cardboard desktop"]').locator("form").get_by_label(
+                "Username", exact=True
+            ).wait_for()
+            print("Signed out and reloaded without restoring a private project", flush=True)
             assert not errors, errors[:5]
         except BaseException:
             with contextlib.suppress(Exception):
