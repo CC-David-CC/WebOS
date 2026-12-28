@@ -1,59 +1,38 @@
 # Qualifying Cardboard Studio
 
-This directory tests the assembled viewer, released desktop, restricted PostgreSQL gateway, and original VectorCraft readers. It accepts local build inputs only. All accounts, keys, teams, commands, owner data and credit events created during a run belong to disposable clusters. Keep raw work directories private. They contain test credentials, database pages and dumps.
+Use a private working directory on Linux with Python 3.12, Node 24, Git, PostgreSQL 16 binaries, Playwright Chromium and the independent VectorCraft CLI. Only the private fixture uses a disposable PostgreSQL cluster. Never pass it a user data directory. Its reports, keys, dumps and synthetic account details stay outside the repository and the web root.
 
-## Build from local commits
+## Assemble the local copy
 
-Use Linux, Python 3.12, Node 24 with npm, Git with SHA-256 support, rustc and Cargo 1.100.1, and PostgreSQL 18 client **and server** binaries on PATH. Run as an ordinary user. Initialize the local sources listed in `build.py` at their exact parent pins. This includes the local Cardboard and desktop commits and the independent-format Turnover source. The commits have to be available locally before cloning an unpublished branch.
-
-`BASE` is the **public code tree** of the matching December 12 WebOS viewer. Its `viewer-release.json` must hash to `c862898a9658f5b5c1ae451f7e454a61f58f82483762475d700d33fa08287f1a`. No running site, home, keys, data volume or gateway state is a build input. The previous backend package is the unmodified parent `01f69992619c79bcdb42d89ebec3107f9e349808` built with its pinned components. Set `OLD_BACKEND` to its unpacked tree. Set `WORK` to a new, short, private path outside the checkout.
-
-From the WebOS root, with the pinned npm and Cargo dependencies cached locally, run
+Start from the exact parent and submodule commits in [the release guide](../../deploy/CARDBOARD.md). Set `OLD` to the code-only prior public release and `BACKEND` to the actual code-only prior gateway including its installed overlays. Keep both source trees separate from `WORK`. The short local run can use a subset of unchanged viewer assets with the original inventory and exact hashes. Include the desktop, account, Files, VectorCraft engine, runtime manifests and all assets used by the chosen tests. Full viewer coverage requires the entire published tree. The report identifies the local file count and whether the tree was complete.
 
 ```sh
+set -eu
 umask 077
-mkdir -p "$WORK"
-python3 tests/cardboard/build.py --base "$BASE" --out "$WORK/a" --offline --jobs 2
-python3 tests/cardboard/build.py --base "$BASE" --out "$WORK/b" --offline --jobs 2 --compare "$WORK/a/build.json"
-```
-
-Add `--link` to both commands for read-only use on the same filesystem. This hard-links the immutable retained viewer assets. Never modify a retained file. Each build clones HEAD and 58 selected repositories using local object storage and detached working trees. It runs npm ci, the viewer recipe (`files-preview` with the explicit Cardboard flag), `scripts/package_viewer_backend.py --pinned-components`, a verified assembly over the complete matching archive, the two WebOS inventory checks, and the app and desktop Node tests. The recipe hashes each retained member, applies the studio additions and verifies the narrow signed-out recovery change against the compatible desktop. Local guests recheck configuration after a restart and have no registered account to renew. The baseline build identity is retained in `viewer-build.json`. The final overlay in both receipts records the selected parent, desktop, app, launcher catalog, VectorCraft encoder and backend digest. `build.json` records all commands and compares the release, registry, backend, native adapter, and transport archives. This is a reproducible integration build with retained unrelated apps. It does not rebuild the independent engines of those apps.
-
-The backend build uses the locked Cardboard encoder with the sibling VectorCraft crates. The packager makes a temporary Cargo manifest inside its target directory and aliases the two verified source trees as `src` and `vectorcraft`. Only the dependency paths are rebased. That keeps local crate identities relative to the package root across clean checkout locations. Compiler path remapping alone did not make the binaries identical. The temporary manifest and aliases are removed on exit. Compare the binary and archives from independent target directories with `--compare`.
-
-## Run the local review or full suite
-
-Keep the backend interpreter separate from the QA tools.
-
-```sh
-python3 -m venv "$WORK/backend-env"
-python3 -m venv "$WORK/qa-env"
-PY="$WORK/backend-env/bin/python"
-QA="$WORK/qa-env/bin/python"
-"$PY" -m pip install -r "$WORK/a/backend/backend-requirements.lock"
+python3 -m venv "$WORK/qa"
+python3 -m venv "$WORK/server"
+QA="$WORK/qa/bin/python"
+PY="$WORK/server/bin/python"
 "$QA" -m pip install -r tests/cardboard/requirements.txt
 "$QA" -m playwright install chromium --only-shell
-export CARGO_TARGET_DIR="$WORK/reader"
-(cd "$WORK/a/source/apps/vectorcraft" && CARGO_PROFILE_DEV_DEBUG=0 cargo build --locked --offline -j2 -p vectorcraft-cli)
-CLI="$CARGO_TARGET_DIR/debug/vectorcraft-cli"
+"$PY" -m pip install -r deploy/backend-requirements.lock
+"$PY" -B tests/cardboard/build.py --previous-viewer "$OLD" --previous-backend "$BACKEND" \
+  --vector "$VECTOR" --out "$WORK/test"
 ```
 
-To try the application interactively, run
+Use a prebuilt adapter only with both `--encoder` and `--encoder-sha`. A second clean build can compare all local fixture hashes with `--compare "$WORK/test/build.json"`. Keep the CLI independent of the encoder.
+
+## Run the browser tests
 
 ```sh
-"$QA" tests/cardboard/serve_local.py --backend "$WORK/a/backend" --viewer "$WORK/a/site" --python "$PY"
+set -- --viewer "$WORK/test/public" --backend "$WORK/test/backend" --python "$PY" --cli "$CLI"
+"$QA" -Bu tests/cardboard/edition.py "$@" --work "$WORK/desktop"
+"$QA" -Bu tests/cardboard/edition.py "$@" --work "$WORK/phone" --phone
+"$QA" -Bu tests/cardboard/qualify.py "$@" --work "$WORK/proof" \
+  --previous-viewer "$OLD" --previous-backend "$BACKEND"
 ```
 
-Open `http://127.0.0.1:18475/`, register a synthetic student and choose **Apps → CAD → Cardboard Studio**. The reviewer binds the HTTP server to loopback, disables TCP for PostgreSQL, and removes the temporary database on exit. Use Ctrl+C before starting automated qualification on the same port.
-
-```sh
-"$QA" -u tests/cardboard/qualify.py \
-  --backend "$WORK/a/backend" --viewer "$WORK/a/site" \
-  --previous-backend "$OLD_BACKEND" --previous-viewer "$BASE" \
-  --python "$PY" --cli "$CLI" --work "$WORK/q"
-```
-
-Use a new directory for each run. Optional repeated `--section` arguments run subsets. `results.json` distinguishes these from a full pass and records the last attempted section if execution stops. Keep assertions enabled. The full run checks the complete viewer and backend inventories at the beginning and end. The results include independent path metrology, actual browser and gateway traffic, screenshots, downloaded files, and the continuous recording. The tests bind only 127.0.0.1 and Unix sockets. Use `--port` to change the local gateway port.
+The edition test uses two loopback ports. It checks the four-item menu, signed-in workshop, generated PDF, editable laser sheets, ZIP, save into Files, import into a new draft, recovery from invalid input and an edit on the regular desktop. The desktop run also opens the other three applications. The regular suite accepts repeated `--section` arguments for focused runs. Set `CARDBOARD_SOFTWARE_WEBGL=1` when using a software renderer. The private work folder includes real test artifacts. Check the scope flags in the result before describing coverage.
 
 ## What the tests establish
 

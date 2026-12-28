@@ -1,3 +1,7 @@
+## Cardboard Studio
+
+Use the [Cardboard desktop](https://cardboard.ksu.codes/) or sign in and open **Apps → CAD → Cardboard Studio** on [ksu.codes](https://ksu.codes/). [Make a print pack and check the release](deploy/CARDBOARD.md). Both entry points share WebOS accounts, Files and saved project revisions.
+
 ## Browser QCodex account notes
 
 See [the OpenViking release and validation steps](deploy/QCODEX-MEMORY.md) for the optional signed memory tools. Use `qcodex` in WebOS and ask it to remember a short note. A desktop memory store stays on its original computer.
@@ -14,7 +18,7 @@ Read [how to test and publish the new signup grant](deploy/SIGNUP-GRANT.md). The
 
 Read [How to publish a WebOS edition](deploy/PUBLIC-APP-CACHE.md) before switching either viewer root. It includes checks for cached public apps and the separate protected previews.
 
-This branch lists 184 launchers, 152 visible to guests. Signed-in users can start **qcodex** from **Programming**. [Try a first project, an open document or a local picture](https://github.com/CC-David-CC/webos-qcodex/blob/webos/qcodex-desktop/README.md) or use the [guide to editing beside chat](docs/craft-editor-control.md). Follow the [qcodex release checklist](deploy/QCODEX.md) and check the [viewer manifest](https://ksu.codes/viewer-release.json) for the active release and component revisions.
+This branch lists 185 launchers, 152 visible to guests. Signed-in users can start **qcodex** from **Programming**. [Try a first project, an open document or a local picture](https://github.com/CC-David-CC/webos-qcodex/blob/webos/qcodex-desktop/README.md) or use the [guide to editing beside chat](docs/craft-editor-control.md). Follow the [qcodex release checklist](deploy/QCODEX.md) and check the [viewer manifest](https://ksu.codes/viewer-release.json) for the active release and component revisions.
 
 ## Earlier releases
 

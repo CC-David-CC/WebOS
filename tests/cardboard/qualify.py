@@ -12,6 +12,7 @@ import time
 from datetime import UTC, datetime
 from pathlib import Path
 
+import build
 import adversity
 import assembly_labels
 import database
@@ -56,40 +57,46 @@ def sha(path):
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
-def inventory(folder, receipt, *, verify=True):
-    """Reject extra files as well as missing or changed members."""
-    rows = read(folder / receipt)["files"]
-    listed = {row["path"]: row for row in rows}
-    actual = {p.relative_to(folder).as_posix() for p in folder.rglob("*") if p.is_file()}
-    actual.remove(receipt)
-    assert len(listed) == len(rows) and actual == set(listed), actual.symmetric_difference(listed)
-    for name, row in listed.items():
-        path = folder / name
-        assert not path.is_symlink() and path.stat().st_size == row["bytes"], name
-        if verify:
-            assert sha(path) == row["sha256"], name
-    return listed
-
-
 def check_release(backend, site):
-    b = read(backend / "backend-release.json")
+    # The host deploys additive overlays. The old full-build gateway receipt
+    # predates the overlays and cannot attest to the running gateway.
+    info = read(backend.parent / "build.json")
+    assert site.parent.resolve() == backend.parent.resolve()
+    gateway = build.files(backend)
+    local = build.files(site)
+    assert gateway == info["backend"] and local == info["public"]
+    assert local["viewer-release.json"] == info["viewer"]
     v = read(site / "viewer-release.json")
+    web = {row["path"]: row for row in v["files"]}
+    assert len(web) == len(v["files"])
+    for name, checksum in local.items():
+        if name != "viewer-release.json":
+            assert web[name] == dict(path=name, sha256=checksum, bytes=(site / name).stat().st_size)
     overlay = v["appOverlays"][-1]
     assert overlay == read(site / "viewer-build.json")["appOverlays"][-1]
-    assert b["parentCommit"] == v["parentCommit"] == overlay["parentCommit"]
-    assert sha(backend / "backend-release.json") == overlay["backendReceipt"]
-    assert b["components"][OWNER] == v["components"][OWNER] == overlay["appCommit"]
+    assert overlay["stage"] == "cardboard-studio" and overlay["previousRelease"] == info["previousViewer"]
+    assert (
+        info["parent"]
+        == overlay["parentCommit"]
+        == read(site / "assets/desktop/cache-manifest.json")["release"]
+    )
+    assert v["components"][OWNER] == overlay["appCommit"]
     assert v["components"]["platform/desktop"] == overlay["desktopCommit"]
-    assert b["components"]["apps/vectorcraft"] == overlay["vectorcraftEncoderSource"]
+    pin = read(backend / "webos_cardboard_backend/print-source.json")
+    assert (
+        pin["cardboard"] == overlay["appCommit"]
+        and pin["vectorcraftPrint"] == overlay["vectorcraftEncoderSource"]
+    )
+    assert pin["encoderSHA256"] == gateway["webos_cardboard_backend/cardboard-ai"]
     assert APP in read(site / "viewer-profile.json")["apps"]
-    gateway = inventory(backend, "backend-release.json")
-    web = inventory(site, "viewer-release.json")
+    assert all(local.get(name) == digest for name, digest in info["delta"].items())
     (entry,) = [e for e in read(site / "assets/desktop/apps.json")["apps"] if e["id"] == APP]
     assert entry["bundleSHA256"] == overlay["bundleSHA256"]
     root = Path(entry["path"]).parent
     assert root.parent == Path("assets/desktop/apps") / APP
     public = {str(root / n) for n in entry["files"]}
     assert {n for n in web if n.startswith(str(root.parent) + "/")} == public
+    assert public <= local.keys()
     assert all(web[str(root / n)]["sha256"] == f["sha256"] for n, f in entry["files"].items())
     assert all(Path(n).suffix in ("", ".js", ".mjs", ".html", ".css") for n in public)
     packaged = backend / "webos_cardboard_backend"
@@ -101,6 +108,7 @@ def check_release(backend, site):
     required = {
         "__init__.py",
         "cardboard-ai",
+        "print-source.json",
         "migrations/001_projects.psql",
         "migrations/002_review.psql",
         *(
@@ -123,7 +131,8 @@ def check_release(backend, site):
     assert code == required, code.symmetric_difference(required)
     return dict(
         overlay=overlay,
-        files=dict(backend=len(gateway), viewer=len(web), studio=len(public)),
+        files=dict(backend=len(gateway), viewer=len(web), studio=len(public), localViewer=len(local) - 1),
+        fullViewerInventory=(len(local) - 1 == len(web)),
         viewerSHA256=sha(site / "viewer-release.json"),
         adapterSHA256=sha(packaged / "cardboard-ai"),
         appModules=sorted(code),
@@ -258,8 +267,10 @@ def qualify(args):
         assert (
             sha(args.previous_viewer / "viewer-release.json") == result["input"]["overlay"]["previousRelease"]
         )
-        inventory(args.previous_backend, "backend-release.json")
-        result["previousBackend"] = sha(args.previous_backend / "backend-release.json")
+        assert (
+            build.files(args.previous_backend) == read(args.backend.parent / "build.json")["previousBackend"]
+        )
+        result["previousBackendRunner"] = sha(args.previous_backend / "run_development.py")
     with sync_playwright() as pw:
         for section in sections:
             print("Starting", section, flush=True)

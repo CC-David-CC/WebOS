@@ -16,7 +16,8 @@ import psycopg
 
 
 class Stack:
-    def __init__(self, backend, site, folder, port=18475, python=sys.executable):
+    def __init__(self, backend, site, folder, port=18475, python=sys.executable, *, management=False):
+        self.management = management
         self.backend, self.site = Path(backend).resolve(), Path(site).resolve()
         self.root = Path(folder).resolve()
         self.port, self.python = port, python
@@ -130,6 +131,9 @@ class Stack:
             "--postgres-file-tree",
             "--postgres-admission",
         ]
+        if self.management:
+            env["WEBOS_ACCOUNT_MANAGEMENT"] = "1"
+            args.extend(["--postgres-management-service", "cb_management"])
         with (self.root / "server.log").open("a") as log:
             print("start", time.time(), *args, file=log, flush=True)
             self.process = subprocess.Popen(args, cwd=self.root, env=env, stdout=log, stderr=log)

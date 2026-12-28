@@ -2,7 +2,7 @@
 
 ## Cardboard Studio
 
-Sign in and choose **Apps → CAD → Cardboard Studio** to create and reopen private designs. The [workshop guide](../deploy/CARDBOARD.md) covers printing, Illustrator sheets, and the separate standalone site. This edition has 185 launchers, including 152 visible to guests.
+Sign in and choose **Apps → CAD → Cardboard Studio** to create and reopen private designs. The [workshop guide](../deploy/CARDBOARD.md) covers printing, Illustrator sheets, and the four-app Cardboard desktop. This edition has 185 launchers, including 152 visible to guests.
 
 ## GuitarCraft
 
