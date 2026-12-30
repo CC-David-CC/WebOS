@@ -25,7 +25,7 @@ def require(condition, message):
         raise ValueError(message)
 
 
-def assemble(base, device, output, expected, sources, preview=False):
+def assemble(base, device, output, expected, sources, preview=False, only=None):
     data = (base / RELEASE).read_bytes()
     require(digest(data) == expected, 'Wrong base viewer')
     release = json.loads(data)
@@ -99,6 +99,11 @@ def assemble(base, device, output, expected, sources, preview=False):
         bundles[app] = dict(previous=previous, current=current)
 
     for app in APPS:
+        if only and app not in only:
+            name = source_name(app)
+            require(git(ROOT, 'rev-parse', 'HEAD:' + name) == release['components'][name],
+                    'Unbuilt component pin changed ' + app)
+            continue
         job = output / 'engines' / (app + '.json')
         if preview and not job.exists():
             continue
@@ -147,7 +152,11 @@ def assemble(base, device, output, expected, sources, preview=False):
                 require(rows.get(path) == dict(row, path=path), 'Unverified support file ' + path)
             rows[path] = dict(row, path=path)
         build[key] = release[key] = new
-    pin('craft-libs')
+    if only:
+        require(git(ROOT, 'rev-parse', 'HEAD:libraries/craft-libs') == release['components']['libraries/craft-libs'],
+                'Use a full refresh for shared libraries')
+    else:
+        pin('craft-libs')
     for filename in ['scripts/assemble_craft_refresh.py', 'scripts/package_craft_engine.py', 'scripts/build_craft_refresh.sh']:
         changes[filename] = digest((ROOT / filename).read_bytes())
     for name, commit in pins.items():
@@ -171,8 +180,11 @@ def assemble(base, device, output, expected, sources, preview=False):
     put(BUILD, encode(build) + b'\n')
     for name, data in shell.items():
         put(name, data)
-    write(output / 'device', CATALOG, device_catalog)
-    write(output / 'device', MARKER, encode(device_marker) + b'\n')
+    if digest(device_catalog) != device.name:
+        write(output / 'device', CATALOG, device_catalog)
+        write(output / 'device', MARKER, encode(device_marker) + b'\n')
+    else:
+        device_marker = json.loads((device / MARKER).read_bytes())
     release['files'] = [rows[n] for n in sorted(rows)]
     verify_release(release)
     counts = check_apps(release, build, profile, registry, json.loads((ROOT/'apps/launchers.json').read_bytes()))
@@ -197,4 +209,5 @@ if __name__ == '__main__':
     parser.add_argument('expected')
     parser.add_argument('sources', type=Path, help='Directory of independent app and craft-libs checkouts')
     parser.add_argument('--preview', action='store_true')
+    parser.add_argument('--only', choices=APPS, action='append', help='Refresh only these editors. All other pins must match the installed viewer.')
     assemble(**vars(parser.parse_args()))

@@ -26,6 +26,21 @@ upstream revision. The CC-David-CC mirror branch is `main` except where noted.
 | Models and materials | texturecraft | [`d81788b0e8e4`](https://github.com/storytold/texturecraft/commit/d81788b0e8e431c416235079887fe5954e028123) | `main` |
 | Shared libraries | craft-libs | [`49d392b5c7b3`](https://github.com/storytold/craft-libs/commit/49d392b5c7b3bc6f6aba8b5181aa175da27d8c48) | `main` |
 
+## WordCraft selection update
+
+The follow-up pins WordCraft from `webos/wordcraft-live-cursor-20261230`.
+The shared Rust writer handles paragraph targeting for desktop and browser
+MCP. Use `select_text` with a one-based occurrence for repeated text. For an
+explicit body position, `caret.set` uses a zero-based block path and a UTF-8
+byte offset. `select.range` takes anchor and focus positions. Use
+`para.style` or `para.align` after positioning. Read the document again and
+reselect after a human edit. Check the saved document as well as the reply.
+
+For this update build only WordCraft and pass `--only wordcraft` to the
+assembler. It checks every omitted Craft gitlink against the installed viewer.
+If the device catalog hash is unchanged, keep the installed device directory
+and marker. Verify the candidate in a signed-in test session before activation.
+
 ## Build the editor engines
 
 The engine build keeps the Cargo locks of the individual editors. The shared
