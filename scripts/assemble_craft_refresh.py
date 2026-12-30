@@ -83,9 +83,14 @@ def assemble(base, device, output, expected, sources, preview=False, only=None):
             data = read(str(Path(entry['path']).parent / name))
             require(meta == info(data), 'Bundle inventory ' + name)
             if name == 'index.mjs':
-                src = (old + '/index.html').encode()
+                def address(directory):
+                    if app == 'solidcraft':
+                        return ('engineDirectory: "' + directory + '"').encode()
+                    return (directory + '/index.html').encode()
+
+                src = address(old)
                 require(data.count(src) == 1, 'Unexpected embedded URL for ' + app)
-                data = data.replace(src, (new + '/index.html').encode())
+                data = data.replace(src, address(new))
             payload[name] = data
         inventory = {name: info(data) for name, data in payload.items()}
         current = digest(encode(inventory))
