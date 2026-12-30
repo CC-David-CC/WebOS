@@ -16,7 +16,7 @@ import subprocess
 
 APPS = ('photocraft vectorcraft filmcraft lightcraft pdfcraft effectcraft anicraft '
         'designcraft figcraft texturecraft materialcraft soundcraft wordcraft '
-        'deckcraft cadcraft gridcraft').split()
+        'deckcraft cadcraft gridcraft solidcraft').split()
 
 
 def digest(data):
@@ -57,6 +57,9 @@ DEFAULT_FONTS = 'e5f6cc5577fab9534095a6dfe2d409b2d9f72b1d'
 
 def resources(app, source):
     """Use the WebOS font pin where specified, otherwise the deployed fonts."""
+    if app == 'solidcraft':
+        # SolidCraft's font files and their notices are in the application git tree.
+        return {}
     font_pin = source / 'webos/craft-fonts.rev'
     fonts = font_pin.read_text().strip() if font_pin.exists() else FONT_COMMITS.get(app, DEFAULT_FONTS)
     pins = {'CRAFT_FONTS_DIR': fonts}
@@ -176,6 +179,27 @@ def compressed(cache, data):
     return packed
 
 
+def solidcraft_assets(source):
+    """Package the resources referenced by the SolidCraft account frame and its workers."""
+    web = source / 'apps/solidcraft-web'
+    files = {}
+    for name in ['ATTRIBUTION.md', 'THIRD-PARTY-LICENSES.txt', 'LICENSE-BRAND', 'NOTICE', 'LICENSE-MIT', 'LICENSE-APACHE']:
+        files[name] = (source / name).read_bytes()
+    for name in ['compute-worker.js', 'fillet-worker.mjs', 'channel-storage.txt']:
+        files[name] = (web / name).read_bytes()
+    # Keep the verified WebOS startup page and loading artwork. Trunk's normal
+    # manifest, service worker and install flow are for the standalone editor.
+    for path, folder in re.findall(r'<link data-trunk rel="copy-file" href="([^"]+)" data-target-path="([^"]+)"', (web / 'index.html').read_text()):
+        item = web / path
+        if not item.resolve().is_relative_to((source / 'assets').resolve()) or item.is_symlink():
+            raise ValueError('Invalid SolidCraft resource')
+        key = folder + '/' + item.name
+        if key in files or not key.startswith(('fonts/', 'icons/')):
+            raise ValueError('Invalid SolidCraft destination ' + key)
+        files[key] = item.read_bytes()
+    return files
+
+
 def package(app, source, sites, previous, base, output, preview=False):
     release = json.loads(previous.read_bytes())
     key = 'engine' if app == 'wordcraft' else app + 'Engine'
@@ -227,6 +251,10 @@ def package(app, source, sites, previous, base, output, preview=False):
             if candidate.is_file():
                 payload[name] = candidate.read_bytes()
                 break
+    if app == 'solidcraft':
+        payload.update(solidcraft_assets(source))
+        if any(n.startswith(('fonts/', 'icons/')) and n not in payload for n in retained):
+            raise ValueError('SolidCraft asset layout changed')
     html = read('index.html').decode()
     script, = re.findall(r'<script[^>]*src="\./([^"]+\.mjs)"', html)
     boot = read(script).decode()
@@ -245,7 +273,11 @@ def package(app, source, sites, previous, base, output, preview=False):
         # Versioned packages carry their own registry. The relay and QCodex
         # continue to read the unversioned URL with the deployed signature.
         if 'directory' in old:
-            payload['mcp-tools.json'] = current_tools
+            # The new native server also advertises desktop-only arguments.
+            # The account frame still enforces the signed eight-tool interface.
+            if app == 'solidcraft' and commands['signedCount'] != 8:
+                raise ValueError('Review SolidCraft account tools')
+            payload['mcp-tools.json'] = stable if app == 'solidcraft' else current_tools
     js = (site / 'engine.js').read_text()
     raw = public_wasm((site / 'engine_bg.wasm').read_bytes(), source)
     if not raw.startswith(b'\x00asm') or 'engine_bg.wasm' not in js:
@@ -260,17 +292,29 @@ def package(app, source, sites, previous, base, output, preview=False):
                 js = js.replace('./' + name, './' + updated)
                 name = updated
             payload[name] = data
-    separate = app in ('filmcraft', 'lightcraft', 'effectcraft')
+    separate = app in ('filmcraft', 'lightcraft', 'effectcraft', 'solidcraft')
     if separate:
         # These apps pass a compiled module to workers or supply a bespoke
         # startup callback. Both the page and its workers need the same glue.
         wasm = raw
         wasm_name = f'{app}-{short}.wasm'
+        if app == 'solidcraft':
+            wasm_name = f'solidcraft-web-{short}_bg.wasm'
+
     else:
         wasm = compressed(sites / 'compressed', raw)
         wasm_name = f'{app}-{short}.wasm.bin'
     js = js.replace("new URL('engine_bg.wasm', import.meta.url)", "new URL('" + wasm_name + "', import.meta.url)")
     js_name = f'{app}-{digest(js.encode())[:16]}.js'
+    if app == 'solidcraft':
+        # The Forms worker accepts files in the current versioned folder
+        # matching the application's own Trunk naming scheme.
+        js_name = f'solidcraft-web-{digest(js.encode())[:16]}.js'
+        if 'solidcraft_web.js' not in boot or 'solidcraft_web_bg.wasm' not in boot:
+            boot = re.sub(r'solidcraft-web-[0-9a-f]+\.js', 'solidcraft_web.js', boot)
+            boot = re.sub(r'solidcraft-web-[0-9a-f]+_bg\.wasm', 'solidcraft_web_bg.wasm', boot)
+        if boot.count('solidcraft_web.js') != 1 or boot.count('solidcraft_web_bg.wasm') != 1:
+            raise ValueError('Unexpected SolidCraft boot module')
     payload[js_name] = js.encode()
     payload[wasm_name] = wasm
     if separate:
@@ -310,6 +354,8 @@ dispatchEvent(new CustomEvent('TrunkApplicationStarted', {{detail: {{wasm}}}}));
     loader = 'webos-boot-' + digest(boot.encode())[:16] + '.mjs'
     payload[loader] = boot.encode()
     preload = f'<link rel="modulepreload" href="./{js_name}" crossorigin="anonymous" integrity="{integrity(js.encode())}">'
+    if app == 'solidcraft':
+        preload += f'\n<link rel="solidcraft-wasm" href="./{wasm_name}">'
     html = html.replace('./' + script, './' + loader).replace('</head>', preload + '\n</head>')
     payload['index.html'] = html.encode()
     inventory = retained | {name: info(data) for name, data in payload.items()}
@@ -321,6 +367,9 @@ dispatchEvent(new CustomEvent('TrunkApplicationStarted', {{detail: {{wasm}}}}));
                    transport='identity' if separate else 'gzip-stream',
                    files=[dict(path=k, **v) for k, v in sorted(inventory.items())],
                    totalBytes=sum(v['bytes'] for v in inventory.values()))
+    if app == 'solidcraft':
+        receipt['buildToolchain'] = '1.100.1'
+        receipt['features'] = ['profile', 'mesh-convert', 'cadir', 'solidcore']
     if commands:
         receipt['linkedCommands'] = commands
     if preview:

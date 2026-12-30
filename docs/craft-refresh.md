@@ -51,10 +51,10 @@ Use clean component checkouts at the parent gitlinks. Set `SOURCES` to a
 directory with one subdirectory per component, including `craft-libs`. Use
 absolute paths for all inputs and keep output and Cargo caches outside these
 checkouts. Install the `wasm32-unknown-unknown` target for Rust 1.99.1 and
-1.100.0. The build script selects the toolchain. Set `WASM_BINDGEN` to the CLI
+1.100.0. SolidCraft additionally uses Rust 1.100.1. The build script selects the toolchain. Set `WASM_BINDGEN` to the CLI
 for 0.2.130 for PhotoCraft and MaterialCraft and 0.2.129 for the others.
 
-For each editor set `CRAFT_FONTS_DIR` to a clean craft-fonts checkout. Use
+SolidCraft keeps its fonts, licenses and workers in its own checkout. For each other editor set `CRAFT_FONTS_DIR` to a clean craft-fonts checkout. Use
 `webos/craft-fonts.rev` when present, otherwise use the deployed revision in
 `FONT_COMMITS` or `DEFAULT_FONTS` in the packager. When the app includes a
 `craft-i18n.rev`, set `CRAFT_I18N_DIR` to the corresponding clean craft-i18n
@@ -111,3 +111,15 @@ versioned engine files. Recheck both live roots and service configuration
 before switching the viewer and gateway together. Retain the previous roots
 and configuration for rollback. Check the public cache markers, component
 receipts and active editor canvases from the guest desktop after switching.
+
+
+## SolidCraft account editor
+
+The December 30 SolidCraft update uses [0.77.0](https://github.com/tangency-labs/solidcraft/commit/6b7d4335fdd70a3c24d9f182b9b6dee0fcb9de13).
+Use `--only solidcraft` to change the engine and the corresponding launcher in the viewer and device catalogs.
+Keep the signed account registry in place. The new native server exposes more arguments and tools.
+The browser tests must exercise its eight supported tools through the account frame.
+Use a clean project and verify an 80 × 50 mm plate measures 32,000 mm³ at 8 mm thick and 40,000 mm³ at 10 mm.
+Save separate files, undo and redo the edit, close the window, then reopen both and check each volume.
+Check both the Forms worker and the fillet worker are present in the new version directory.
+The large geometry crates need substantial memory. Use one build at a time on shared machines.

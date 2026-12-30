@@ -9,9 +9,12 @@ app=$1
 source_dir=$(realpath "$2")
 mkdir -p "$3"
 output=$(realpath "$3")
-: "${CRAFT_FONTS_DIR:?Set CRAFT_FONTS_DIR to the pinned craft-fonts checkout}"
+if [[ "$app" != solidcraft ]]; then
+    : "${CRAFT_FONTS_DIR:?Set CRAFT_FONTS_DIR to the pinned craft-fonts checkout}"
+    [[ -d "$CRAFT_FONTS_DIR" && "$CRAFT_FONTS_DIR" = /* ]]
+fi
 : "${CARGO_TARGET_DIR:?Set an absolute target directory outside the source tree}"
-[[ "$CARGO_TARGET_DIR" = /* && "$CRAFT_FONTS_DIR" = /* && -d "$CRAFT_FONTS_DIR" ]]
+[[ "$CARGO_TARGET_DIR" = /* ]]
 scripts=$(dirname "$(realpath "$0")")
 cd "$source_dir"
 if [[ -f webos/craft-fonts.rev ]]; then export CRAFT_FONTS_REQUIRED=1; fi
@@ -31,6 +34,9 @@ export CARGO_PROFILE_RELEASE_OPT_LEVEL=s CARGO_PROFILE_RELEASE_CODEGEN_UNITS=32
 export CARGO_PROFILE_RELEASE_INCREMENTAL=false CARGO_PROFILE_RELEASE_STRIP=debuginfo
 export CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-4}" RAYON_NUM_THREADS="${RAYON_NUM_THREADS:-4}"
 case "$app" in
+    solidcraft)
+        export RUSTUP_TOOLCHAIN=1.100.1 CARGO_PROFILE_RELEASE_CODEGEN_UNITS=128
+        if (( CARGO_BUILD_JOBS > 2 )); then export CARGO_BUILD_JOBS=2; fi ;;
     photocraft|materialcraft|vectorcraft) export RUSTUP_TOOLCHAIN=1.100.0 ;;
     filmcraft|lightcraft|pdfcraft|effectcraft|anicraft|designcraft|figcraft|texturecraft|soundcraft|wordcraft|deckcraft|cadcraft|gridcraft)
         export RUSTUP_TOOLCHAIN=1.99.1 ;;
@@ -45,7 +51,11 @@ function compile_craft_module() {
     local package=$1 folder=$2 module=$3 mode=$4
     local target="$CARGO_TARGET_DIR/wasm32-unknown-unknown/release"
     local artifact="$target/$package.wasm"
-    cargo build --locked --release --target wasm32-unknown-unknown -p "$package"
+    local features=()
+    if [[ "$package" == solidcraft-web ]]; then
+        features=(--bin solidcraft-web --no-default-features --features profile,mesh-convert,cadir,solidcore)
+    fi
+    cargo build --locked --release --target wasm32-unknown-unknown -p "$package" "${features[@]}"
     if [[ ! -f "$artifact" ]]; then artifact="$target/${package//-/_}.wasm"; fi
     mkdir -p "$output/$folder"
     "$bindgen" --target "$mode" --no-typescript --remove-name-section --out-name "$module" \
@@ -62,6 +72,8 @@ case "$app" in
     photocraft)
         cargo build --locked -p photocraft-cli
         python3 -IB webos/catalog.py "$CARGO_TARGET_DIR/debug/photocraft-cli" "$output/$app" ;;
+    solidcraft)
+        cargo run --locked -p solidcraft-mcp --example webos_tools >"$output/$app/mcp-tools.json" ;;
     wordcraft|deckcraft|gridcraft|pdfcraft)
         registry_package="$app-mcp"
         if [[ "$app" == pdfcraft ]]; then registry_package=pdfcraft-automation; fi
