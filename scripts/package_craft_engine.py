@@ -179,6 +179,22 @@ def compressed(cache, data):
     return packed
 
 
+def solidcraft_bindings(js, wasm):
+    """Supply rquickjs 0.15's host clock in the page and its module workers."""
+    # wasm-bindgen emits a bare module specifier for QuickJS's C shim.
+    # Browsers cannot resolve it. The shim expects Unix microseconds as f64.
+    pattern = r"""^import \* as (\w+) from ["']env["'];?[ \t]*$"""
+
+    def clock(match):
+        return ('const ' + match.group(1) +
+                ' = { __rquickjs_host_now_us: () => Date.now() * 1000 };')
+
+    bindings, count = re.subn(pattern, clock, js, flags=re.MULTILINE)
+    if count != 1 or b'__rquickjs_host_now_us' not in wasm:
+        raise ValueError('Review the SolidCraft QuickJS host imports')
+    return bindings
+
+
 def solidcraft_assets(source):
     """Package the resources referenced by the SolidCraft account frame and its workers."""
     web = source / 'apps/solidcraft-web'
@@ -282,6 +298,8 @@ def package(app, source, sites, previous, base, output, preview=False):
     raw = public_wasm((site / 'engine_bg.wasm').read_bytes(), source)
     if not raw.startswith(b'\x00asm') or 'engine_bg.wasm' not in js:
         raise ValueError('Invalid bindgen output for ' + app)
+    if app == 'solidcraft':
+        js = solidcraft_bindings(js, raw)
     short = digest(raw)[:16]
     for path in sorted((site / 'snippets').rglob('*')):
         if path.is_file():

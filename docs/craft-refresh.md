@@ -122,4 +122,7 @@ The browser tests must exercise its eight supported tools through the account fr
 Use a clean project and verify an 80 × 50 mm plate measures 32,000 mm³ at 8 mm thick and 40,000 mm³ at 10 mm.
 Save separate files, undo and redo the edit, close the window, then reopen both and check each volume.
 Check both the Forms worker and the fillet worker are present in the new version directory.
+The embedded QuickJS runtime needs a Unix clock in microseconds. The packager supplies it
+in the generated module so the page and both workers can load without a bare `env` import.
+Check the first design opens and there are no module resolution errors in Chromium.
 The large geometry crates need substantial memory. Use one build at a time on shared machines.

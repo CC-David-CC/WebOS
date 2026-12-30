@@ -8,7 +8,7 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
-from package_craft_engine import compressed, digest, encode, linked_commands, notices, public_wasm, registry, resources, write
+from package_craft_engine import compressed, digest, encode, linked_commands, notices, public_wasm, registry, resources, solidcraft_bindings, write
 
 MAGIC = b'\x00asm\x01\x00\x00\x00'
 
@@ -98,6 +98,17 @@ class CraftRefreshTests(unittest.TestCase):
             write(folder, 'fonts/face.ttf', b'unexpected')
             with self.assertRaisesRegex(ValueError, 'Font manifest'):
                 notices(files)
+
+    def test_solidcraft_supplies_the_quickjs_clock_in_generated_glue(self):
+        js = 'import * as import3 from "env"\nexport const imports = { "env": import3 };'
+        symbol = b'__rquickjs_host_now_us'
+        result = solidcraft_bindings(js, symbol)
+        self.assertNotIn('from "env"', result)
+        self.assertIn('const import3 = { __rquickjs_host_now_us: () => Date.now() * 1000 };', result)
+        self.assertTrue(result.endswith('export const imports = { "env": import3 };'))
+        for unexpected, module in [('', symbol), (js, b''), (js + '\n' + js, symbol)]:
+            with self.assertRaisesRegex(ValueError, 'QuickJS'):
+                solidcraft_bindings(unexpected, module)
 
     def test_staging_paths_are_relative(self):
         with tempfile.TemporaryDirectory() as root:
