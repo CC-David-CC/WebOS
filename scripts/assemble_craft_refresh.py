@@ -26,7 +26,10 @@ def require(condition, message):
 
 
 def assemble(base, device, output, expected, sources, preview=False, only=None,
-             solidcraft_drafts=None, device_marker_catalog=None):
+             solidcraft_drafts=None, device_marker_catalog=None, cadcraft_pdf=None):
+    if cadcraft_pdf is not None:
+        import cadcraft_pdf_overlay
+        cadcraft_pdf_overlay.validate_target(only, solidcraft_drafts)
     require(device_marker_catalog is None or solidcraft_drafts is not None,
             'Use a separate marker catalog only with --solidcraft-drafts')
     if solidcraft_drafts is not None:
@@ -128,6 +131,18 @@ def assemble(base, device, output, expected, sources, preview=False, only=None,
         for item in ['scripts/build_solidcraft_drafts.mjs', 'scripts/solidcraft_draft_overlay.py']:
             changes[item] = digest((ROOT / item).read_bytes())
 
+    if cadcraft_pdf is not None:
+        require(device_marker['id'] == digest(bootstrap + device_profile + device_original),
+                'Device edition does not match the installed launcher catalog')
+        extra, bridge, scripts = cadcraft_pdf_overlay.prepare(
+            ROOT, sources, cadcraft_pdf, release, inputs, desktop_apps, device_apps, preview)
+        pins.update(extra)
+        changes.update(bridge)
+        for app, script in scripts.items():
+            app_bundle(app, entry_point=script)
+        for item in ['scripts/build_cadcraft_pdf.mjs', 'scripts/cadcraft_pdf_overlay.py']:
+            changes[item] = digest((ROOT / item).read_bytes())
+
     for app in APPS:
         if only and app not in only:
             name = source_name(app)
@@ -190,7 +205,7 @@ def assemble(base, device, output, expected, sources, preview=False, only=None,
         pin('craft-libs')
     for filename in ['scripts/assemble_craft_refresh.py', 'scripts/package_craft_engine.py', 'scripts/build_craft_refresh.sh']:
         value = digest((ROOT / filename).read_bytes())
-        if solidcraft_drafts is None or inputs.get(filename) != value:
+        if (solidcraft_drafts is None and cadcraft_pdf is None) or inputs.get(filename) != value:
             changes[filename] = value
     for name, commit in pins.items():
         release['components'][name] = commit
@@ -206,6 +221,9 @@ def assemble(base, device, output, expected, sources, preview=False, only=None,
                 runtime={k: dict(previous=rows[k]['sha256'], current=digest(v)) for k, v in shell.items()},
                 sourceInputs={k: dict(previous=inputs.get(k), current=v) for k, v in changes.items()},
                 changedSources=sorted(inputs.keys() & changes.keys()), addedSources=sorted(changes.keys()-inputs.keys()))
+    if cadcraft_pdf is not None:
+        require(set(bundles) == {'qcodex', 'cadcraft'} and 'apps/cadcraft' in pins, 'Incomplete PDF workflow')
+        step['stage'] = 'cadcraft-pdf'
     if solidcraft_drafts is not None:
         require(set(bundles) == {'qcodex', 'solidcraft'}, 'Incomplete draft overlay')
         step['stage'] = 'solidcraft-drafts'
@@ -258,6 +276,7 @@ if __name__ == '__main__':
     parser.add_argument('--preview', action='store_true')
     parser.add_argument('--only', choices=APPS, action='append', help='Refresh only these editors. All other pins must match the installed viewer.')
     parser.add_argument('--solidcraft-drafts', type=Path, help='Verified old and new QCodex bundles from build_solidcraft_drafts.mjs')
+    parser.add_argument('--cadcraft-pdf', type=Path, help='Verified browser entries from build_cadcraft_pdf.mjs')
     parser.add_argument('--device-marker-catalog', type=Path,
                         help='Previous viewer overlay’s device apps.json for a retained disabled-cache marker')
     assemble(**vars(parser.parse_args()))
