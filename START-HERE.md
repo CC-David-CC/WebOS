@@ -20,6 +20,8 @@ Read [How to publish a WebOS edition](deploy/PUBLIC-APP-CACHE.md) before switchi
 
 This branch lists 185 launchers, 152 visible to guests. Signed-in users can start **qcodex** from **Programming**. [Try a first project, an open document or a local picture](https://github.com/CC-David-CC/webos-qcodex/blob/webos/qcodex-desktop/README.md) or use the [guide to editing beside chat](docs/craft-editor-control.md). Follow the [qcodex release checklist](deploy/QCODEX.md) and check the [viewer manifest](https://ksu.codes/viewer-release.json) for the active release and component revisions.
 
+[Try two SolidCraft designs with browser QCodex](deploy/SOLIDCRAFT-DRAFTS.md). The guide includes the paired desktop and device build and the checks for older saved projects.
+
 ## Earlier releases
 
 **179 launchers on [ksu.codes](https://ksu.codes/)** on December 12, 2026. The signed-in menu showed all 179 and the guest menu showed 151. Turnover is included under Management. The 178 browser packages include one Grid Tools package for both Fabrication Studio and Mesh Editor.
@@ -51,7 +53,7 @@ WebOS accepts SHA-1 and SHA-256 component sources during the transition. [Source
 
 > **20 of 20 distinct Craft apps are live on ksu.codes.** PCBCraft is available under Electronics. FieldCraft is available under CAD. The 21st source repository, `apps/pcbcraft-app`, packages the upstream standalone PCBCraft site. WebOS builds the editor directly from `apps/pcbcraft/apps/pcbcraft-web`. [Source pins, tested workflows and rollback](migration/CRAFT-ENGINEERING-ROLLOUT.md)
 
-> **Current SolidCraft source** — The assembly pins `webos/integration` at `030b30262ede` on upstream main `c22baab6e505`. The hosted release runs `71a573e23441`. [Source qualification](migration/SOLIDCORE-HANDOFF.md#qualified-source-rebase-on-november-19-2026-utc)
+> **November SolidCraft source** — The assembly pins `webos/integration` at `030b30262ede` on upstream main `c22baab6e505`. The hosted release runs `71a573e23441`. [Source qualification](migration/SOLIDCORE-HANDOFF.md#qualified-source-rebase-on-november-19-2026-utc)
 
 > **User scope decision — all 18 Craft integrations (2026-11-18 UTC)**
 >

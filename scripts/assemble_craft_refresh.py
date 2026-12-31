@@ -8,7 +8,7 @@ import hashlib
 import json
 from pathlib import Path
 
-from component_sources import verify_release
+from component_sources import object_format, verify_release
 from package_craft_engine import APPS, digest, encode, git, info, write
 from verify_viewer_apps import check_apps
 
@@ -25,7 +25,13 @@ def require(condition, message):
         raise ValueError(message)
 
 
-def assemble(base, device, output, expected, sources, preview=False, only=None):
+def assemble(base, device, output, expected, sources, preview=False, only=None,
+             solidcraft_drafts=None, device_marker_catalog=None):
+    require(device_marker_catalog is None or solidcraft_drafts is not None,
+            'Use a separate marker catalog only with --solidcraft-drafts')
+    if solidcraft_drafts is not None:
+        require(only == ['solidcraft'], 'Use --solidcraft-drafts with --only solidcraft')
+        from solidcraft_draft_overlay import EDITOR, browser_entry, marker_source, prepare
     data = (base / RELEASE).read_bytes()
     require(digest(data) == expected, 'Wrong base viewer')
     release = json.loads(data)
@@ -74,7 +80,9 @@ def assemble(base, device, output, expected, sources, preview=False, only=None):
     device_apps = {v['id']: v for v in device_registry['apps']}
     inputs = {e['path']: e['sha256'] for e in build['sourceInputs']}
 
-    def app_bundle(app, old, new):
+    desktop_shell, device_shell, device_previous = {}, {}, {}
+
+    def app_bundle(app, old=None, new=None, *, entry_point=None):
         entry = desktop_apps[app]
         previous = entry['bundleSHA256']
         require(digest(encode(entry['files'])) == previous, 'Invalid bundle ' + app)
@@ -82,7 +90,9 @@ def assemble(base, device, output, expected, sources, preview=False, only=None):
         for name, meta in entry['files'].items():
             data = read(str(Path(entry['path']).parent / name))
             require(meta == info(data), 'Bundle inventory ' + name)
-            if name == 'index.mjs':
+            if name == 'index.mjs' and entry_point is not None:
+                data = entry_point
+            elif name == 'index.mjs':
                 def address(directory):
                     if app == 'solidcraft':
                         return ('engineDirectory: "' + directory + '"').encode()
@@ -102,6 +112,21 @@ def assemble(base, device, output, expected, sources, preview=False, only=None):
                      **inventory['index.mjs'])
         device_apps[app].update(entry)
         bundles[app] = dict(previous=previous, current=current)
+
+    if solidcraft_drafts is not None:
+        inherited_marker = marker_source(
+            bootstrap, device_profile, device_original, device_marker, release['appOverlays'][-1],
+            device_marker_catalog.read_bytes() if device_marker_catalog is not None else None)
+        require(desktop_apps['qcodex'] == device_apps['qcodex'], 'Device QCodex override')
+        extra, edited, desktop_shell, device_shell, device_previous = prepare(
+            ROOT, sources, device, release, inputs, read, preview)
+        pins.update(extra)
+        changes.update(edited)
+        bridge, script = browser_entry(solidcraft_drafts, sources, inputs, desktop_apps['qcodex'])
+        changes.update(bridge)
+        app_bundle('qcodex', entry_point=script)
+        for item in ['scripts/build_solidcraft_drafts.mjs', 'scripts/solidcraft_draft_overlay.py']:
+            changes[item] = digest((ROOT / item).read_bytes())
 
     for app in APPS:
         if only and app not in only:
@@ -124,7 +149,8 @@ def assemble(base, device, output, expected, sources, preview=False, only=None):
         # Check the exact WebOS inputs of the bundle currently being reused.
         for name, h in inputs.items():
             if name.startswith('apps/' + app + '/webos/'):
-                require(digest((sources / name.removeprefix('apps/')).read_bytes()) == h,
+                wanted = changes[EDITOR] if solidcraft_drafts is not None and name == EDITOR else h
+                require(digest((sources / name.removeprefix('apps/')).read_bytes()) == wanted,
                         'Wrapper rebuild required for ' + name)
         if 'directory' in old:
             require(new['directory'] == app + '/' + new['receiptSHA256'], 'Directory hash')
@@ -163,21 +189,31 @@ def assemble(base, device, output, expected, sources, preview=False, only=None):
     else:
         pin('craft-libs')
     for filename in ['scripts/assemble_craft_refresh.py', 'scripts/package_craft_engine.py', 'scripts/build_craft_refresh.sh']:
-        changes[filename] = digest((ROOT / filename).read_bytes())
+        value = digest((ROOT / filename).read_bytes())
+        if solidcraft_drafts is None or inputs.get(filename) != value:
+            changes[filename] = value
     for name, commit in pins.items():
         release['components'][name] = commit
-        release['sourceObjectFormats'][name] = 'sha1'
+        release['sourceObjectFormats'][name] = object_format(commit)
     catalog = encode(registry) + b'\n'
     device_catalog = encode(device_registry) + b'\n'
     prior.update(release=parent, id=digest(bootstrap + read(PROFILE) + catalog))
     device_marker.update(release=parent, id=digest(bootstrap + device_profile + device_catalog))
-    shell = {CATALOG: catalog, MARKER: encode(prior) + b'\n'}
+    shell = {CATALOG: catalog, MARKER: encode(prior) + b'\n', **desktop_shell}
     step = dict(stage='craft-refresh', parentCommit=parent, previousRelease=expected,
                 components=pins, catalogSHA256=digest(catalog), bundles=bundles,
                 deviceCatalogSHA256=digest(device_catalog), previousDeviceCatalog=device.name,
                 runtime={k: dict(previous=rows[k]['sha256'], current=digest(v)) for k, v in shell.items()},
                 sourceInputs={k: dict(previous=inputs.get(k), current=v) for k, v in changes.items()},
                 changedSources=sorted(inputs.keys() & changes.keys()), addedSources=sorted(changes.keys()-inputs.keys()))
+    if solidcraft_drafts is not None:
+        require(set(bundles) == {'qcodex', 'solidcraft'}, 'Incomplete draft overlay')
+        step['stage'] = 'solidcraft-drafts'
+        if inherited_marker:
+            step['inheritedDeviceMarker'] = inherited_marker
+        step['deviceRuntime'] = {
+            k: dict(previous=device_previous[k], current=digest(v)) for k, v in device_shell.items()
+        }
     for name in ['openWebUIAssetsSHA256', 'aiChatAssetsSHA256', 'qcodexGuest']:
         step[name] = release['appOverlays'][-1][name]
     release['appOverlays'] = build['appOverlays'] = [*build['appOverlays'], step]
@@ -186,6 +222,8 @@ def assemble(base, device, output, expected, sources, preview=False, only=None):
     for name, data in shell.items():
         put(name, data)
     if digest(device_catalog) != device.name:
+        for name, payload in device_shell.items():
+            write(output / 'device', name, payload)
         write(output / 'device', CATALOG, device_catalog)
         write(output / 'device', MARKER, encode(device_marker) + b'\n')
     else:
@@ -202,6 +240,10 @@ def assemble(base, device, output, expected, sources, preview=False, only=None):
     summary = dict(previous=expected, candidate=digest(result), parent=parent, components=pins,
                    devicePrevious=device.name, deviceCandidate=digest(device_catalog), preview=preview,
                    counts=counts, bundles=bundles, marker=prior['id'], deviceMarker=device_marker['id'])
+    if solidcraft_drafts is not None:
+        summary['deviceRuntime'] = step['deviceRuntime']
+        if inherited_marker:
+            summary['inheritedDeviceMarker'] = inherited_marker
     write(output, 'copies.json', encode(copies))
     write(output, 'summary.json', encode(summary))
     print(json.dumps(summary))
@@ -215,4 +257,7 @@ if __name__ == '__main__':
     parser.add_argument('sources', type=Path, help='Directory of independent app and craft-libs checkouts')
     parser.add_argument('--preview', action='store_true')
     parser.add_argument('--only', choices=APPS, action='append', help='Refresh only these editors. All other pins must match the installed viewer.')
+    parser.add_argument('--solidcraft-drafts', type=Path, help='Verified old and new QCodex bundles from build_solidcraft_drafts.mjs')
+    parser.add_argument('--device-marker-catalog', type=Path,
+                        help='Previous viewer overlay’s device apps.json for a retained disabled-cache marker')
     assemble(**vars(parser.parse_args()))
