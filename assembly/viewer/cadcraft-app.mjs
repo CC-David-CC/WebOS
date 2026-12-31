@@ -1,5 +1,6 @@
 import {mountCraftAccount} from './craft-account-app.mjs';
 import {createCraftRecovery} from './craft-account-recovery.mjs';
+import {drawingDimensions} from './cadcraft-dimensions.mjs';
 import {connectDrawing} from './cadcraft-live.mjs';
 
 const drawing = {app:'cadcraft', name:'CADCraft', extension:'.dxf'};
@@ -20,6 +21,11 @@ const commands = Object.freeze({
 
 export function mount(host) {
   return mountCraftAccount(host, {
-    ...drawing, recovery, commands, reviewWindowClose:true, accountAutosave:false, connectEditor:connectDrawing,
+    ...drawing, recovery, commands, reviewWindowClose:true, accountAutosave:false,
+    connectEditor(options) {
+      const editor=connectDrawing(options);
+      drawingDimensions(options,editor);
+      return editor;
+    },
   });
 }
