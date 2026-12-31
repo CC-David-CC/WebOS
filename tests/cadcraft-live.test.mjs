@@ -104,7 +104,7 @@ const read = result => {
   assert.equal(result.content.length,1);
   return JSON.parse(result.content[0].text);
 };
-async function drawing({existing=false}={}) {
+async function drawing({existing=false,withLabels=false}={}) {
   const mount=new AbortController(), owner=new AbortController(), handlers=new Map(), events=new Map();
   const project={available:true,capturable:true,dirty:false,unfinishedEdit:false,operationPending:false,
     generation:'b'.repeat(32),documentId:'1',revision:'0'};
@@ -135,6 +135,7 @@ async function drawing({existing=false}={}) {
       return {...file};
     }
   };
+  f.files=files;
   const operations={begin:()=>({current:valid,claimDocument:()=>true,setDocument:()=>true,finish(){},signal:mount.signal})};
   const storage=createCraftStorage({name:'CADCraft',extension:'.dxf',files,operations,valid,trackRevision:true});
   function bind(binding){
@@ -148,7 +149,7 @@ async function drawing({existing=false}={}) {
   function publish(){sessionState.receive(project);}
   publish();
   f.edit=(delta=1)=>{project.dirty=true;project.revision=String(+project.revision+delta);publish();};
-  const items=[], redo=[];
+  const items=withLabels?[{type:'Text'},{type:'Text'}]:[], redo=[];
   const native={
     assertLive(){assert.ok(valid());},
     async liveDrawing(step,approve) {
@@ -158,13 +159,23 @@ async function drawing({existing=false}={}) {
       f.steps.push(step);
       if (f.again) approve();
       const {command,args}=step;
+      if(command==='cad-pdf' && f.importError) {
+        return {revision:project.revision,result:{pdfError:f.importError,private:'secret'}};
+      }
       if (command==='cad-history') {
         if(args.direction==='undo') redo.push(items.pop());
         else items.push(redo.pop());
         f.edit();
-      } else if(!['cad-inspect','cad-fit'].includes(command)){
-        items.push({'cad-rectangle':polyline,'cad-circle':circle,
+      } else if(command==='cad-label') {
+        assert.equal(args.expected,'REV A');
+        assert.equal(args.handle,'1B');
+        assert.equal(args.text,'REV B');
+        f.edited=true;
+        f.edit();
+      } else if(!['cad-inspect','cad-fit','cad-texts'].includes(command)){
+        items.push({'cad-pdf':polyline,'cad-rectangle':polyline,'cad-circle':circle,
           'cad-line':{type:'Line',points:args.points},'cad-dimension':{type:'Dimension',p1:args.p1,p2:args.p2}}[command]);
+        if(command==='cad-pdf' && f.textRows)items.push({type:'Text'},{type:'Text'});
         redo.length=0;
         // Each doc_mut and the final undo snapshot advance CADCraft's
         // revision. The real browser's rectangle goes from 1 to 4.
@@ -172,6 +183,13 @@ async function drawing({existing=false}={}) {
       }
       const result={entityCount:items.length,topEntities:items.slice(-5).reverse(),dirty:project.dirty,
         canUndo:!!items.length,canRedo:!!redo.length};
+      if(command==='cad-pdf'||(command==='cad-inspect' && items[0]===polyline && items.length===1))
+        result.measurements={insunits:4,counts:f.textRows?{Polyline:1,Text:2}:{Polyline:1},closedCount:1,
+          closedBounds:[{type:'Polyline',min:[0,0],max:[120,80],label:'private'}]};
+      if(command==='cad-texts')result.labels={matches:f.ambiguous?2:1,handle:f.ambiguous?null:'1B',text:'private label'};
+      if(command==='cad-pdf')result.pdf={page:args.page,pages:3,scale:args.scale,imported:items.length,warningCount:1,
+        verifiedSizeMm:args.expectedSizeMm?[119.999,79.998]:undefined,
+        fitted:true,standardFont:true,omittedContent:false,approximate:true,private:'PDF page text'};
       const revision=project.revision;
       await f.after?.(result);
       return {result,revision};
@@ -595,4 +613,207 @@ test('the optional fit also checks the modal at synchronous native dispatch',asy
   assert.equal(result.fitted,false);
   assert.deepEqual(result.topEntities,[circle]);
   assert.deepEqual(f.steps.map(step=>step.command),['cad-circle']);
+});
+
+const pdfPath='Projects/Café 42 – Shelf.pdf';
+async function withPdf(options){
+  const f=await drawing(options);
+  const data=new TextEncoder().encode('%PDF-1.7\nTest sample\n%%EOF');
+  const sha256=Buffer.from(await crypto.subtle.digest('SHA-256',data)).toString('hex');
+  const version={sha256,acceptedRevision:crypto.randomUUID()+'.1',bytes:data.length};
+  f.bytes=data;
+  f.reads=[];
+  const previousVersion=f.files.version;
+  f.files.version=async source=>{
+    if(source!==pdfPath)return previousVersion(source);
+    f.versions.push(source);
+    return {...version,...f.otherVersion};
+  };
+  f.files.read=async (source,{signal})=>{
+    signal.throwIfAborted();
+    f.reads.push(source);
+    await f.reading?.();
+    return {sha256,acceptedRevision:version.acceptedRevision,data,...f.otherRead};
+  };
+  f.importPdf=(args={})=>f.execute('pdfimport',{path:pdfPath,...args});
+  return f;
+}
+test('PDF import reads pinned account bytes and makes one undoable drawing change',async()=>{
+  const f=await withPdf();
+  const result=read(await f.importPdf({scale:2,page:2}));
+  assert.deepEqual(result.pdf,{page:2,pages:3,scale:2,imported:1,warningCount:1,
+    fitted:true,standardFont:true,omittedContent:false,approximate:true});
+  assert.equal(result.entityCount,1);
+  assert.deepEqual(result.measurements.closedBounds,[{type:'Polyline',min:[0,0],max:[120,80],width:120,height:80}]);
+  assert.deepEqual(f.versions,[pdfPath,pdfPath]);
+  assert.deepEqual(f.reads,[pdfPath]);
+  assert.equal(f.handlers.size,7);
+  assert.deepEqual(f.steps[0].args,{data:Buffer.from(f.bytes).toString('base64'),page:2,scale:2,text:true,fills:true,lineweights:true});
+  assert.equal((await f.importPdf()).isError,true);
+  assert.equal(f.reads.length,1);
+  const hidden=read(await f.mcp('inspect_drawing',{entities:false}));
+  assert.deepEqual(hidden.measurements,{insunits:4,counts:{Polyline:1},closedCount:1});
+  assert.equal(read(await f.execute('u')).entityCount,0);
+  assert.equal(read(await f.execute('redo')).entityCount,1);
+  assert.deepEqual(read(await f.mcp('save',{path})),{path});
+});
+test('PDF import cannot take a second file, a non-account path, secrets, arbitrary bytes or a nonblank drawing',async()=>{
+  const f=await withPdf();
+  for(const patch of [{path:'x.dxf'},{path:'/a.pdf'},{path:'a/../b.pdf'},{path:'./x.pdf'},{path:'x.pdf\n'},
+    {name:'x'},{password:'x'},{data:'ABC'},{page:-1},{page:null},{scale:0},{scale:2e9},{text:'yes'},{fills:null},{lineweights:0}])
+    assert.equal((await f.importPdf(patch)).isError,true);
+  assert.equal(f.handlers.has('cad-pdf'),false);
+  assert.equal(f.versions.length+f.reads.length+f.steps.length,0);
+  const other=await withPdf({existing:true});
+  assert.equal((await other.importPdf()).isError,true);
+  assert.equal(other.reads.length,0);
+});
+test('a changed, oversized or invalid PDF, or an interrupted session, never reaches the drawing',async()=>{
+  for(const change of [
+    f=>f.otherVersion={bytes:17*1024*1024},f=>f.otherVersion={bytes:NaN},f=>f.otherVersion={bytes:undefined},
+    f=>f.reading=()=>f.otherVersion={bytes:3},
+    f=>f.otherRead={acceptedRevision:'new'},f=>f.otherRead={sha256:'0'.repeat(64)},f=>f.otherRead={data:Uint8Array.of(1)},
+    f=>f.reading=()=>f.otherVersion={acceptedRevision:crypto.randomUUID()+'.2'},
+    f=>f.reading=()=>f.edit(),f=>f.reading=()=>f.scope.ownerId='other',
+    f=>f.reading=()=>f.owner.abort(),f=>f.reading=()=>f.pending.abort(),
+    f=>f.before=()=>f.input('keydown'),f=>f.before=()=>f.revoked=true]){
+    const f=await withPdf();
+    change(f);
+    const result=await f.importPdf().catch(error=>{
+      assert.equal(error.name,'AbortError',String(change));
+      assert.ok(f.owner.signal.aborted||f.pending.signal.aborted||f.revoked,String(change));
+      return {applied:false};
+    });
+    assert.ok(result.isError||result.applied===false,String(change));
+    assert.equal(f.steps.length+f.writes.length,0);
+    if(f.otherVersion && !f.reading)assert.equal(f.reads.length,0);
+  }
+});
+test('a scanned page has a definite refusal, no undo entry and no empty save',async()=>{
+  const f=await withPdf();
+  f.importError='no-vectors';
+  const result=await f.importPdf();
+  assert.equal(result.isError,true);
+  assert.match(result.content[0].text,/no editable vector/i);
+  assert.doesNotMatch(result.content[0].text,/secret/);
+  assert.equal((await f.execute('u')).isError,true);
+  assert.equal((await f.mcp('save',{path})).isError,true);
+  assert.equal(f.captures.length+f.writes.length,0);
+  delete f.importError;
+  const ok=read(await f.importPdf());
+  assert.equal(ok.pdf.scale,1);
+  assert.equal(ok.pdf.page,1);
+  assert.deepEqual(read(await f.mcp('save',{path})),{path});
+});
+
+test('a label change needs a unique text lookup on this import and never returns document strings',async()=>{
+  const f=await withPdf();
+  f.textRows=true;
+  const find=()=>f.execute('texts',{contains:'REV A'});
+  const change=(params={})=>f.execute('textedit',{handle:'1B',text:'REV B',...params});
+  assert.equal((await find()).isError,true);
+  assert.equal((await change()).isError,true);
+  assert.equal(f.steps.length,0);
+  read(await f.importPdf());
+  assert.equal((await change()).isError,true);
+  f.ambiguous=true;
+  assert.deepEqual(read(await find()).labels,{matches:2,handle:null});
+  assert.equal((await change()).isError,true);
+  f.ambiguous=false;
+  assert.deepEqual(read(await find()).labels,{matches:1,handle:'1B'});
+  assert.equal((await change({handle:'1A'})).isError,true);
+  assert.equal((await change({expected:'extra'})).isError,true);
+  assert.equal(f.edited,undefined);
+  read(await change());
+  assert.equal(f.edited,true);
+  assert.equal((await change()).isError,true);
+  assert.deepEqual(f.steps.map(s=>s.command),['cad-pdf','cad-texts','cad-texts','cad-label']);
+});
+test('editing the draft interrupts a PDF label lookup, including a later edit after inspection',async()=>{
+  const f=await withPdf();
+  f.textRows=true;
+  read(await f.importPdf());
+  read(await f.execute('texts',{contains:'REV A'}));
+  f.edit();
+  read(await f.mcp('inspect_drawing'));
+  assert.equal((await f.execute('textedit',{handle:'1B',text:'REV B'})).isError,true);
+  assert.equal((await f.execute('texts',{contains:'REV A'})).isError,true);
+  assert.equal(f.edited,undefined);
+});
+
+test('undoing an import prevents an empty save and label access until redo',async()=>{
+  const f=await withPdf();
+  read(await f.importPdf());
+  assert.equal(read(await f.execute('u')).entityCount,0);
+  assert.equal((await f.mcp('save',{path})).isError,true);
+  assert.equal(f.captures.length+f.writes.length,0);
+  assert.equal((await f.execute('texts',{contains:'REV A'})).isError,true);
+  assert.equal(read(await f.execute('redo')).entityCount,1);
+  assert.deepEqual(read(await f.mcp('save',{path})),{path});
+});
+test('a different drawing step after undo cannot recover permission to edit imported labels',async()=>{
+  const f=await withPdf();
+  read(await f.importPdf());
+  read(await f.execute('u'));
+  read(await f.execute('circle',{center:[10,10],radius:4}));
+  assert.equal((await f.execute('texts',{contains:'REV A'})).isError,true);
+  assert.deepEqual(read(await f.mcp('save',{path})),{path});
+});
+
+test('verify a label on a reopened DXF without exposing text or authorizing edits',async()=>{
+  const f=await drawing({existing:true,withLabels:true});
+  const lookup=()=>f.execute('texts',{contains:'REV B'});
+  const result=read(await lookup());
+  assert.deepEqual(result.labels,{matches:1,uniqueExact:true,handle:null});
+  assert.equal(JSON.stringify(result).includes('private label'),false);
+  f.ambiguous=true;
+  assert.deepEqual(read(await lookup()).labels,{matches:2,uniqueExact:false,handle:null});
+  assert.equal((await f.execute('textedit',{handle:'1B',text:'REV C'})).isError,true);
+  assert.equal(f.edited,undefined);
+  f.edit();
+  read(await f.mcp('inspect_drawing'));
+  assert.equal((await lookup()).isError,true);
+  assert.deepEqual(f.steps.map(s=>s.command),['cad-texts','cad-texts','cad-inspect']);
+});
+
+test('a saved label cannot confirm text from a stale or replaced file',async()=>{
+  for (const during of [false,true]) {
+    const f=await drawing({existing:true,withLabels:true});
+    const replace=()=>{f.otherVersion={acceptedRevision:crypto.randomUUID()+'.2'};};
+    if(during)f.after=replace;
+    else replace();
+    if (during) {
+      const receipt=await f.execute('texts',{contains:'REV B'});
+      assert.equal(receipt.applied,false);
+      assert.equal(receipt.status,'document-changed');
+    } else {
+      await assert.rejects(f.execute('texts',{contains:'REV B'}),{name:'AbortError'});
+    }
+    assert.equal(f.steps.length,during?1:0);
+    assert.equal(f.writes.length,0);
+  }
+});
+
+test('copy a print ratio directly, check actual millimetres and refuse ambiguous scales',async()=>{
+  for (const [printedScale,scale] of [['1:2',2],['1:1',1],['2:1',0.5],['1:2.5',2.5]]) {
+    const f=await withPdf();
+    const a=read(await f.importPdf({printedScale,expectedSizeMm:[120,80]}));
+    assert.equal(f.steps[0].args.scale,scale);
+    assert.deepEqual(f.steps[0].args.expectedSizeMm,[120,80]);
+    assert.equal(a.pdf.scale,scale);
+    assert.deepEqual(a.pdf.verifiedSizeMm,[119.999,79.998]);
+    assert.equal(a.measurements.closedBounds[0].width,120);
+    assert.equal(a.measurements.closedBounds[0].height,80);
+  }
+  const f=await withPdf();
+  for(const bad of [{scale:0.5,printedScale:'1:2'},{expectedSizeMm:[120,-1]},{expectedSizeMm:[1,2,3]},
+    ...['0:2','1:0','x:1',' 1:2','01:2','1:2:1','1:2\n','1:1000001',2].map(printedScale=>({printedScale}))])
+    assert.equal((await f.importPdf(bad)).isError,true,JSON.stringify(bad));
+  assert.equal(f.reads.length,0);
+  f.importError='size';
+  const refused=await f.importPdf({printedScale:'2:1',expectedSizeMm:[120,80]});
+  assert.equal(refused.isError,true);
+  assert.match(refused.content[0].text,/size/);
+  assert.equal((await f.mcp('save',{path})).isError,true);
+  assert.equal(f.writes.length,0);
 });

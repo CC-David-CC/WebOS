@@ -44,14 +44,80 @@ function plan(id,args) {
 const object = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const only = (value,...keys) => object(value) && Object.keys(value).every(key => keys.includes(key));
 const decimal = value => typeof value === 'string' && /^(0|[1-9][0-9]{0,19})$/.test(value);
-const pathOK = path => typeof path === 'string' && path.isWellFormed() && /\.dxf$/iu.test(path) &&
+const pathOK = (path,suffix=/\.dxf$/iu) => typeof path === 'string' && path.isWellFormed() && suffix.test(path) &&
   new TextEncoder().encode(path).length <= 2048 && !/[\\:%?#*"<>\p{Cc}\u061c\u200e\u200f\u2028-\u202e\u2066-\u2069|]/u.test(path) &&
   path.split('/').every(part => part && part.length <= 255 && part.trim() === part && !part.startsWith('.'));
 const text = (value,isError=false) => ({content:[{type:'text',text:isError ? value : JSON.stringify(value)}],isError});
 const changed = () => ({status:'document-changed',applied:false});
 
-// Never send arbitrary engine commands to the account editor. Both interfaces
-// use the exact same live-command names, parameters and native commit gate.
+// A PDF is a source in the signed-in account. Only this host reads its
+// pinned version and constructs the native payload. The caller cannot pass
+// bytes or engine file parameters. The editor never learns the source path.
+const maxPDF = 16*1024*1024;
+const labelOK = value => typeof value === 'string' && value.isWellFormed() && value.trim() !== '' &&
+  new TextEncoder().encode(value).length <= 128 && !/[\\\p{Cc}\p{Cf}\u2028\u2029]|%%|%<|>%/u.test(value);
+const handleOK = value => typeof value === 'string' && /^[1-9A-F][0-9A-F]{0,15}$/.test(value);
+function plotMultiplier(ratio) {
+  if (typeof ratio !== 'string' || ratio.length > 33) return;
+  const parts = ratio.split(':');
+  if (parts.length !== 2 || !parts.every(p => p.length <= 16 && /^(?:0|[1-9]\d*)(?:\.\d+)?$/.test(p) && Number(p) > 0)) return;
+  const scale = Number(parts[1]) / Number(parts[0]);
+  if (scale >= 1e-6 && scale <= 1e6) return scale;
+}
+const plotSize = pair => Array.isArray(pair) && pair.length === 2 &&
+  pair.every(n => Number.isFinite(n) && n >= 1e-6 && n <= 1e9);
+function importPDF(params) {
+  ensure(only(params,'path','page','scale','printedScale','expectedSizeMm','text','fills','lineweights') && Object.hasOwn(params,'path') &&
+    pathOK(params.path,/\.pdf$/iu));
+  const {path,page=1,text=true,fills=true,lineweights=true} = params;
+  const ratio = Object.hasOwn(params,'printedScale');
+  ensure(!ratio || !Object.hasOwn(params,'scale'));
+  const scale = ratio ? plotMultiplier(params.printedScale) : (Object.hasOwn(params,'scale') ? params.scale : 1);
+  ensure(Number.isSafeInteger(page) && page >= 1 && page <= 1000 &&
+    Number.isFinite(scale) && scale >= 1e-6 && scale <= 1e6 &&
+    [text,fills,lineweights].every(v => typeof v === 'boolean'));
+  const args = {page,scale,text,fills,lineweights};
+  if (Object.hasOwn(params,'expectedSizeMm')) {
+    ensure(plotSize(params.expectedSizeMm));
+    args.expectedSizeMm = params.expectedSizeMm;
+  }
+  return {command:'cad-pdf',source:path,args};
+}
+
+async function pdfBytes(files,path,signal,current) {
+  const pin = {...await files.version(path,{signal})};
+  current();
+  ensure(typeof pin.acceptedRevision === 'string' && pin.acceptedRevision && /^[a-f0-9]{64}$/.test(pin.sha256) &&
+    Number.isSafeInteger(pin.bytes) && pin.bytes > 0 && pin.bytes <= maxPDF);
+  const matches = item => item?.sha256 === pin.sha256 && item.acceptedRevision === pin.acceptedRevision &&
+    (item.path === undefined || item.path === path);
+  ensure(matches(pin));
+  const file = await files.read(path,{signal});
+  current();
+  ensure(matches(file) && file.data instanceof Uint8Array && file.data.length === pin.bytes);
+  const bytes = Uint8Array.from(file.data);
+  ensure(new TextDecoder().decode(bytes.subarray(0,5)) === '%PDF-' && await digest(bytes.buffer) === pin.sha256);
+  current();
+  const encoded = [];
+  // Every non-final chunk is a multiple of three, so padding occurs only once.
+  for (let i=0; i<bytes.length; i+=24576)
+    encoded.push(btoa(String.fromCharCode(...bytes.subarray(i,i+24576))));
+  const data = encoded.join('');
+  const latest = await files.version(path,{signal});
+  ensure(matches(latest) && latest.bytes === pin.bytes);
+  current();
+  return data;
+}
+
+const failure = new Map([
+  ['no-vectors','This PDF page has no editable vector content. Scans need tracing. No drawing was imported.'],
+  ['page','That page does not exist in the PDF. No drawing was imported.'],
+  ['size','No closed PDF outline matches the requested size in millimetres. The drawing is unchanged. Check the page and copy the printed scale, for example printedScale "1:2". Never drop the size check on a retry.'],
+  ['invalid','CADCraft could not import this PDF. Check the format and page. Passwords are unsupported.']
+]);
+
+// Both interfaces share the native commit gate. The source read is only
+// available through the typed CADCraft MCP execute operation.
 function drawingAction(id,input,path) {
   if (id !== 'cadcraft-mcp') return {command:id,args:input};
   ensure(only(input,'name','arguments') && object(input.arguments));
@@ -71,6 +137,13 @@ function drawingAction(id,input,path) {
   ensure(name === 'execute' && only(args,'command','params'));
   const params = Object.hasOwn(args,'params') ? args.params : {};
   switch (args.command) {
+    case 'pdfimport': return importPDF(params);
+    case 'texts':
+      ensure(only(params,'contains') && labelOK(params.contains));
+      return {command:'cad-texts',args:params,label:true};
+    case 'textedit':
+      ensure(only(params,'handle','text') && handleOK(params.handle) && labelOK(params.text));
+      return {command:'cad-label',args:params,label:true};
     case 'rectang': return {command:'cad-rectangle',args:params};
     case 'circle': return {command:'cad-circle',args:params};
     case 'line': return {command:'cad-line',args:params};
@@ -85,12 +158,54 @@ function drawingAction(id,input,path) {
   }
 }
 
+function measurements(value,total,includeBounds) {
+  const {insunits,counts,closedCount,closedBounds} = value;
+  ensure(Number.isSafeInteger(insunits) && object(counts) && Object.keys(counts).length <= 64 &&
+    Object.entries(counts).every(([kind,n]) => /^[A-Za-z0-9][A-Za-z0-9 ]{0,39}$/.test(kind) && Number.isSafeInteger(n) && n > 0 && n <= total) &&
+    Object.values(counts).reduce((sum,n) => sum+n,0) === total);
+  ensure(Number.isSafeInteger(closedCount) && closedCount >= 0 && closedCount <= total &&
+    Array.isArray(closedBounds) && closedBounds.length <= Math.min(closedCount,8));
+  const answer = {insunits,counts,closedCount};
+  if (includeBounds) answer.closedBounds = closedBounds.map(({type,min,max}) => {
+    ensure(['Polyline','Circle'].includes(type) && [min,max].every(p => Array.isArray(p) && p.length === 2 &&
+      p.every(Number.isFinite)) && min.every((v,i) => v <= max[i]));
+    const width = max[0] - min[0], height = max[1] - min[1];
+    ensure(Number.isFinite(width) && Number.isFinite(height));
+    return {type,min,max,width,height};
+  });
+  return answer;
+}
+
 function summary(result,action) {
   const {entityCount,dirty,canUndo,canRedo,topEntities} = result;
   ensure(Number.isSafeInteger(entityCount) && entityCount >= 0 && [dirty,canUndo,canRedo].every(v => typeof v === 'boolean') &&
     Array.isArray(topEntities) && topEntities.length === Math.min(5,entityCount));
   const data = {entityCount,dirty,canUndo,canRedo};
   if (action.entities !== false) data.topEntities = topEntities.slice(0,action.limit ?? 5);
+  if (action.command === 'cad-texts') {
+    const {matches,handle} = result.labels;
+    ensure(Number.isSafeInteger(matches) && matches >= 0 && matches <= entityCount &&
+      (handle === null || (matches === 1 && handleOK(handle))));
+    data.labels = {matches,handle};
+  }
+  if (result.measurements !== undefined)
+    data.measurements = measurements(result.measurements,entityCount,action.entities !== false && action.limit !== 0);
+  if (action.source) {
+    ensure(data.measurements);
+    const {page,pages,scale,imported,warningCount,fitted,standardFont,omittedContent,approximate} = result.pdf;
+    ensure([fitted,standardFont,omittedContent,approximate].every(v=>typeof v === 'boolean'));
+    ensure(page === action.args.page && Number.isSafeInteger(pages) && pages >= page && scale === action.args.scale &&
+      imported === entityCount && imported > 0 && Number.isSafeInteger(warningCount) && warningCount >= 0);
+    data.pdf = {page,pages,scale,imported,warningCount,fitted,standardFont,omittedContent,approximate};
+    if (action.args.expectedSizeMm) {
+      const size = result.pdf.verifiedSizeMm;
+      ensure(Array.isArray(size) && size.length === 2 && size.every((n,i) => {
+        const requested = action.args.expectedSizeMm[i];
+        return Number.isFinite(n) && Math.abs(n - requested) <= Math.min(0.05,requested * 0.01);
+      }));
+      data.pdf.verifiedSizeMm = size;
+    }
+  }
   return data;
 }
 
@@ -143,13 +258,18 @@ export function connectDrawing({host,context,storage,native,frame,element,accoun
     return {stamp,documentId:state.documentId,revision:state.revision,path,resourceId:path || 'draft:'+state.documentId};
   }
 
-  async function apply(id,args,stamp,check,onCommit) {
-    const before = capture(stamp), review = plan(id,args);
+  async function apply(id,args,stamp,check,onCommit,importAction=false) {
+    const before = capture(stamp), review = importAction ? {mutation:id !== 'cad-texts'} : plan(id,args);
+    if (importAction) ensure(id === 'cad-texts' || (before.path === null && ['cad-pdf','cad-label'].includes(id)));
     await check.refresh?.();
     const authorize = () => { check(); capture(stamp); };
     authorize();
     const reply = await native.liveDrawing({...before,command:id,args},() => { authorize(); onCommit?.(); });
     const after = capture();
+    if (id === 'cad-pdf' && failure.has(reply.result?.pdfError)) {
+      ensure(after.stamp === before.stamp && reply.revision === before.revision);
+      return {stamp:after.stamp,refusal:failure.get(reply.result.pdfError)};
+    }
     // Native drawing writes and the undo snapshot each advance the revision.
     // Compare the exact frame receipt, never guess the number of increments.
     ensure(reply.revision === after.revision && after.documentId === before.documentId && after.path === before.path &&
@@ -163,7 +283,8 @@ export function connectDrawing({host,context,storage,native,frame,element,accoun
     const {ownerId,workspaceId,instanceId,sessionId} = identity();
     const nativeDocument = {...storage.inspect().identity};
     ensure(win && doc && [ownerId,workspaceId,instanceId,sessionId].every(v => typeof v === 'string' && v));
-    let retired = false, undo = 0, redo = 0;
+    let retired = false, undo = 0, redo = 0, emptyAfterPDF = false;
+    let imported = false, labelMatch;
     function live(check) {
       check();
       native.assertLive();
@@ -210,15 +331,20 @@ export function connectDrawing({host,context,storage,native,frame,element,accoun
         ensure(sameFile(before,target) && BigInt(before.revision) >= BigInt(target.revision));
         // The native stack has no author tag. Never count a pre-existing or
         // intervening human step as one this writer is entitled to undo.
-        if (before.stamp !== target.stamp) undo = redo = 0;
+        if (before.stamp !== target.stamp) {
+          undo = redo = 0;
+          imported = false;
+          labelMatch = undefined;
+        }
         const needsRead = before.revision !== target.revision || before.dirty !== target.dirty ||
           before.editInput !== target.editInput;
         let action, mutation;
         try {
           action = drawingAction(id,structuredClone(input),before.path);
-          if (!action.destination) mutation = plan(action.command,action.args).mutation;
+          if (!action.destination)
+            mutation = action.label ? action.command === 'cad-label' : !!action.source || plan(action.command,action.args).mutation;
         } catch {
-          return refuse('Check the CADCraft command, drawing coordinates or relative DXF file name.');
+          return refuse('Check the CADCraft command, drawing coordinates or relative DXF or PDF file name.');
         }
         if (needsRead && action.command !== 'cad-inspect') return changed();
         const history = action.command === 'cad-history' && action.args.direction;
@@ -228,7 +354,32 @@ export function connectDrawing({host,context,storage,native,frame,element,accoun
           const seen = snapshot(check,captured);
           ensure(seen.stamp === before.stamp && sameFile(seen,before));
         }
+        // Only a literal, unique label from this writer's own import may
+        // be changed. Never expose a document's text to ambient inspection.
+        const savedLookup = action.command === 'cad-texts' && before.path !== null && !before.dirty;
+        if (action.label && !savedLookup && (!imported || !undo || before.path !== null))
+          return refuse('Check a label in a clean saved DXF, or look up and edit a label on your uninterrupted PDF import.');
+        if (action.command === 'cad-label') {
+          if (labelMatch?.stamp !== before.stamp || labelMatch.handle !== action.args.handle)
+            return refuse('Look up one exact, unique existing label with texts first.');
+          if (labelMatch.value === action.args.text) return refuse('The label already has that value.');
+          action.args.expected = labelMatch.value;
+        }
+        if (action.source) {
+          if (before.path !== null || before.dirty || undo || redo)
+            return refuse('Import the PDF into a new blank drawing. Keep the current drawing intact.');
+          emptyAfterPDF = true;
+          try {
+            action.args.data = await pdfBytes(context.files,action.source,lifetime,current);
+            current();
+          } catch {
+            current();
+            return refuse('Could not verify an unchanged PDF in Files. Check the exact path and the 16 MiB limit.');
+          }
+        }
         if (action.destination) {
+          if (emptyAfterPDF)
+            return refuse('No PDF was imported. Nothing was saved.');
           const {documentId,revision} = before, path = action.destination;
           current();
           ticket = await native.captureSessionSave({documentId,revision,path});
@@ -260,10 +411,29 @@ export function connectDrawing({host,context,storage,native,frame,element,accoun
         const outcome = await apply(action.command,action.args,before.stamp,() => current(),() => {
           ensure(!admitted);
           admitted = true;
-        });
+        },!!action.source || !!action.label);
         const after = snapshot(check);
         ensure(admitted && sameFile(before,after) && after.generation === before.generation && after.stamp === outcome.stamp);
+        if (outcome.refusal) return refuse(outcome.refusal);
         const data = summary(outcome.result,action);
+        // An import is always the first step. After undo, only redo restores it.
+        if (action.source) imported = true;
+        else if (mutation && !history && !undo) imported = false;
+        if (emptyAfterPDF || imported) emptyAfterPDF = data.entityCount === 0;
+        if (mutation || action.label) labelMatch = undefined;
+        // A saved label can confirm a literal. It never conveys an edit handle.
+        if (savedLookup) {
+          ensure(after.stamp === before.stamp && !after.dirty);
+          try {
+            await verifyFile(after);
+            current();
+          } catch {
+            return changed();
+          }
+          data.labels = {matches:data.labels.matches,uniqueExact:data.labels.handle !== null,handle:null};
+        } else if (data.labels?.handle) {
+          labelMatch = {stamp:after.stamp,handle:data.labels.handle,value:action.args.contains};
+        }
         ensure(data.dirty === after.dirty);
         if (history === 'undo') { undo--; redo++; }
         else if (history === 'redo') { redo--; undo++; }
