@@ -99,6 +99,25 @@ class CraftRefreshTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'Font manifest'):
                 notices(files)
 
+    def test_optional_latin_fonts_include_credits_and_verify_their_digest(self):
+        with tempfile.TemporaryDirectory() as root:
+            folder = Path(root)
+            revision = 'b' * 40
+            files = {'CRAFT_FONTS_DIR': (folder, revision)}
+            for path in ('LICENSE-APACHE', 'LICENSE-MIT', 'ATTRIBUTION.md'):
+                write(folder, path, b'credits')
+            write(folder, 'fonts/manifest.txt', b'# no primary faces\n')
+            write(folder, 'fonts/inter/Inter.ttf', b'face')
+            entry = f'Inter | Regular | fonts/inter/Inter.ttf | Latn | OFL | fonts/inter/OFL.txt | {digest(b"face")} | test'
+            write(folder, 'fonts/latin-manifest.txt', entry.encode())
+            with self.assertRaisesRegex(ValueError, 'Missing notice'):
+                notices(files)
+            write(folder, 'fonts/inter/OFL.txt', b'Inter license')
+            self.assertEqual(notices(files)[f'notices/fonts/{revision}/fonts/inter/OFL.txt'], b'Inter license')
+            write(folder, 'fonts/inter/Inter.ttf', b'changed')
+            with self.assertRaisesRegex(ValueError, 'Font manifest'):
+                notices(files)
+
     def test_solidcraft_supplies_the_quickjs_clock_in_generated_glue(self):
         js = 'import * as import3 from "env"\nexport const imports = { "env": import3 };'
         symbol = b'__rquickjs_host_now_us'
