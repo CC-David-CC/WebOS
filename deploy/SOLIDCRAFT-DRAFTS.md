@@ -1,6 +1,6 @@
 # Two designs in browser QCodex
 
-This branch pairs the SolidCraft 0.77 editor with the browser QCodex bridge and WebOS desktop. It keeps the existing eight browser tools. It does not update the QCodex guest disk, launcher or desktop installer.
+This branch pairs SolidCraft 0.79 with browser QCodex. The account uses the existing eight browser tools. Parameter, section, tolerance, joint and motor requests use `execute`. The desktop installer, QCodex guest disk and WebOS launcher stay on their installed versions. The versioned browser editor and the QCodex JavaScript and stylesheet change together.
 
 ## Try two designs
 
@@ -12,39 +12,55 @@ The first design should measure 3,600 mm³ and the second 6,000 mm³. In an empt
 
 `new_design` creates a separate unsaved editor, even if the title matches another window. Use the ID from `document.list` to return to a draft with `document.activate`. Both are commands of `execute`. Only the current conversation's unchanged, unsaved designs are eligible. A stopped turn, replaced editor, new conversation or manual change can invalidate a link. Resume a saved design by its exact Files path. When a saved file is linked, QCodex can switch back to another unchanged version opened or saved in this conversation. It checks the account revision and any open editor before moving the link. No switch writes a file. See the [editor contract](../apps/solidcraft/webos/README.md).
 
+## Check a saved design and motor warnings
+
+Use the [Prism 0.79 workshop](https://github.com/CC-David-CC/codex/tree/f37383510e81bb6efeb5afa601dce7a8ae77826d/qcodex/examples/library/desktop/solidcraft/prism). Copy the starting file into an empty practice folder for each exercise. Check the original hash after every exercise.
+
+- The fit request produces `Ready.sc` with 0.50 mm clearance and a 0.30–0.70 mm worst-case range. Reopen the file and verify both named volume measurements.
+- The turn request reverses the joint, simulates the move while still at zero, then drives it to +45°. Reopen `Apricot.sc` and check the pointer. Confirm the two named measurements still resolve.
+- The section request reads the exact radii of Case and Dial. A highly detailed point list can exceed the browser reply limit. For this example use `sample_tolerance` of 1 and the exact arcs. Try a smaller section if necessary. Never repeat an unconfirmed edit.
+- Run the power request twice, first with the original and then with `Reference/Apricot.sc` copied to an empty practice folder as `Prism.sc`. The first file starts at 0°, the second at 45°. Use the same 0° to 45° ramp. For each file the two supply modes should show zero and one warning, then one and two warnings respectively. Check the counts and full warning text in the tool reply and the separate display. Verify saved-chat warnings are marked as historical. The motor limits can pass in every trial.
+
+The Files paths `Parts/Prism.sc` and `/workspace/Parts/Prism.sc` identify the same file. Check that account scope, revision checks and the single write on save hold for each spelling.
+
 ## Assemble the two WebOS editions
 
 Use [the public cache checklist](PUBLIC-APP-CACHE.md) and a clean checkout at the selected parent. Resolve the desktop and SolidCraft Git links and the full SHA-256 lock for `apps/qcodex`. Use Node 24 with the pinned esbuild 0.28.2, Python 3.12 or later, Rust 1.100.1 with the WebAssembly target and wasm-bindgen 0.2.129. Keep private work directories outside both public roots.
 
 - `BASE` is the installed viewer root. `BASE_SHA` is its independently recorded SHA-256 of `viewer-release.json`.
 - `DEVICE` is the device root. Its directory name is the SHA-256 of that edition's `assets/desktop/apps.json`.
-- `OLD` and `NEXT` are source trees with the installed browser entry and its transitive inputs in their original relative locations, including the app builder's Node dependencies. Reconstruct the old files from the recorded component revisions and check them against `viewer-build.json`. For the new entry replace only `apps/qcodex/desktop.mjs`, `apps/qcodex/solidcraft-mcp.mjs` and `apps/solidcraft/webos/chat-editor.mjs` with the selected revisions.
-- `SOURCES` contains the pinned checkouts named `desktop`, `qcodex` and `solidcraft`. `STAGE` is an empty private directory with an absolute path.
+- `OLD` and `NEXT` are absolute paths to source trees with the installed browser entry and its transitive inputs in their original relative locations, including the app builder's Node dependencies. Reconstruct the old files from the recorded component revisions and check them against `viewer-build.json`. For the next tree use the pinned QCodex sources and SolidCraft WebOS files. The build checks both installed entries before accepting the new one. Use the recorded esbuild 0.28.2 dependency set.
+- `SOURCES` contains the pinned checkouts named `qcodex` and `solidcraft`. `STAGE` is an empty private directory with an absolute path.
 
 Run from the WebOS checkout.
 
 ```sh
 set -eu
 export CARGO_TARGET_DIR="$STAGE/target"
-python3 -B scripts/test_solidcraft_draft_overlay.py
-node scripts/build_solidcraft_drafts.mjs "$OLD" "$NEXT" "$STAGE/bridge"
+(cd scripts && python3 -B -m unittest test_solidcraft_account_overlay test_solidcraft_draft_overlay test_cadcraft_pdf_overlay)
+mkdir "$STAGE/tools"
+cp scripts/build_cadcraft_pdf.mjs "$STAGE/tools/"
+ln -s "$OLD/platform/runtime/active-system/tools/app-builder/node_modules" "$STAGE/tools/node_modules"
+node "$STAGE/tools/build_cadcraft_pdf.mjs" "$OLD" "$NEXT" "$STAGE/bridge"
 bash scripts/build_craft_refresh.sh solidcraft "$SOURCES/solidcraft" "$STAGE/engines"
 python3 -B scripts/package_craft_engine.py solidcraft "$SOURCES/solidcraft" \
   "$STAGE/engines" "$BASE/viewer-release.json" "$BASE" "$STAGE/output"
 python3 -B scripts/assemble_craft_refresh.py "$BASE" "$DEVICE" "$STAGE/output" \
-  "$BASE_SHA" "$SOURCES" --only solidcraft --solidcraft-drafts "$STAGE/bridge"
+  "$BASE_SHA" "$SOURCES" --only solidcraft --solidcraft-account "$STAGE/bridge"
 python3 -B deploy/public_app_cache.py "$BASE" --previous "$BASE" \
   --overlay "$STAGE/output/public" --parent "$(git rev-parse HEAD)" \
   > "$STAGE/next-headers.caddy"
 ```
 
-A separate device bundle update may retain the previous disabled-cache marker. If that happened, supply `--device-marker-catalog /path/to/previous/device/assets/desktop/apps.json` to the assembly command. Use the exact catalog recorded by the last viewer overlay. The builder verifies its digest, the disabled marker and the release. It compares the two catalogs and checks each newer browser bundle. The active device registry remains the input for the new edition. Verify the retained bundle files and their routing on the host before activation. The new marker must match the updated device catalog and profile.
+The paired compiler also reproduces CADCraft. Its entry and all its transitive inputs must match exactly. Both editions must use the installed QCodex entry and their own matching cache markers. Stop on a mismatch and verify the two base manifests before rebuilding.
+
+The generated CLI registry includes options for desktop. The unversioned `solidcraft/mcp-tools.json` in the installed viewer is the authority for the account. Keep its digest pinned in QCodex and test against those bytes. The packaging check rejects a changed tool set or an entry built with the CLI digest.
 
 The two sparse trees in `output` go over different, immutable predecessors. Materialize the viewer's `copies.json` paths from the verified predecessor. Retain earlier versioned files. Keep the device login changes, the viewer's Public Safety menu, unrelated packages and protected previews. Check both edition markers independently. The generated header list describes the current entries. Retain all older immutable bundle routes when adding the two new routes. A preview build is unsuitable for activation.
 
 ## Acceptance checks
 
-1. Verify the previous QCodex JavaScript and CSS byte for byte. The new CSS must match. Only the SolidCraft and QCodex registry entries can change. Check the launcher order and both desktop scripts on each edition.
+1. Verify the previous QCodex JavaScript and CSS byte for byte. Confirm the warning panel ships in the new JavaScript and stylesheet. Only the SolidCraft and QCodex registry entries can change. Check the launcher order and both desktop scripts on each edition.
 2. Run the same-title test above. Undo and redo in the first window while the second still exists. Stop a request, close an editor and start a new conversation in separate tests. A stale ID must never edit a different window.
-3. Use a copy of a 0.78 project containing named measurements. Edit a known parameter, save, reopen, change it back and save again. In 0.78 verify the names, values, closed bodies and original file hash. The 0.77 reader can preserve newer fields without exposing their editing tools. Keep originals in their authoring version.
+3. Use a copy of a 0.78 project containing named measurements. Edit a known parameter, save, reopen, change it back and save again. Use the 0.79 CLI to verify the names, values and closed bodies, then check the original file hash.
 4. Check the update notification with an unsaved design and verify **Later** leaves the window open. Check older bundle paths, protected previews and both viewer roots before accepting the release.

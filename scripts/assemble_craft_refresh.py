@@ -26,7 +26,11 @@ def require(condition, message):
 
 
 def assemble(base, device, output, expected, sources, preview=False, only=None,
-             solidcraft_drafts=None, device_marker_catalog=None, cadcraft_pdf=None):
+             solidcraft_drafts=None, device_marker_catalog=None, cadcraft_pdf=None,
+             solidcraft_account=None):
+    if solidcraft_account is not None:
+        import solidcraft_account_overlay
+        solidcraft_account_overlay.validate_target(only, solidcraft_drafts, cadcraft_pdf)
     if cadcraft_pdf is not None:
         import cadcraft_pdf_overlay
         cadcraft_pdf_overlay.validate_target(only, solidcraft_drafts)
@@ -85,7 +89,7 @@ def assemble(base, device, output, expected, sources, preview=False, only=None,
 
     desktop_shell, device_shell, device_previous = {}, {}, {}
 
-    def app_bundle(app, old=None, new=None, *, entry_point=None):
+    def app_bundle(app, old=None, new=None, *, entry_point=None, stylesheet=None):
         entry = desktop_apps[app]
         previous = entry['bundleSHA256']
         require(digest(encode(entry['files'])) == previous, 'Invalid bundle ' + app)
@@ -93,7 +97,9 @@ def assemble(base, device, output, expected, sources, preview=False, only=None,
         for name, meta in entry['files'].items():
             data = read(str(Path(entry['path']).parent / name))
             require(meta == info(data), 'Bundle inventory ' + name)
-            if name == 'index.mjs' and entry_point is not None:
+            if name == 'index.css' and stylesheet is not None:
+                data = stylesheet
+            elif name == 'index.mjs' and entry_point is not None:
                 data = entry_point
             elif name == 'index.mjs':
                 def address(directory):
@@ -105,6 +111,7 @@ def assemble(base, device, output, expected, sources, preview=False, only=None,
                 require(data.count(src) == 1, 'Unexpected embedded URL for ' + app)
                 data = data.replace(src, address(new))
             payload[name] = data
+        require(stylesheet is None or payload.get('index.css') == stylesheet, 'Browser stylesheet missing')
         inventory = {name: info(data) for name, data in payload.items()}
         current = digest(encode(inventory))
         prefix = 'assets/desktop/apps/' + app + '/' + current + '/'
@@ -130,6 +137,18 @@ def assemble(base, device, output, expected, sources, preview=False, only=None,
         app_bundle('qcodex', entry_point=script)
         for item in ['scripts/build_solidcraft_drafts.mjs', 'scripts/solidcraft_draft_overlay.py']:
             changes[item] = digest((ROOT / item).read_bytes())
+
+    if solidcraft_account is not None:
+        require(device_marker['id'] == digest(bootstrap + device_profile + device_original),
+                'Device edition does not match the installed launcher catalog')
+        extra, bridge, scripts = solidcraft_account_overlay.prepare(
+            ROOT, sources, solidcraft_account, release, inputs, desktop_apps, device_apps,
+            read(solidcraft_account_overlay.CATALOG), preview)
+        pins.update(extra)
+        changes.update(bridge)
+        app_bundle('qcodex', entry_point=scripts['index.mjs'], stylesheet=scripts['index.css'])
+        item = 'scripts/solidcraft_account_overlay.py'
+        changes[item] = digest((ROOT / item).read_bytes())
 
     if cadcraft_pdf is not None:
         require(device_marker['id'] == digest(bootstrap + device_profile + device_original),
@@ -205,7 +224,7 @@ def assemble(base, device, output, expected, sources, preview=False, only=None,
         pin('craft-libs')
     for filename in ['scripts/assemble_craft_refresh.py', 'scripts/package_craft_engine.py', 'scripts/build_craft_refresh.sh']:
         value = digest((ROOT / filename).read_bytes())
-        if (solidcraft_drafts is None and cadcraft_pdf is None) or inputs.get(filename) != value:
+        if (solidcraft_drafts is None and cadcraft_pdf is None and solidcraft_account is None) or inputs.get(filename) != value:
             changes[filename] = value
     for name, commit in pins.items():
         release['components'][name] = commit
@@ -224,6 +243,10 @@ def assemble(base, device, output, expected, sources, preview=False, only=None,
     if cadcraft_pdf is not None:
         require(set(bundles) == {'qcodex', 'cadcraft'} and 'apps/cadcraft' in pins, 'Incomplete PDF workflow')
         step['stage'] = 'cadcraft-pdf'
+    if solidcraft_account is not None:
+        require(set(bundles) == {'qcodex', 'solidcraft'} and 'apps/solidcraft' in pins,
+                'Incomplete SolidCraft account workflow')
+        step['stage'] = 'solidcraft-account'
     if solidcraft_drafts is not None:
         require(set(bundles) == {'qcodex', 'solidcraft'}, 'Incomplete draft overlay')
         step['stage'] = 'solidcraft-drafts'
@@ -276,6 +299,7 @@ if __name__ == '__main__':
     parser.add_argument('--preview', action='store_true')
     parser.add_argument('--only', choices=APPS, action='append', help='Refresh only these editors. All other pins must match the installed viewer.')
     parser.add_argument('--solidcraft-drafts', type=Path, help='Verified old and new QCodex bundles from build_solidcraft_drafts.mjs')
+    parser.add_argument('--solidcraft-account', type=Path, help='Paired QCodex entries from build_cadcraft_pdf.mjs')
     parser.add_argument('--cadcraft-pdf', type=Path, help='Verified browser entries from build_cadcraft_pdf.mjs')
     parser.add_argument('--device-marker-catalog', type=Path,
                         help='Previous viewer overlay’s device apps.json for a retained disabled-cache marker')
