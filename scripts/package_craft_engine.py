@@ -83,8 +83,14 @@ def notices(inputs):
         group = 'fonts' if variable == 'CRAFT_FONTS_DIR' else 'i18n'
         paths = [Path(name) for name in ('LICENSE-APACHE', 'LICENSE-MIT', 'ATTRIBUTION.md')]
         if group == 'fonts':
-            manifest = root / 'fonts/manifest.txt'
-            for line in manifest.read_text().splitlines():
+            # Newer releases list their Latin interface faces separately.
+            lines = (root / 'fonts/manifest.txt').read_text().splitlines()
+            latin = root / 'fonts/latin-manifest.txt'
+            if latin.exists():
+                if latin.is_symlink() or not latin.resolve().is_relative_to(root.resolve()):
+                    raise ValueError('Invalid Latin font manifest')
+                lines.extend(latin.read_text().splitlines())
+            for line in lines:
                 if not line.strip() or line.startswith('#'):
                     continue
                 fields = [field.strip() for field in line.split('|')]
