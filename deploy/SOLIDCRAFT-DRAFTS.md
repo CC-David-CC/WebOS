@@ -52,7 +52,9 @@ python3 -B deploy/public_app_cache.py "$BASE" --previous "$BASE" \
   > "$STAGE/next-headers.caddy"
 ```
 
-The paired compiler also reproduces CADCraft. Its entry and all its transitive inputs must match exactly. Both editions must use the installed QCodex entry and their own matching cache markers. Stop on a mismatch and verify the two base manifests before rebuilding.
+The paired compiler also reproduces CADCraft. Its entry and all its transitive inputs must match exactly. Both editions must use the installed QCodex entry. Check the cache marker for each edition against its own catalog.
+
+A device-only bundle update can leave an older marker when caching is disabled. In that case, keep `DEVICE` on the active device edition. Add `--device-marker-catalog "$PREVIOUS_DEVICE/assets/desktop/apps.json"` to the assembly command only after verifying the previous edition named in the last viewer overlay. The builder checks the disabled marker against those exact bytes and records the independent bundle updates in `inheritedDeviceMarker`. Check that list against the intended changes, verify the size and hash of each file in each retained bundle, and confirm that the active device routes still serve them. Preserve any separately routed menu script. Stop on any other mismatch.
 
 The generated CLI registry includes options for desktop. The unversioned `solidcraft/mcp-tools.json` in the installed viewer is the authority for the account. Keep its digest pinned in QCodex and test against those bytes. The packaging check rejects a changed tool set or an entry built with the CLI digest.
 

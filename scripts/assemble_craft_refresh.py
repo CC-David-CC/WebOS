@@ -34,11 +34,11 @@ def assemble(base, device, output, expected, sources, preview=False, only=None,
     if cadcraft_pdf is not None:
         import cadcraft_pdf_overlay
         cadcraft_pdf_overlay.validate_target(only, solidcraft_drafts)
-    require(device_marker_catalog is None or solidcraft_drafts is not None,
-            'Use a separate marker catalog only with --solidcraft-drafts')
+    require(device_marker_catalog is None or solidcraft_drafts is not None or solidcraft_account is not None,
+            'A separate marker catalog requires a paired SolidCraft update')
     if solidcraft_drafts is not None:
         require(only == ['solidcraft'], 'Use --solidcraft-drafts with --only solidcraft')
-        from solidcraft_draft_overlay import EDITOR, browser_entry, marker_source, prepare
+        from solidcraft_draft_overlay import EDITOR, browser_entry, prepare
     data = (base / RELEASE).read_bytes()
     require(digest(data) == expected, 'Wrong base viewer')
     release = json.loads(data)
@@ -123,10 +123,16 @@ def assemble(base, device, output, expected, sources, preview=False, only=None,
         device_apps[app].update(entry)
         bundles[app] = dict(previous=previous, current=current)
 
-    if solidcraft_drafts is not None:
+    inherited_marker = None
+    if solidcraft_drafts is not None or solidcraft_account is not None:
+        from solidcraft_draft_overlay import marker_source
+        if solidcraft_account is not None:
+            helper = 'scripts/solidcraft_draft_overlay.py'
+            require(inputs.get(helper) == digest((ROOT / helper).read_bytes()), 'Unverified device marker helper')
         inherited_marker = marker_source(
             bootstrap, device_profile, device_original, device_marker, release['appOverlays'][-1],
             device_marker_catalog.read_bytes() if device_marker_catalog is not None else None)
+    if solidcraft_drafts is not None:
         require(desktop_apps['qcodex'] == device_apps['qcodex'], 'Device QCodex override')
         extra, edited, desktop_shell, device_shell, device_previous = prepare(
             ROOT, sources, device, release, inputs, read, preview)
@@ -139,8 +145,6 @@ def assemble(base, device, output, expected, sources, preview=False, only=None,
             changes[item] = digest((ROOT / item).read_bytes())
 
     if solidcraft_account is not None:
-        require(device_marker['id'] == digest(bootstrap + device_profile + device_original),
-                'Device edition does not match the installed launcher catalog')
         extra, bridge, scripts = solidcraft_account_overlay.prepare(
             ROOT, sources, solidcraft_account, release, inputs, desktop_apps, device_apps,
             read(solidcraft_account_overlay.CATALOG), preview)
@@ -247,11 +251,11 @@ def assemble(base, device, output, expected, sources, preview=False, only=None,
         require(set(bundles) == {'qcodex', 'solidcraft'} and 'apps/solidcraft' in pins,
                 'Incomplete SolidCraft account workflow')
         step['stage'] = 'solidcraft-account'
+    if inherited_marker:
+        step['inheritedDeviceMarker'] = inherited_marker
     if solidcraft_drafts is not None:
         require(set(bundles) == {'qcodex', 'solidcraft'}, 'Incomplete draft overlay')
         step['stage'] = 'solidcraft-drafts'
-        if inherited_marker:
-            step['inheritedDeviceMarker'] = inherited_marker
         step['deviceRuntime'] = {
             k: dict(previous=device_previous[k], current=digest(v)) for k, v in device_shell.items()
         }
@@ -283,8 +287,8 @@ def assemble(base, device, output, expected, sources, preview=False, only=None,
                    counts=counts, bundles=bundles, marker=prior['id'], deviceMarker=device_marker['id'])
     if solidcraft_drafts is not None:
         summary['deviceRuntime'] = step['deviceRuntime']
-        if inherited_marker:
-            summary['inheritedDeviceMarker'] = inherited_marker
+    if inherited_marker:
+        summary['inheritedDeviceMarker'] = inherited_marker
     write(output, 'copies.json', encode(copies))
     write(output, 'summary.json', encode(summary))
     print(json.dumps(summary))
