@@ -50,6 +50,64 @@ class TestSolidCraftAccount(unittest.TestCase):
     def load(self):
         return entries(self.src, self.pair, self.inputs, self.catalog, self.signed)
 
+    def guide_pair(self):
+        names = {'apps/qcodex/solidcraft-prism.mjs', 'apps/qcodex/desktop.mjs'}
+        before = dict(self.new)
+        for path in names:
+            before[path] = digest(('older ' + path).encode())
+        self.inputs.update(before)
+        (self.before / 'qcodex/inputs.json').write_text(json.dumps(before))
+        (self.after / 'qcodex/index.css').write_bytes(b'old css')
+        return names
+
+    def guide(self):
+        return entries(self.src, self.pair, self.inputs, self.catalog, self.signed, guide_only=True)
+
+    def test_guide_preserves_the_existing_engine_tools_and_stylesheet(self):
+        expected = self.guide_pair()
+        changes, outputs = self.guide()
+        self.assertEqual(set(changes), expected)
+        self.assertEqual(outputs['index.css'], b'old css')
+        self.assertEqual(outputs['index.mjs'], (self.after / 'qcodex/index.mjs').read_bytes())
+        with self.assertRaisesRegex(ValueError, 'Unexpected'):
+            self.load()
+
+    def test_guide_rejects_different_stylesheet_and_unchanged_entry(self):
+        self.guide_pair()
+        (self.after / 'qcodex/index.css').write_bytes(b'unrelated style')
+        with self.assertRaisesRegex(ValueError, 'stylesheet'):
+            self.guide()
+        (self.after / 'qcodex/index.css').write_bytes(b'old css')
+        (self.after / 'qcodex/index.mjs').write_bytes(b'old js')
+        with self.assertRaisesRegex(ValueError, 'Missing updated QCodex'):
+            self.guide()
+
+    def test_guide_rejects_adapter_change_or_missing_simulation_guide(self):
+        self.guide_pair()
+        for path in ['apps/qcodex/solidcraft-mcp.mjs', 'apps/qcodex/solidcraft-prism.mjs']:
+            trial = dict(self.new)
+            if path.endswith('prism.mjs'):
+                del trial[path]
+            else:
+                trial[path] = digest(b'new method')
+            (self.after / 'qcodex/inputs.json').write_text(json.dumps(trial))
+            with self.subTest(path=path), self.assertRaisesRegex(ValueError, 'Unexpected'):
+                self.guide()
+
+    def test_guide_rejects_unrelated_source_drift_before_building(self):
+        self.guide_pair()
+        (self.src / 'qcodex/solidcraft-prism.mjs').write_text('uncommitted example')
+        with self.assertRaisesRegex(ValueError, 'Stale QCodex source'):
+            self.guide()
+
+    def test_guide_cannot_rebuild_the_editor_or_mix_release_modes(self):
+        from assemble_craft_refresh import assemble
+        for key in ['only', 'solidcraft_account', 'solidcraft_drafts', 'cadcraft_pdf', 'device_marker_catalog']:
+            other = ['solidcraft'] if key == 'only' else self.root
+            with self.subTest(key=key), self.assertRaisesRegex(ValueError, 'Use --prism-guide alone'):
+                assemble(self.root, self.root, self.root, '', self.src, prism_guide=self.pair, **{key: other})
+
+
     def test_changes_only_the_expected_browser_files(self):
         changes, outputs = self.load()
         self.assertEqual(set(changes), ADDED | UPDATED)

@@ -14,12 +14,12 @@ The first design should measure 3,600 mm³ and the second 6,000 mm³. In an empt
 
 ## Check a saved design and motor warnings
 
-Use the [Prism 0.79 workshop](https://github.com/CC-David-CC/codex/tree/f37383510e81bb6efeb5afa601dce7a8ae77826d/qcodex/examples/library/desktop/solidcraft/prism). Copy the starting file into an empty practice folder for each exercise. Check the original hash after every exercise.
+Use the [Prism 0.79 workshop](https://github.com/CC-David-CC/codex/tree/5294a23860bc4336fef10b1724d440442368a5cc/qcodex/examples/library/desktop/solidcraft/prism). Copy the starting file into an empty practice folder for each exercise. Check the original hash after every exercise.
 
 - The fit request produces `Ready.sc` with 0.50 mm clearance and a 0.30–0.70 mm worst-case range. Reopen the file and verify both named volume measurements.
 - The turn request reverses the joint, simulates the move while still at zero, then drives it to +45°. Reopen `Apricot.sc` and check the pointer. Confirm the two named measurements still resolve.
 - The section request reads the exact radii of Case and Dial. A highly detailed point list can exceed the browser reply limit. For this example use `sample_tolerance` of 1 and the exact arcs. Try a smaller section if necessary. Never repeat an unconfirmed edit.
-- Run the power request twice, first with the original and then with `Reference/Apricot.sc` copied to an empty practice folder as `Prism.sc`. The first file starts at 0°, the second at 45°. Use the same 0° to 45° ramp. For each file the two supply modes should show zero and one warning, then one and two warnings respectively. Check the counts and full warning text in the tool reply and the separate display. Verify saved-chat warnings are marked as historical. The motor limits can pass in every trial.
+- Run the power request twice, first with the original and then with `Reference/Apricot.sc` copied to an empty practice folder as `Prism.sc`. The first file starts at 0°, the second at 45°. Use the same 0° to 45° ramp. For each file the two supply modes should show zero and one warning, then one and two warnings respectively. Check the counts and full warning text in the tool reply and the separate display. Verify saved-chat warnings are marked as historical. The motor limits can pass in every trial. Compare the file hash, active angle and reversal flag before and after each comparison. Inspect the full action history. Reject a run containing any edit, drive or save, including changes subsequently undone. Run the explicit turn request separately to verify that intentional edits still work.
 
 The Files paths `Parts/Prism.sc` and `/workspace/Parts/Prism.sc` identify the same file. Check that account scope, revision checks and the single write on save hold for each spelling.
 
@@ -51,6 +51,20 @@ python3 -B deploy/public_app_cache.py "$BASE" --previous "$BASE" \
   --overlay "$STAGE/output/public" --parent "$(git rev-parse HEAD)" \
   > "$STAGE/next-headers.caddy"
 ```
+
+### Refresh the Prism instructions alone
+
+On an installation that already has the paired editor and the account warning panel, use the same build through the Node command above. Use the installed SolidCraft sources in both trees and replace only the QCodex instructions in the next tree. The only required checkout in `SOURCES` for this step is `qcodex`. Skip the engine build, engine packaging and paired assembly. Run the following commands in their place.
+
+```sh
+python3 -B scripts/assemble_craft_refresh.py "$BASE" "$DEVICE" "$STAGE/output" \
+  "$BASE_SHA" "$SOURCES" --prism-guide "$STAGE/bridge"
+python3 -B deploy/public_app_cache.py "$BASE" --previous "$BASE" \
+  --overlay "$STAGE/output/public" --parent "$(git rev-parse HEAD)" \
+  > "$STAGE/next-headers.caddy"
+```
+
+Only `desktop.mjs` and `solidcraft-prism.mjs` can change among the compiled inputs. Compare both catalogs with their own predecessors. Only QCodex should have a new entry, with a byte-identical stylesheet. Keep all prior versioned paths and add the new QCodex route. Verify that the eight account tools, guest runtime and all engine receipts are unchanged.
 
 The paired compiler also reproduces CADCraft. Its entry and all its transitive inputs must match exactly. Both editions must use the installed QCodex entry. Check the cache marker for each edition against its own catalog.
 

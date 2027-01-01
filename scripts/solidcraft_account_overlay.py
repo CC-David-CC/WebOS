@@ -12,6 +12,7 @@ UPDATED = {QCODEX + '/' + name for name in (
     'resume.mjs', 'solidcraft-mcp.mjs', 'style.css',
 )}
 ADDED = {QCODEX + '/' + name for name in ('solidcraft-prism.mjs', 'tool-warnings.mjs')}
+GUIDE_INPUTS = {QCODEX + '/solidcraft-prism.mjs', QCODEX + '/desktop.mjs'}
 TOOLS = {'execute', 'inspect_design', 'measure', 'undo', 'redo', 'new_design', 'open', 'save'}
 
 
@@ -25,7 +26,7 @@ def validate_target(only, drafts, pdf):
             'Use --solidcraft-account with --only solidcraft in a separate build')
 
 
-def entries(sources, pair, inputs, catalog, signed):
+def entries(sources, pair, inputs, catalog, signed, *, guide_only=False):
     previous, proposed = pair / 'previous', pair / 'proposed'
     # The paired compiler also builds the PDF entry. Reproduce that entry but
     # keep the installed application and its launcher completely unchanged.
@@ -39,11 +40,12 @@ def entries(sources, pair, inputs, catalog, signed):
     old = json.loads((previous / 'qcodex/inputs.json').read_bytes())
     new = json.loads((proposed / 'qcodex/inputs.json').read_bytes())
     require(all(inputs.get(k) == v for k, v in old.items()), 'Installed browser inputs changed')
-    require(new.keys() - old.keys() == ADDED and not old.keys() - new.keys()
-            and not ADDED.intersection(inputs), 'Unexpected browser input set')
-    require({k for k in old if old[k] != new[k]} == UPDATED, 'Unexpected QCodex edits')
+    added, updated = (set(), GUIDE_INPUTS) if guide_only else (ADDED, UPDATED)
+    require(new.keys() - old.keys() == added and not old.keys() - new.keys()
+            and not added.intersection(inputs), 'Unexpected browser input set')
+    require({k for k in old if old[k] != new[k]} == updated, 'Unexpected QCodex edits')
     changes = {}
-    for path in sorted(UPDATED | ADDED):
+    for path in sorted(updated | added):
         source = sources / path.removeprefix('apps/')
         require(digest(source.read_bytes()) == new[path], 'Stale QCodex source ' + path)
         changes[path] = new[path]
@@ -59,13 +61,16 @@ def entries(sources, pair, inputs, catalog, signed):
     for key in ('index.mjs', 'index.css'):
         require(info((previous / 'qcodex' / key).read_bytes()) == files[key], 'Wrong QCodex baseline ' + key)
         blob = (proposed / 'qcodex' / key).read_bytes()
-        require(blob and info(blob) != files[key], 'Missing updated QCodex ' + key)
+        if guide_only and key == 'index.css':
+            require(info(blob) == files[key], 'The Prism guide cannot change the QCodex stylesheet')
+        else:
+            require(blob and info(blob) != files[key], 'Missing updated QCodex ' + key)
         outputs[key] = blob
     require(digest(signed).encode() in outputs['index.mjs'], 'Compiled catalog reference missing')
     return changes, outputs
 
 
-def prepare(root, sources, pair, release, inputs, desktop_apps, device_apps, signed, preview):
+def prepare(root, sources, pair, release, inputs, desktop_apps, device_apps, signed, preview, *, guide_only=False):
     require(desktop_apps['qcodex'] == device_apps['qcodex'], 'Device overrides QCodex')
     compiler = 'scripts/build_cadcraft_pdf.mjs'
     require(inputs.get(compiler) == digest((root / compiler).read_bytes()),
@@ -79,6 +84,6 @@ def prepare(root, sources, pair, release, inputs, desktop_apps, device_apps, sig
         verify_checkout(sources / 'qcodex', selected)
         require(not git(sources / 'qcodex', 'status', '--porcelain', '--untracked-files=no'),
                 'Uncommitted QCodex source')
-    changes, outputs = entries(sources, pair, inputs, desktop_apps, signed)
+    changes, outputs = entries(sources, pair, inputs, desktop_apps, signed, guide_only=guide_only)
     release['lockedSources'][QCODEX] = selected
     return {QCODEX: selected['commit']}, changes, outputs

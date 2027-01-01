@@ -27,7 +27,12 @@ def require(condition, message):
 
 def assemble(base, device, output, expected, sources, preview=False, only=None,
              solidcraft_drafts=None, device_marker_catalog=None, cadcraft_pdf=None,
-             solidcraft_account=None):
+             solidcraft_account=None, prism_guide=None):
+    if prism_guide is not None:
+        import solidcraft_account_overlay
+        require(all(mode is None for mode in (only, solidcraft_drafts, device_marker_catalog,
+                                              cadcraft_pdf, solidcraft_account)),
+                'Use --prism-guide alone to keep every editor and account tool unchanged')
     if solidcraft_account is not None:
         import solidcraft_account_overlay
         solidcraft_account_overlay.validate_target(only, solidcraft_drafts, cadcraft_pdf)
@@ -144,10 +149,15 @@ def assemble(base, device, output, expected, sources, preview=False, only=None,
         for item in ['scripts/build_solidcraft_drafts.mjs', 'scripts/solidcraft_draft_overlay.py']:
             changes[item] = digest((ROOT / item).read_bytes())
 
-    if solidcraft_account is not None:
+    if solidcraft_account is not None or prism_guide is not None:
+        guide_only = prism_guide is not None
+        if guide_only:
+            require(device_marker['id'] == digest(bootstrap + device_profile + device_original),
+                    'Device edition does not match the installed launcher catalog')
         extra, bridge, scripts = solidcraft_account_overlay.prepare(
-            ROOT, sources, solidcraft_account, release, inputs, desktop_apps, device_apps,
-            read(solidcraft_account_overlay.CATALOG), preview)
+            ROOT, sources, prism_guide if guide_only else solidcraft_account,
+            release, inputs, desktop_apps, device_apps,
+            read(solidcraft_account_overlay.CATALOG), preview, guide_only=guide_only)
         pins.update(extra)
         changes.update(bridge)
         app_bundle('qcodex', entry_point=scripts['index.mjs'], stylesheet=scripts['index.css'])
@@ -167,7 +177,7 @@ def assemble(base, device, output, expected, sources, preview=False, only=None,
             changes[item] = digest((ROOT / item).read_bytes())
 
     for app in APPS:
-        if only and app not in only:
+        if prism_guide is not None or (only and app not in only):
             name = source_name(app)
             require(git(ROOT, 'rev-parse', 'HEAD:' + name) == release['components'][name],
                     'Unbuilt component pin changed ' + app)
@@ -221,14 +231,15 @@ def assemble(base, device, output, expected, sources, preview=False, only=None,
                 require(rows.get(path) == dict(row, path=path), 'Unverified support file ' + path)
             rows[path] = dict(row, path=path)
         build[key] = release[key] = new
-    if only:
+    if only or prism_guide is not None:
         require(git(ROOT, 'rev-parse', 'HEAD:libraries/craft-libs') == release['components']['libraries/craft-libs'],
                 'Use a full refresh for shared libraries')
     else:
         pin('craft-libs')
     for filename in ['scripts/assemble_craft_refresh.py', 'scripts/package_craft_engine.py', 'scripts/build_craft_refresh.sh']:
         value = digest((ROOT / filename).read_bytes())
-        if (solidcraft_drafts is None and cadcraft_pdf is None and solidcraft_account is None) or inputs.get(filename) != value:
+        if (solidcraft_drafts is None and cadcraft_pdf is None and solidcraft_account is None
+                and prism_guide is None) or inputs.get(filename) != value:
             changes[filename] = value
     for name, commit in pins.items():
         release['components'][name] = commit
@@ -251,6 +262,9 @@ def assemble(base, device, output, expected, sources, preview=False, only=None,
         require(set(bundles) == {'qcodex', 'solidcraft'} and 'apps/solidcraft' in pins,
                 'Incomplete SolidCraft account workflow')
         step['stage'] = 'solidcraft-account'
+    if prism_guide is not None:
+        require(set(bundles) == {'qcodex'} and set(pins) == {'apps/qcodex'}, 'Unexpected guide bundle')
+        step['stage'] = 'prism-guide'
     if inherited_marker:
         step['inheritedDeviceMarker'] = inherited_marker
     if solidcraft_drafts is not None:
@@ -303,6 +317,7 @@ if __name__ == '__main__':
     parser.add_argument('--preview', action='store_true')
     parser.add_argument('--only', choices=APPS, action='append', help='Refresh only these editors. All other pins must match the installed viewer.')
     parser.add_argument('--solidcraft-drafts', type=Path, help='Verified old and new QCodex bundles from build_solidcraft_drafts.mjs')
+    parser.add_argument('--prism-guide', type=Path, help='Update the Prism instructions in QCodex without changing engines or tools')
     parser.add_argument('--solidcraft-account', type=Path, help='Paired QCodex entries from build_cadcraft_pdf.mjs')
     parser.add_argument('--cadcraft-pdf', type=Path, help='Verified browser entries from build_cadcraft_pdf.mjs')
     parser.add_argument('--device-marker-catalog', type=Path,
