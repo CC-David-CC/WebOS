@@ -108,6 +108,59 @@ class TestSolidCraftAccount(unittest.TestCase):
                 assemble(self.root, self.root, self.root, '', self.src, prism_guide=self.pair, **{key: other})
 
 
+    def motor_pair(self):
+        names = {'apps/qcodex/' + f for f in ('solidcraft-mcp.mjs', 'tool-warnings.mjs', 'desktop.mjs')}
+        before = {k: digest(('older ' + k).encode()) if k in names else v for k, v in self.new.items()}
+        self.inputs.update(before)
+        (self.before / 'qcodex/inputs.json').write_text(json.dumps(before))
+        (self.after / 'qcodex/index.css').write_bytes(b'old css')
+        return names
+
+    def results(self):
+        return entries(self.src, self.pair, self.inputs, self.catalog, self.signed, motor_results=True)
+
+    def test_motor_results_are_a_separate_qcodex_only_release(self):
+        expected = self.motor_pair()
+        changes, outputs = self.results()
+        self.assertEqual(set(changes), expected)
+        self.assertEqual(outputs['index.css'], b'old css')
+        with self.assertRaisesRegex(ValueError, 'Unexpected'):
+            self.guide()
+        with self.assertRaisesRegex(ValueError, 'Unexpected'):
+            self.load()
+        self.guide_pair()
+        with self.assertRaisesRegex(ValueError, 'Unexpected'):
+            self.results()
+
+    def test_motor_results_reject_style_drift_and_unrelated_changes(self):
+        self.motor_pair()
+        (self.after / 'qcodex/index.css').write_bytes(b'style change')
+        with self.assertRaisesRegex(ValueError, 'stylesheet'):
+            self.results()
+        (self.after / 'qcodex/index.css').write_bytes(b'old css')
+        table = dict(self.new)
+        table['apps/qcodex/app-mcp.mjs'] = digest(b'new wire behavior')
+        (self.after / 'qcodex/inputs.json').write_text(json.dumps(table))
+        with self.assertRaisesRegex(ValueError, 'Unexpected'):
+            self.results()
+
+    def test_motor_results_check_signed_tools_and_source_hashes(self):
+        self.motor_pair()
+        (self.src / 'qcodex/tool-warnings.mjs').write_bytes(b'changed after compilation')
+        with self.assertRaisesRegex(ValueError, 'Stale QCodex source'):
+            self.results()
+        (self.src / 'qcodex/tool-warnings.mjs').write_bytes(b'apps/qcodex/tool-warnings.mjs')
+        self.signed = json.dumps([dict(name='new_tool')]).encode()
+        with self.assertRaisesRegex(ValueError, 'Unexpected account tools'):
+            self.results()
+
+    def test_motor_results_must_be_standalone(self):
+        from assemble_craft_refresh import assemble
+        for key in ['only', 'solidcraft_account', 'solidcraft_drafts', 'cadcraft_pdf', 'device_marker_catalog', 'prism_guide']:
+            other = ['solidcraft'] if key == 'only' else self.root
+            with self.subTest(key=key), self.assertRaisesRegex(ValueError, 'alone'):
+                assemble(self.root, self.root, self.root, '', self.src, motor_results=self.pair, **{key: other})
+
     def test_changes_only_the_expected_browser_files(self):
         changes, outputs = self.load()
         self.assertEqual(set(changes), ADDED | UPDATED)

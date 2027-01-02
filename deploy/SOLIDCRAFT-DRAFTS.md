@@ -66,6 +66,20 @@ python3 -B deploy/public_app_cache.py "$BASE" --previous "$BASE" \
 
 Only `desktop.mjs` and `solidcraft-prism.mjs` can change among the compiled inputs. Compare both catalogs with their own predecessors. Only QCodex should have a new entry, with a byte-identical stylesheet. Keep all prior versioned paths and add the new QCodex route. Verify that the eight account tools, guest runtime and all engine receipts are unchanged.
 
+### Update motor results in QCodex
+
+After installing the Prism guide, use the same two source trees and compiler as for a guide update. The new browser inputs for this step are `desktop.mjs`, `solidcraft-mcp.mjs` and `tool-warnings.mjs`. The original workshop, engine outputs, account tool catalog and stylesheet stay in place. Use a clean staging directory for the new pair.
+
+```sh
+python3 -B scripts/assemble_craft_refresh.py "$BASE" "$DEVICE" "$STAGE/output" \
+  "$BASE_SHA" "$SOURCES" --motor-results "$STAGE/bridge"
+python3 -B deploy/public_app_cache.py "$BASE" --previous "$BASE" \
+  --overlay "$STAGE/output/public" --parent "$(git rev-parse HEAD)" \
+  > "$STAGE/next-headers.caddy"
+```
+
+Verify each tool result, the panel and the model answer separately. In the workshop, winding heat is 779.326 µJ and the motor returns 18.393 µJ. The supply takes that energy back or rejects it. The model leaves the destination of rejected energy unspecified. In both cases the heat is the same. A correct warning count or a completed tool call alone cannot establish that the answer is accurate. Repeat with an answer omitting the warnings and verify that both checks are displayed. Reopen the saved chat and verify its historical labels. During the fit exercise, check that the saved copy stays open and contains the requested diameter.
+
 The paired compiler also reproduces CADCraft. Its entry and all its transitive inputs must match exactly. Both editions must use the installed QCodex entry. Check the cache marker for each edition against its own catalog.
 
 A device-only bundle update can leave an older marker when caching is disabled. In that case, keep `DEVICE` on the active device edition. Add `--device-marker-catalog "$PREVIOUS_DEVICE/assets/desktop/apps.json"` to the assembly command only after verifying the previous edition named in the last viewer overlay. The builder checks the disabled marker against those exact bytes and records the independent bundle updates in `inheritedDeviceMarker`. Check that list against the intended changes, verify the size and hash of each file in each retained bundle, and confirm that the active device routes still serve them. Preserve any separately routed menu script. Stop on any other mismatch.
